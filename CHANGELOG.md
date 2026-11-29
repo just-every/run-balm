@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (29 Nov 2026)
+
+- **The demo opens on the clinic.** In a platform demo the configured owner's own session carries the staff second step, so Start demo lands on the sample clinic rather than the authenticator screen. Real installations still require an authenticator for every staff session. No migrations.
+
 ## 0.2.0 (27 Nov 2026)
 
 - **A demo that follows the release.** Each published release redeploys the Balm demo at its tag, on rer 0.2.140 (0.1.4's rer 0.2.80 pin could not deploy a hosted demo). Adds 45 forward-only migrations (0101 to 0142). Back up first with `rer export` or `rer run backup:hosted`.
