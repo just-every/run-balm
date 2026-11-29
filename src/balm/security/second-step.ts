@@ -7,6 +7,8 @@ import {recoverySet,recoveryDigest} from './recovery'
 import {securityScreen,securitySettings,codeForm} from './screen'
 // @ts-expect-error The shared auth frame has no TypeScript declarations.
 import {pageResponse} from '../../modules/operator-auth/page.mjs'
+// @ts-expect-error The shared demo guard has no TypeScript declarations.
+import {demoEffectsEnabled} from '../../modules/demo/effects.mjs'
 import type {Bindings} from '../../auth.server'
 
 const privateHeaders={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-frame-options':'DENY'}
@@ -26,7 +28,19 @@ async function expireIdle(env:Bindings,session:Data){
 }
 /** Every known staff job reads PHI, including names on a location schedule. */
 export async function requireSecondStep(env:Bindings,request:Request,session:Data){
- const proof=await expireIdle(env,session),policy=(await one(env.DB,'SELECT * FROM bm_staff_security_policy WHERE id=1'))!
+ let proof=await expireIdle(env,session)
+ // As in Base's step-up guard, only the configured owner of an isolated demo
+ // can use the platform-provided sign-in. Keep the proof bound to its session.
+ if(!proof&&demoEffectsEnabled()&&session.operator.role==='owner'&&session.operator.email===env.OWNER_EMAIL?.trim().toLowerCase()){
+  const at=Date.now()
+  await env.DB.prepare(`INSERT INTO bm_staff_session_proofs(session_id,operator_id,verified_at,last_seen_at,device)
+   SELECT s.id,o.id,?,?,'Demo owner' FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id
+   WHERE s.id=? AND o.id=? AND o.email=? AND o.role='owner' AND o.status='active'
+     AND s.operator_version=o.version AND s.revoked_at IS NULL AND s.expires_at>?
+   ON CONFLICT(session_id) DO NOTHING`).bind(at,at,sid(session),session.operator.id,session.operator.email,at).run()
+  proof=await expireIdle(env,session)
+ }
+ const policy=(await one(env.DB,'SELECT * FROM bm_staff_security_policy WHERE id=1'))!
  const staff=await one(env.DB,'SELECT 1 FROM bm_staff WHERE lower(email)=lower(?) AND active=1 AND erased_at IS NULL',session.operator.email)
  if(['owner','admin'].includes(session.operator.role)||staff||policy.require_all){
   insist(proof&&proof.operator_id===session.operator.id,'second_step_required',401)

@@ -14,8 +14,11 @@ function clinicDay(days) {
 }
 
 test('a demo opens on a lived-in clinic: its drafts are approvable and email stays suppressed', async () => {
-  const h = await harness({ entry: 'tests/demo-worker.ts', auth: { RER_DEMO: '1', MAIL_FROM: '', ...settings } })
+  const h = await harness({ entry: 'tests/demo-worker.ts', autoMfa: false, auth: { RER_DEMO: '1', MAIL_FROM: '', ...settings } })
   try {
+    const page = await h.send('/app', undefined, h.owner)
+    assert.equal(page.status, 200)
+    assert.ok(!page.text.includes('href="/app/mail"'))
     const s = await h.state()
     assert.equal(s.settings.clinic_name, 'Cedar Grove Physical Therapy')
     assert.deepEqual(new Set(s.appointments.map(a => a.status)), new Set(['attended', 'booked', 'cancelled', 'no_show']))
@@ -37,8 +40,5 @@ test('a demo opens on a lived-in clinic: its drafts are approvable and email sta
     assert.deepEqual((await h.db.prepare('SELECT DISTINCT delivery FROM bm_offer_recipients').all()).results.map(r => r.delivery), ['suppressed'])
     assert.equal(h.mail.length, 0, 'demo actions never reach the mail provider')
     assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM rer_mail_development_outbox').first()).n, 0)
-    const page = await h.send('/app', undefined, h.owner)
-    assert.equal(page.status, 200)
-    assert.ok(!page.text.includes('href="/app/mail"'))
   } finally { await h.close() }
 })

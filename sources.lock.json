@@ -3546,7 +3546,7 @@
       "executable": false
     },
     "src/balm/security/second-step.ts": {
-      "sha256": "75e617e6eaa9e053f64c41203e99de2b69028507a58bbe36a08f679de2dc9390",
+      "sha256": "b700e388ec6741f72850731894bb8c010f1373d8a4345b275327001039cb1e5b",
       "executable": false
     },
     "src/balm/sms/index.ts": {
@@ -6790,7 +6790,7 @@
       "executable": false
     },
     "tests/demo.test.mjs": {
-      "sha256": "2a214eb943a22a0a7ad19886f79f8ebb6b045a2d353abcc5328fc1d931fd4173",
+      "sha256": "4cefe58cdceb6448baafe35d7e2051f3f118c2a3875cf8b3ea4b55e2c101d3c2",
       "executable": false
     },
     "tests/denial-resolver-browser.mjs": {
@@ -7150,7 +7150,7 @@
       "executable": false
     },
     "tests/security.test.mjs": {
-      "sha256": "378683ffe594c77354a1058868249e9ed009f3123117383076f8f25a1696e039",
+      "sha256": "41b041e72f9a4ae849435251625694fca912103f94dc709ffddd548ed0e6c6d7",
       "executable": false
     },
     "tests/self-service-browser.mjs": {

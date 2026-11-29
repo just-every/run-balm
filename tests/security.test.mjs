@@ -223,7 +223,9 @@ test('SEC-001: every staff job needs an independent second step; owner device re
  const {authenticatorCode}=await import('./staff-second-step.mjs')
  try{
   await h.state(h.owner,401)
-  assert.equal((await h.send('/app',undefined,h.owner)).headers.get('location'),'/auth/security')
+  const gated=await h.send('/app',undefined,h.owner)
+  assert.equal(gated.status,303)
+  assert.equal(gated.headers.get('location'),'/auth/security')
   assert.equal((await h.send('/auth/operators',undefined,h.owner)).status,401)
   if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'SEC-001-enrollment',path:'/auth/security',cookie:h.owner}])}
   const activate=async (cookie,email)=>{
