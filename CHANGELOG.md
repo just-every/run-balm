@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (30 Nov 2026)
+
+Balm 0.2.2 takes Run Edit Run relay mail from the deploy env file. It pins rer 0.2.140.
+
+A sender from a Run Edit Run Business (`MAIL_PROVIDER=rer`, `MAIL_FROM`, `MAIL_RELAY_URL` and the private `MAIL_API_KEY`) goes into the private `--env-file` as it is and is bound to the Worker; before, `MAIL_RELAY_URL` was not bound, so sign-in mail failed after a deploy that looked healthy. Other providers are unchanged.
+
+There are no migrations. A redeploy keeps the Worker's held key and sender. To move an existing Worker to the relay, run `rer deploy --env-file <file> --set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY` once.
+
 ## 0.2.1 (29 Nov 2026)
 
 - **The demo opens on the clinic.** In a platform demo the configured owner's own session carries the staff second step, so Start demo lands on the sample clinic rather than the authenticator screen. Real installations still require an authenticator for every staff session. No migrations.
