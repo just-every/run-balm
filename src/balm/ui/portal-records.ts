@@ -1,14 +1,15 @@
 import { form, h, hidden, stamp } from './shared'
 import { patientForm } from './portal-content'
+import { pt } from './portal-language'
 
 export function patientRecordPanel(d:any) {
  const requests=(d.recordRequests??[]).map((r:any)=>{
   const status=r.delivered_on?'Request fulfilled':r.released_at?'Partial copy available':'Requested'
-  const remaining=r.delivered_on?`The clinic recorded delivery of the remaining records on ${h(r.delivered_on)}.`:'Your request is still open. Contact the clinic for the remaining records.'
-  const copy=r.released_at?`<p>A partial copy was released ${h(r.released_at.slice(0,10))}. ${remaining}</p><p><a href="/portal/records/${h(r.id)}.pdf">Download record PDF</a> · <a href="/portal/records/${h(r.id)}.json">Download FHIR record</a></p>`:'<p>The clinic is preparing your copy. Contact the clinic if you need help.</p>'
-  return `<article><h3>${status}</h3><p>Requested ${h(r.requested_at.slice(0,10))} · Due ${h(r.due_at.slice(0,10))}</p>${copy}</article>`
+  const remaining=r.delivered_on?`${pt(d,'The clinic recorded delivery of the remaining records on')} ${h(r.delivered_on)}.`:pt(d,'Your request is still open. Contact the clinic for the remaining records.')
+  const copy=r.released_at?`<p>${pt(d,'A partial copy was released')} ${h(r.released_at.slice(0,10))}. ${remaining}</p><p><a href="/portal/records/${h(r.id)}.pdf">${pt(d,'Download record PDF')}</a> · <a href="/portal/records/${h(r.id)}.json">${pt(d,'Download FHIR record')}</a></p>`:`<p>${pt(d,'The clinic is preparing your copy. Contact the clinic if you need help.')}</p>`
+  return `<article><h3>${pt(d,status)}</h3><p>${pt(d,'Requested')} ${h(r.requested_at.slice(0,10))} · ${pt(d,'Due')} ${h(r.due_at.slice(0,10))}</p>${copy}</article>`
  }).join('')
- return `<section class="card portal-section" id="records"><h2>Your patient record</h2><p>Ask for a copy of your record. The clinic reviews and releases a readable PDF and a machine-readable FHIR file here within 30 days. No record is sent by email.</p>${patientForm('record.request','','Request my record')}${requests}</section>`
+ return `<section class="card portal-section" id="records"><h2>${pt(d,'Your patient record')}</h2><p>${pt(d,'Ask for a copy of your record. The clinic reviews and releases a readable PDF and a machine-readable FHIR file here within 30 days. No record is sent by email.')}</p>${patientForm('record.request','',pt(d,'Request my record'))}${requests}</section>`
 }
 export function recordQueue(s:any) {
  if(s.actor.role!=='owner')return ''

@@ -314,6 +314,12 @@ test('patient record requests keep a 30-day deadline, release exact reviewed ori
     assert.ok(!portalAfterCompletion.includes(completion.details))
     assert.doesNotMatch((await h.send('/portal/home',undefined,otherCookie)).text,/Request fulfilled/)
     assert.deepEqual(await originalFiles(),originals)
+    await viewportProof(h,[{name:'record-fulfilled-patient',path:'/portal/home',cookie:patientCookie,selector:'#records'},
+      {name:'record-fulfilled-clinic',path:'/app',cookie:h.owner,selector:'#record-requests'}])
+    assert.equal((await h.form('/portal/action',{name:'language.choose',language:'es'},patientCookie)).status,303)
+    const spanish=(await h.send('/portal/home',undefined,patientCookie)).text
+    assert.match(spanish,/Solicitud completada/)
+    assert.ok(spanish.includes(`entrega del resto del expediente el ${deliveredOn}`))
     const custodyAfterCompletion=(await h.send('/api/balm/clients/'+patient.id,undefined,h.owner)).value.retention
     assert.deepEqual(custodyAfterCompletion.reasons,retained.value.retention.reasons.filter(reason=>reason!=='patient_record_request_pending'))
     assert.equal((await h.form('/portal/action',{name:'record.request'},patientCookie)).status,303)
