@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6d11817c726092b5dd331aefcee5124603aae673e997b05d08de7bccf7fa4125",
+      "sha256": "89a9ed83d9f2c0c7ba7567d5e1218ce391e55cfa861ba0c3a0142c0b1a0ae82e",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "166e795da60b9c57abff7bcd713c4b6e5bae4abbd1401b1f8e4e280d2a429362",
+      "sha256": "c050cfbe6c0dc28d4f25ca6f1c3d67dad712fbdd22438b146fceeac25ce5bfc8",
       "executable": false
     },
     "DEMO.md": {
@@ -198,11 +198,11 @@
       "executable": false
     },
     "docs/cases.md": {
-      "sha256": "79636be04a2a4b58af8d50f63c46d9d2eb05a67ca4e8ae185e247bcc93642a5f",
+      "sha256": "dfff198132c989913376ef58d21282c31e43d464f380b8d4bf208885bb81ca30",
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "1f1b259a0eb7b17d45b37c5e8f84df3e88d83a9015806ded7dfe533926bc5b8d",
+      "sha256": "00e820875e844e272d1900fd7db935d0ad6a7dac11e790762e5db2a293fbc519",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -1554,7 +1554,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "f4a9e654f6a30b79242f8f4fe97c4a0279d8b2ce819e9e1a383d14552b8cdfe9",
+      "sha256": "5c817934cb8635e9a4161ffa461784b1a523c034006e5d866f29adcd86728a9e",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -2426,7 +2426,7 @@
       "executable": false
     },
     "src/balm/cases/index.ts": {
-      "sha256": "b610b120cd53a1e65b416bbaba559f29893a042e4d50e5beac78b7e3c22a3716",
+      "sha256": "c4cff302b80cb77b5e4bccfd9a4bd332d738e5e30b5ca689b8f8c433f020d635",
       "executable": false
     },
     "src/balm/cases/outcomes-access.ts": {
@@ -2443,6 +2443,10 @@
     },
     "src/balm/cases/outcomes.ts": {
       "sha256": "1bb1d588f4d0ff4ba7557e13c7bfbf47e1273131583d703eca922dfc01a3d535",
+      "executable": false
+    },
+    "src/balm/cases/payment-plan.ts": {
+      "sha256": "0759e2cad552f065d065d384e57dca1e33c486376ee679bee3f5d4da3fe2b593",
       "executable": false
     },
     "src/balm/cases/stages.ts": {
@@ -2766,7 +2770,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "24332a39be8d03d1b8dac1916bde3bcc9a53fdb7952a95f84193d188ecb5fd58",
+      "sha256": "20ba7cc6c501108d94e222d572c86e9618357ad5967cad0600eb5e96ab240203",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3286,15 +3290,15 @@
       "executable": false
     },
     "src/balm/payments/plan-balance.ts": {
-      "sha256": "5a77aa2b1d820bd4380c9af28c3c552ebfe35028e2e960098b827f0f9af8c7f1",
+      "sha256": "58fa87c53104ee7f4d7ac7e26bda473bfc938f088846fdec795e7f24f613c5b3",
       "executable": false
     },
     "src/balm/payments/plan-runner.ts": {
-      "sha256": "a389bfdc8f4da88441bbf82e530117e595df2882d4285d0d003b054ea1adbbae",
+      "sha256": "61c192d4cc5874d73e437fc96996f76089d819081374e63ff8985e599cfe15d8",
       "executable": false
     },
     "src/balm/payments/plan-settings.ts": {
-      "sha256": "bdb9b3f4c4799bc13fcdbe63ceda0ee59d7ad5c2cd8291b79fc3c2cabb81f86b",
+      "sha256": "5736beeaf4cc2a1c24e8827b6bcf5c87c47f81a9ddbcca4bef1011fbd9e5db2f",
       "executable": false
     },
     "src/balm/payments/plans.ts": {
@@ -3650,7 +3654,7 @@
       "executable": false
     },
     "src/balm/ui/cases.ts": {
-      "sha256": "9a012024dc2e074e275e4a487675c849b2c3058d941da2ce987fd76484efa4b5",
+      "sha256": "fcddf6266b84b1190a5b7176f67204f0df6899946f0716ab1ead6aa138bddfc8",
       "executable": false
     },
     "src/balm/ui/chart-history.ts": {
@@ -3902,7 +3906,7 @@
       "executable": false
     },
     "src/balm/ui/payment-plans.ts": {
-      "sha256": "281784bcf8baf49ffb26a3bdf1c1e10f052313b61b15d7ce12492ae7532f5d6a",
+      "sha256": "7ab78c57209b427734d36d01f646beb562483468262a7b0ccdc0e042c6d0708f",
       "executable": false
     },
     "src/balm/ui/payments-style.ts": {
@@ -6518,7 +6522,7 @@
       "executable": false
     },
     "src/site/landing/sections/CaseAgent.tsx": {
-      "sha256": "fad5cae42981483f1e75c74e563f437339c9bf81f38bc7316d6ce928d69b008b",
+      "sha256": "6ea4e6b3c366221eaae060f9cf53c00812463bd035b5a2f66cc8978a87124cb5",
       "executable": false
     },
     "src/site/landing/sections/Closing.tsx": {
@@ -6642,7 +6646,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "6349154b96ecf476cccbd936438adfba99febc9ac82afb2141f475a53af68674",
+      "sha256": "bec72933433493f8d274dcc3e3d626ce6b69727b96b1b90c0aead88bee5165a6",
       "executable": false
     },
     "tests/account-ledger-journey.mjs": {
@@ -6726,7 +6730,7 @@
       "executable": false
     },
     "tests/cases.test.mjs": {
-      "sha256": "d4d2eebaa9dca9b27df4d35c74adebef2279a7b1134d73f168305b9a9a73c9b2",
+      "sha256": "1a16e6cf83b10a2691862839b23d708dfb7bfc3df737da98670a40cb221aec71",
       "executable": false
     },
     "tests/chart-document-fixtures.mjs": {

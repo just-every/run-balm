@@ -38,6 +38,12 @@ The agent lines up these steps when the records call for them, each with the rec
 
 Nothing is sent until a person at the desk ticks **I reviewed this step and the records it cites** and approves. Balm keeps every approval with who approved it, when, the records cited and the exact wording sent. If the records change after the page was opened, the approval is refused and the step is shown again. An agent key cannot approve.
 
+## Review a payment plan draft
+
+For an eligible posted patient balance, **Cases** proposes two monthly installments and links to the patient’s ledger. Select **Open payment plan draft** to review the amounts in the patient file. The existing form opens with the proposed installment terms filled in when Stripe is connected and the patient has a saved card.
+
+Agree the proposed amounts and first charge date with the patient, then record their explicit authorization and where it is kept. Each charge stays within the authorized amount and the remaining balance. To agree to different amounts, open the ordinary payment-plan form in the patient file. Opening a draft creates no plan, charge or message. If a payment posts or the balance changes, return to **Cases** for a fresh proposal.
+
 ## Wording with your AI key
 
 The rules above are plain code: the agent lists cases and next steps with no AI key. The owner’s AI key from **Clinic → Scribe** is used only to word the request paragraph of an authorization letter, from the case’s facts and signed note without the patient’s name, birth date or member ID. Without a key the page says so and Balm uses its standard paragraph. Every paragraph can be edited before it is approved. On RER Managed hosting, which has no outbound connection to AI providers yet, drafted wording is not available.

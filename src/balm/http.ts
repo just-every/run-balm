@@ -101,6 +101,7 @@ import { portalCommand, portalExercisesFor } from './portal'
 import { consentDocument, insuranceAiStatus, insurancePhoto, identityPhoto, intakeChart, parseIntakeInput, readInsurance, verifyInsurance } from './intake'
 import { consentView, requestConsents, signRenewals } from './intake/renewals'
 import { caseCommand, caseList } from './cases'
+import { currentPaymentPlanDraft } from './cases/payment-plan'
 import { visitSummary } from './visit-summary'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
@@ -126,7 +127,10 @@ async function fileFor(env: Bindings, who: Actor, clientId: string, auditBefore?
   const composeVisit = file.appointments.find(a=>a.id===historyInput.compose)
   const composedDate = composeVisit ? hostDateAt(new Date(composeVisit.start_at as string),zone) : undefined
   const enriched = { ...file, inbox: await inboxFor(env.DB,who,clientId), continuity: await continuityFor(env.DB,who,clientId), communications: historyAllowed(who) ? ('communicationQuery' in historyInput || 'communicationChannel' in historyInput ? await communicationHistory(env.DB, who, clientId, historyInput) : { query: '', channel: '', total: null, results: [], limit: 50 }) : null, letters: await lettersFor(env.DB,who,clientId), outcomeFollowthrough: file.careAccess?.teamOnly || file.careAccess?.supervisionOnly ? null : await outcomesFor(env.DB, who, clientId, env.AUTH_ORIGIN), guardianGrants:await guardianGrants(env.DB,who,clientId),portalProfileChanges:await profileForStaff(env.DB,who,clientId), billingCodeCatalog: who.role==='owner'||who.staffRole==='practitioner' ? await resolveChargeCatalog(env.DB,composedDate) : [], noteReleases: await releasesFor(env.DB,who,clientId), estimates: await estimateFile(env.DB,who,clientId), aeobs:who.role==='owner'?await aeobsFor(env.DB,clientId):null, retention: who.role === 'owner' ? await retentionClient(env.DB, who, clientId) : null, followups: await followupsFor(env.DB, who, clientId), alerts: await alertsFor(env.DB, who, file.client.id as string), disclosures: await disclosuresFor(env.DB, who, file.client.id as string), imported: await importedForClient(env.DB, who, file.client.id as string), insurance: who.role === 'agent' ? undefined : await insuranceFile(env.DB, who, file.client.id as string), intakeDocuments: { ...await intakeChart(env.DB, who, file.client.id as string), ai: await insuranceAiStatus(env) }, billing: await clientBilling(env, env.DB, who, file.client.id as string), messages: await messageFile(env.DB, who, file.client.id as string), exerciseLibrary: who.role==='owner'||who.staffRole==='practitioner' ? await exerciseLibrary(env.DB,who,historyInput):null,homeExercises: who.role === 'owner' || who.staffRole === 'practitioner' ? await portalExercisesFor(env.DB, who, file.client.id as string) : null, mailHistory: await mailHistory(env.DB, file.client.id as string, file.appointments.map(a => a.id as string)), reminderHistory: await reminderHistory(env.DB, file.appointments.map(a => a.id as string)), insuredCharges: Object.fromEntries(await Promise.all(file.appointments.filter(a => a.status === 'attended').map(async a => [a.id, await insuredCharge(env.DB, a.id as string)]))) }
-  return { ...enriched, chartHistory: await fileHistory(env.DB, who, enriched, zone, historyInput) }
+  const paymentPlanDraft = 'ledger' in enriched.billing && ('casePlan' in historyInput || 'planDraft' in historyInput)
+    ? (await currentPaymentPlanDraft(env.DB, clientId, historyInput.casePlan, historyInput.planDraft, enriched.billing.ledger.patientBalanceCents))?.draft ?? null
+    : undefined
+  return { ...enriched, paymentPlanDraft, chartHistory: await fileHistory(env.DB, who, enriched, zone, historyInput) }
 }
 
 /** One signed-in page: `target` is a page path with an optional calendar query. */

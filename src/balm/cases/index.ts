@@ -17,6 +17,7 @@ import { nppesOn, providerStatement, referralStages, source } from '../referrals
 const nppesNames = (name: string) => { const parts = name.split(' '); return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] } }
 import { perform } from './actions'
 import { caseFacts } from './facts'
+import { paymentPlanRevision, proposePaymentPlan } from './payment-plan'
 import { stages, standing } from './stages'
 import { steps, supportingNote } from './steps'
 import { draftWording, wordingStatus } from './wording'
@@ -35,7 +36,16 @@ export async function caseList(env: Bindings, who: Actor) {
   const referrals = await rows(env.DB, 'SELECT r.* FROM bm_referrals r JOIN bm_clients c ON c.id=r.client_id WHERE c.erased_at IS NULL ORDER BY r.received_on DESC,r.created_at DESC')
   const zone = (await one(env.DB, 'SELECT time_zone FROM bm_settings WHERE id=1'))!.time_zone as string, stages = await referralStages(env.DB, referrals, zone)
   const providers = new Map((await rows(env.DB, 'SELECT * FROM bm_referring_providers')).map(p => [p.npi as string, p]))
-  const cases = (await Promise.all(referrals.map(r => view(env, r, who)))).map(({ facts, ...c }) => ({ ...c, referralStage: stages.get(c.referral.id as string)!, provider: c.referral.npi_source === 'nppes' ? providers.get(c.referral.referring_npi as string) ?? null : null }))
+  const canPlan = who.role === 'owner' || who.staffRole === 'reception'
+  const activePlans = canPlan ? await rows(env.DB, "SELECT client_id FROM bm_payment_plans WHERE status='active'") : []
+  const hasPlan = new Set(activePlans.map(p => p.client_id))
+  const revisions = new Map([...new Set(referrals.map(r => String(r.client_id)))].filter(clientId => canPlan && !hasPlan.has(clientId))
+    .map(clientId => [clientId, paymentPlanRevision(env.DB, clientId)]))
+  const cases = await Promise.all(referrals.map(async r => {
+    const [{ facts, ...c }, revision] = await Promise.all([view(env, r, who), revisions.get(String(r.client_id))])
+    const paymentPlanDraft = revision === undefined ? null : await proposePaymentPlan(String(r.id), c.client.id, facts.balanceCents, revision)
+    return { ...c, paymentPlanDraft, referralStage: stages.get(c.referral.id as string)!, provider: c.referral.npi_source === 'nppes' ? providers.get(c.referral.referring_npi as string) ?? null : null }
+  }))
   await commit(env.DB, who, [...new Set(referrals.map(r => r.client_id as string))].map(clientId => audit(env.DB, who, 'case.list_read', clientId)))
   const rank = (c: typeof cases[number]) => c.steps.some(s => !s.blocked) ? 0 : c.standing.state === 'stalled' ? 1 : c.standing.state === 'waiting' ? 2 : 3
   const choices = await rows(env.DB, `SELECT c.id,c.first_name,c.last_name,p.id AS policy_id,y.name AS payer_name,p.member_id FROM bm_clients c LEFT JOIN bm_policies p ON p.client_id=c.id LEFT JOIN bm_payers y ON y.id=p.payer_id
