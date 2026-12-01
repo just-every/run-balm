@@ -1,6 +1,7 @@
 import { normalizeWebptAppointments } from './webpt.ts'
 import { readCsv } from './formats/reader.ts'
 import { normalizeRows } from './formats/rows.ts'
+import { janePatientMapping } from './jane-patients.ts'
 
 export type Provider = 'cliniko' | 'webpt' | 'simplepractice' | 'jane' | 'fusion'
 export type FileKind = 'patients' | 'appointments' | 'notes' | 'balances' | 'insurance' | 'invoices' | 'authorizations' | 'claims'
@@ -11,6 +12,7 @@ export type Location = { row: number; file: string }
 export type BundleDiagnostic = { severity: 'error' | 'warning'; code: string; message: string; file: string; row?: number; column?: string }
 export type Bundle = {
   provider: Provider
+  janePatientList?: ReturnType<typeof janePatientMapping>
   files: BundleFile[]
   patients: (Location & { sourceId: string; firstName: string; lastName: string; dateOfBirth: string | null; email: string | null; phone: string | null })[]
   appointments: (Location & { sourceId: string; patientId: string; startAt: string; endAt: string; status: 'booked' | 'attended' | 'cancelled' | 'no_show' })[]
@@ -35,6 +37,11 @@ export function normalizeBundle(value: unknown, timeZone = ''): Bundle {
   if (input.dateFormat !== undefined && !['MDY', 'DMY', 'YMD'].includes(String(input.dateFormat))) issue('invalid_date_format', 'Date format must be MDY, DMY or YMD.')
   if (!Array.isArray(input.files) || !input.files.length) { issue('missing_files', 'Upload at least one CSV file.'); return bundle }
   if (input.files.length > 25) { issue('too_many_files', 'Upload at most 25 files per bundle.'); return bundle }
+  if (input.janePatientList === true && (bundle.provider !== 'jane' || input.files.length !== 1 ||
+    input.files[0]?.kind !== 'patients' || !/\.csv$/i.test(input.files[0]?.name))) {
+    issue('jane_patient_csv_required', 'For Jane, upload only the Patient List CSV downloaded from Reports.')
+    return bundle
+  }
   const names = new Set<string>()
   for (const raw of [...input.files].sort((a, b) => Number(b?.kind === 'patients') - Number(a?.kind === 'patients'))) {
     if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string' || typeof raw.kind !== 'string' || typeof raw.csv !== 'string') { issue('invalid_file', 'Every file must have string kind, name and csv fields.'); continue }
@@ -46,7 +53,12 @@ export function normalizeBundle(value: unknown, timeZone = ''): Bundle {
     try {
       const rows = readCsv(file.csv)
       const format = (input.dateFormat ?? 'MDY') as DateFormat
-      if (!normalizeWebptAppointments(bundle, file, rows, format, timeZone)) normalizeRows(bundle, file, rows, format)
+      if (input.janePatientList === true) {
+        bundle.janePatientList = janePatientMapping(bundle, file, rows, input.janeColumns)
+        if (bundle.janePatientList.recordCount > 50_000) issue('too_many_records', 'Upload up to 50,000 patient rows.', file.name)
+        else if (bundle.janePatientList.reviewed) normalizeRows(bundle, file, rows, format, bundle.janePatientList)
+        return bundle
+      } else if (!normalizeWebptAppointments(bundle, file, rows, format, timeZone)) normalizeRows(bundle, file, rows, format)
     }
     catch (error) { issue('invalid_csv', error instanceof Error ? error.message : 'The CSV could not be read.', file.name) }
   }

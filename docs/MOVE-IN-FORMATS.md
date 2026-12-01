@@ -44,13 +44,13 @@ Appointments, balances, charts and restricted clients’ separated records are n
 
 Sources: [Client details fields](https://support.simplepractice.com/hc/en-us/articles/13218379819661-Understanding-your-clients-and-appointments-reports), [report downloads](https://support.simplepractice.com/hc/en-us/articles/46494400564237-Exporting-your-reports), [complete export and separated data](https://support.simplepractice.com/hc/en-us/articles/207625506-Exporting-client-information-through-data-exports).
 
-## Jane
+## Jane Patient List CSV
 
-1. As the Jane account owner or a staff member with Full Access, open **Reports → Patient List** and check the practitioner, status and date filters.
-2. Select **⋯ → Export to Excel or CSV → Download CSV File**.
-3. In Balm, open **Move in**, choose **Jane**, and upload the unchanged CSV as the patient list. Compare the patient count with Jane, review the proposed mapping, and approve cutover.
+With Full Access in Jane, open **Reports → Patient List**, check the practitioner, status and date filters, then select **⋯ → Export to Excel or CSV → Download CSV File**. In Balm, open **Move in**, choose **Jane**, and upload the CSV as downloaded. Choose the column for each field you want to bring over, including first and last names or a full name. Each patient needs a Jane patient number, a birth date or an email address. Select the format used for birth dates in the file.
 
-Balm previews **Patient Number, First Name, Last Name, Birth Date, Email** and **Mobile Phone**. Blank birth dates and contacts stay blank. The patient number distinguishes people sharing an email address. Missing or repeated patient numbers stop the import and identify the rows to review in Jane. The source total still includes those rows. An unchanged upload adds no duplicates, and a changed export with an existing patient number is flagged for review before cutover.
+Review the mapped names and contact details, possible matches in Balm, omitted columns and patient totals before approving. Possible matches and ambiguous identities block the import. An unchanged repeat leaves the clinic and its original import journal intact.
+
+Keep the original export for other fields, including referral sources and assigned practitioners. Appointment, insurance, balance and chart downloads still need separate handling. The mapping workflow has been tested with a synthetic patient list. A current Jane account export has yet to be tested.
 
 The preview lists omitted fields such as home and work phones, active status, email preferences, referral details and medical alerts. Use Jane’s status filter to choose whom to bring over, and check the original email preferences before using imported contact details. Keep the separate appointments, charts, intake forms, insurance and billing exports for your records.
 

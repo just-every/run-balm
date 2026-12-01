@@ -56,6 +56,7 @@ export async function fusionOriginal(db: D1Database, who: Actor, jobId: string, 
 export async function bundleCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, env?: Bindings) {
   if (who.role === 'agent' && name === 'movein.prepare') {
     requireScope(who, 'migration.prepare')
+    if (input.janePatientList === true) throw new ImportError('owner_required', 403)
     if (Array.isArray(input.files) && input.files.some(f => f?.kind === 'notes')) throw new ImportError('clinical_access_denied', 403)
   } else await owner(db, who)
   if (name === 'movein.journal') {
@@ -71,14 +72,16 @@ export async function bundleCommand(db: D1Database, who: Actor, name: string, in
   if (!['movein.preview', 'movein.prepare', 'movein.apply', 'movein.cutover'].includes(name)) throw new ImportError('unknown_movein_command', 400)
   const plan = await planBundle(db, input)
   if (name === 'movein.preview' || name === 'movein.prepare') {
-    await commit(db, who, [name === 'movein.prepare' ? audit(db, who, 'movein.mapping_prepared', null, plan.fingerprint, plan.mappingDigest) : audit(db, who, 'movein.previewed', null, null, plan.provider)])
+    const preparing = name === 'movein.prepare' && (input.janePatientList !== true || plan.canApply)
+    await commit(db, who, [preparing ? audit(db, who, 'movein.mapping_prepared', null, plan.fingerprint, plan.mappingDigest) : audit(db, who, 'movein.previewed', null, null, plan.provider)])
     if (who.role === 'agent') return { fingerprint: plan.fingerprint, mappingDigest: plan.mappingDigest, mappingPrepared: true, canApply: plan.canApply, counts: plan.counts,
       migrationReport: agentMappingReport(plan.migrationReport), diagnostics: plan.diagnostics.map(({ severity, code, row }) => ({ severity, code, row })), ownerReviewRequired: true }
-    const { bundle: _bundle, sourceJson: _sourceJson, sourcePayload: _sourcePayload, practitionerVersion: _practitioner, serviceVersion: _service, preparation: _preparation, ...value } = plan
-    return { ...value, mappingPrepared: name === 'movein.prepare' || plan.mappingPrepared }
+    const { bundle: _bundle, sourceJson: _sourceJson, sourcePayload: _sourcePayload, practitionerVersion: _practitioner, serviceVersion: _service, preparation: _preparation, patientEpoch: _patientEpoch, ...value } = plan
+    return { ...value, mappingPrepared: preparing || plan.mappingPrepared }
   }
   if (requiredText(input.fingerprint, 'fingerprint') !== plan.fingerprint) throw new ImportError('review_fingerprint_mismatch', 409, 'Preview the exact source files and mapping before applying.')
-  const approvedMapping = name === 'movein.cutover' || plan.mappingPrepared
+  if (input.janePatientList === true && !plan.canApply) throw new ImportError('movein_validation_failed', 409, 'Review the Jane column mapping and resolve every error before applying.')
+  const approvedMapping = name === 'movein.cutover' || plan.mappingPrepared || input.janePatientList === true
   if (approvedMapping) {
     if (!plan.preparation) throw new ImportError('mapping_preparation_required', 409, 'Prepare this exact source and reconciliation before approving cutover.')
     if (input.mappingApproval !== plan.mappingDigest) throw new ImportError('mapping_approval_required', 409, 'The owner must approve the exact proposed mapping and reconciliation.')

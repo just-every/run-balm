@@ -211,19 +211,32 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
   body.set('expectedPatients', '12')
   const upload = new Request(h.origin + '/app/action?name=movein.prepare&returnTo=%2Fapp%2Fimport', { method: 'POST', headers: { origin: h.origin, cookie: h.owner }, body })
   const response = await h.mf.dispatchFetch(upload.url, { method: 'POST', headers: Object.fromEntries(upload.headers), body: await upload.arrayBuffer() })
-  const html = await response.text()
-  assert.equal(response.status, 200, html)
-  assert.match(html, /Jane preview/)
-  assert.match(html, /María José Díaz · Apr 12, 1989<div>Email: maria@patients\.example<\/div><div>Phone: \+1 206-555-0101<\/div>/)
-  assert.match(html, /All compared totals match/)
-  assert.match(html, /columns left out:.*Medical Alert.*Active/)
+  const mappingPage = await response.text()
+  assert.equal(response.status, 200)
+  assert.match(mappingPage, /Map Jane Patient List columns/)
+  const formFields = (html, fields) => Object.fromEntries(fields.map(field =>
+    [field, html.match(new RegExp(`name="${field}" value="([^"]+)"`))?.[1]]))
+  const original = ['bundleBase64', 'janeCsvBase64', 'janeCsvName']
+  const mappedPreview = await h.form('/app/action?name=movein.prepare&returnTo=%2Fapp%2Fimport', {
+    ...formFields(mappingPage, original),
+    editJaneMapping: '1', expectedPatients: '12',
+    janeColumn_sourceId: '1', janeColumn_firstName: '2', janeColumn_lastName: '4',
+    janeColumn_email: '6', janeColumn_phone: '7', janeColumn_dateOfBirth: '15',
+  }, h.owner)
+  assert.equal(mappedPreview.status, 200)
+  assert.match(mappedPreview.text, /Jane Patient List preview/)
+  assert.match(mappedPreview.text, /María José Díaz.*maria@patients\.example.*\+1 206-555-0101/)
+  assert.match(mappedPreview.text, /Mapped rows<\/td><td[^>]*>12<\/td>/)
+  assert.match(mappedPreview.text, /Omitted columns.*Medical Alert.*Active/)
   assert.equal((await h.state()).clients.length, 0)
 
-  const approvals = Object.fromEntries(['bundleBase64', 'fingerprint', 'mappingApproval', 'cutoverApproval'].map(field =>
-    [field, html.match(new RegExp(`name="${field}" value="([^"]+)"`))?.[1]]))
+  const cutoverForm = [...mappedPreview.text.matchAll(/<form[^>]*>[\s\S]*?<\/form>/g)].map(match => match[0])
+    .find(form => form.includes('name="cutoverApproval"'))
+  assert.ok(cutoverForm)
+  const approvals = formFields(cutoverForm, [...original, 'fingerprint', 'mappingApproval', 'cutoverApproval'])
   assert.ok(Object.values(approvals).every(Boolean))
   const cutover = '/app/action?name=movein.cutover&returnTo=%2Fapp%2Fimport'
-  const reviewed = { ...approvals, expectedPatients: '12', acceptanceReason: 'Compared the Jane total and retained the omitted fields in the original export.' }
+  const reviewed = { ...approvals, acceptanceReason: 'Compared the Jane total and retained the omitted fields in the original export.' }
   const { mappingApproval: _mappingApproval, ...unapproved } = reviewed
   assert.equal((await h.form(cutover, unapproved, h.owner)).status, 409)
   assert.equal((await h.state()).clients.length, 0)
@@ -291,4 +304,164 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
   assert.equal(undone.status, 200, undone.text)
   assert.equal((await h.state()).clients.length, 0)
   assert.equal((await h.cmd('movein.journal', { jobId: job.id })).job.state, 'undone')
+}))
+
+test('MOVE-003 Jane Patient List maps original columns, reviews identities and imports only after owner approval', () => run(async h => {
+  await h.finishSetup()
+  await h.cmd('settings.save', { clinicName: 'Lakeview Therapy', timeZone: 'America/Chicago' })
+  const reception = await h.staff('Rosa', 'reception')
+  const page = await h.send('/app/import', undefined, h.owner)
+  assert.equal(page.status, 200, page.text)
+  assert.match(page.text, /<option value="jane"/)
+  const path = name => `/app/action?name=movein.${name}&returnTo=%2Fapp%2Fimport`
+  const csv = '\uFEFFFile Number,Given,Surname,Born,Contact,Mobile,Referral source\r\n'
+    + '00091,Camila,Rivera,04/23/1988,camila@patients.example,+1 202-555-0101,"Family, friend"\r\n'
+    + '00092,Fern,Reed,03/19/1979,fern@patients.example,+1 202-555-0102,Self\r\n'
+  const multipart = async (command, fields, cookie = h.owner) => {
+    const body = new FormData()
+    for (const [key, entry] of Object.entries(fields)) body.set(key, entry)
+    const request = new Request(h.origin + path(command), { method: 'POST', headers: { origin: h.origin, cookie }, body })
+    const response = await h.mf.dispatchFetch(request.url, { method: 'POST', headers: Object.fromEntries(request.headers), body: await request.arrayBuffer() })
+    const html = await response.text()
+    return { status: response.status, text: html }
+  }
+  const upload = (source, cookie) => multipart('prepare', {
+    provider: 'jane', patients: new File([source], 'Patient List.csv', { type: 'text/csv' }),
+  }, cookie)
+  const value = (html, field) => [...html.matchAll(new RegExp(`name="${field}" value="([^"]+)"`, 'g'))].at(-1)?.[1]
+  const columns = {
+    editJaneMapping: '1', janeColumn_sourceId: '0', janeColumn_firstName: '1', janeColumn_lastName: '2',
+    janeColumn_dateOfBirth: '3', janeColumn_email: '4', janeColumn_phone: '5', expectedPatients: '2',
+  }
+  const submitted = (html, fields) => Object.fromEntries(fields.map(key => [key, value(html, key)]))
+  const carry = ['bundleBase64', 'janeCsvBase64', 'janeCsvName']
+  const forms = html => [...html.matchAll(/<form[^>]*>[\s\S]*?<\/form>/g)].map(match => match[0])
+  const map = (html, overrides = {}) => {
+    const editor = forms(html).find(form => form.includes('name="editJaneMapping"'))
+    assert.ok(editor)
+    return multipart('prepare', { ...submitted(editor, carry), ...columns, ...overrides })
+  }
+  const approval = html => {
+    const cutover = forms(html).find(form => form.includes('name="cutoverApproval"'))
+    assert.ok(cutover)
+    return submitted(cutover, [...carry, 'fingerprint', 'mappingApproval', 'cutoverApproval'])
+  }
+  const reviewInput = html => ({
+    ...JSON.parse(Buffer.from(value(html, 'bundleBase64'), 'base64').toString()),
+    files: [{ kind: 'patients', name: value(html, 'janeCsvName'), csv: Buffer.from(value(html, 'janeCsvBase64'), 'base64').toString() }],
+  })
+
+  assert.equal((await upload(csv, reception.cookie)).status, 403)
+  const start = await upload(csv)
+  assert.equal(start.status, 200, start.text)
+  assert.match(start.text, /Map Jane Patient List columns/)
+  assert.match(start.text, /1\. File Number/)
+  assert.doesNotMatch(start.text, /Apply move-in/)
+  assert.match(start.text, /enctype="multipart\/form-data"[^>]*movein\.prepare/)
+  const source = reviewInput(start.text)
+  assert.equal(source.files[0].csv, csv)
+  const key = await h.cmd('agent.create', { label: 'Synthetic migration preparation', scopes: ['migration.prepare'] })
+  const agent = await h.send('/api/balm/agent/command', { name: 'movein.prepare', input: source }, '', { authorization: 'Bearer ' + key.token })
+  assert.equal(agent.status, 403)
+  assert.doesNotMatch(agent.text, /Camila|patients\.example/)
+  const unmapped = await h.cmd('movein.preview', source)
+  assert.equal(unmapped.canApply, false)
+  await h.cmd('movein.apply', { ...source, fingerprint: unmapped.fingerprint }, h.owner, 409)
+  assert.equal((await h.state()).clients.length, 0)
+
+  const invalid = await map(start.text, { janeColumn_lastName: '1' })
+  assert.match(invalid.text, /Use each source column for at most one field/)
+  assert.doesNotMatch(invalid.text, /Apply move-in/)
+
+  const reviewed = await map(start.text, { expectedPatients: '3' })
+  assert.equal(reviewed.status, 200, reviewed.text)
+  for (const text of ['Patient matches', 'Camila Rivera', '00091', 'New patient', 'camila@patients.example',
+    'Column mapping', 'Mapped rows', 'Omitted columns', '7. Referral source', 'Patient totals', 'Jane control total differs']) assert.ok(reviewed.text.includes(text), text)
+  assert.equal((await h.state()).clients.length, 0)
+  const approved = approval(reviewed.text)
+  assert.ok(Object.values(approved).every(Boolean))
+  assert.match(reviewed.text, /enctype="multipart\/form-data"[^>]*movein\.cutover/)
+  const input = reviewInput(reviewed.text)
+  assert.equal(input.files[0].csv, csv)
+  const changed = { ...input, janeColumns: { ...input.janeColumns, phone: 6 } }
+  await h.cmd('movein.cutover', { ...changed, fingerprint: approved.fingerprint, mappingApproval: approved.mappingApproval, cutoverApproval: approved.cutoverApproval }, h.owner, 409)
+  assert.equal((await multipart('apply', { ...submitted(reviewed.text, carry), fingerprint: approved.fingerprint })).status, 409)
+  const { cutoverApproval: _cutover, ...onlyMapping } = approved
+  assert.equal((await multipart('cutover', onlyMapping)).status, 409)
+  assert.equal((await multipart('cutover', approved)).status, 409)
+  assert.equal((await h.state()).clients.length, 0)
+
+  const acceptanceReason = 'Reviewed the filter count and left the referral column in the original export.'
+  const applied = await multipart('cutover', { ...approved, acceptanceReason })
+  assert.equal(applied.status, 200, applied.text.match(/<[^>]*role="alert"[^>]*>(.*?)<\//)?.[1])
+  const state = await h.state()
+  assert.equal(state.clients.length, 2)
+  const camilaId = state.clients.find(c => c.first_name === 'Camila').id
+  const chart = await h.send('/api/balm/clients/' + camilaId, undefined, h.owner)
+  assert.equal(chart.value.client.phone, '+1 202-555-0101')
+  const job = state.moveinJobs.find(j => j.provider === 'jane')
+  const journal = await h.cmd('movein.journal', { jobId: job.id })
+  assert.deepEqual(journal.records.map(r => r.source_id), ['00091', '00092'])
+  assert.equal(journal.job.report.reconciliation.source.patients, 3)
+  assert.equal(journal.job.report.reconciliation.planned.patients, 2)
+  assert.deepEqual(journal.job.report.unmappedColumns.map(c => c.column), ['Referral source'])
+  const { source_json } = await h.db.prepare('SELECT source_json FROM bm_movein_jobs WHERE id=?').bind(job.id).first()
+  assert.equal(JSON.parse(source_json).bundle.files[0].csv, csv)
+
+  const repeat = await map((await upload(csv)).text)
+  assert.match(repeat.text, /<td data-label="Total">Already imported<\/td><td data-label="Patients">2<\/td>/)
+  assert.match(repeat.text, /<td data-label="Total">New patients<\/td><td data-label="Patients">0<\/td>/)
+  const withoutControl = await map(repeat.text, { expectedPatients: '' })
+  assert.doesNotMatch(withoutControl.text, /<td data-label="Total">Jane control total<\/td>/)
+  assert.match(repeat.text, /Applying it again changes nothing/)
+  const repeated = await multipart('cutover', { ...approval(repeat.text), acceptanceReason })
+  assert.equal(repeated.status, 200, repeated.text)
+  assert.equal((await h.state()).moveinJobs.filter(j => j.provider === 'jane').length, 1)
+
+  assert.equal((await multipart('cutover', approved, reception.cookie)).status, 403)
+  await h.cmd('movein.journal', { jobId: job.id }, reception.cookie, 403)
+
+  const duplicate = csv.split('\r\n')[0] + '\r\n'
+    + '00093,Robin,Park,03/21/1982,robin@patients.example,,Self\r\n'
+    + '00094,Robin,Park,03/21/1982,robin.other@patients.example,,Self\r\n'
+  const ambiguous = await map((await upload(duplicate)).text)
+  assert.equal(ambiguous.status, 200, ambiguous.text)
+  assert.match(ambiguous.text, /Ambiguous identity/)
+  assert.doesNotMatch(ambiguous.text, /Apply move-in/)
+  const possible = csv.split('\r\n')[0] + '\r\n00095,Camila,Rivera,04/24/1988,camila@patients.example,,Self\r\n'
+  const collision = await map((await upload(possible)).text, { expectedPatients: '1' })
+  assert.equal(collision.status, 200, collision.text)
+  assert.match(collision.text, /Possible match in Balm/)
+  assert.match(collision.text, /Balm patient 1/)
+  assert.doesNotMatch(collision.text, /Apply move-in/)
+  const incomplete = csv.split('\r\n')[0] + '\r\n00096,Camila,Rivera,,,,Self\r\n'
+  const incompleteReview = await map((await upload(incomplete)).text, { expectedPatients: '1' })
+  assert.match(incompleteReview.text, /Possible match in Balm/)
+  assert.doesNotMatch(incompleteReview.text, /Apply move-in/)
+  assert.equal((await h.state()).clients.length, 2)
+
+  await h.cmd('movein.undo', { jobId: job.id })
+  assert.equal((await h.state()).clients.length, 0)
+  const afterUndo = await map((await upload(csv)).text)
+  assert.match(afterUndo.text, /<td data-label="Total">Previously undone<\/td><td data-label="Patients">2<\/td>/)
+  assert.equal((await multipart('cutover', approval(afterUndo.text))).status, 200)
+  assert.equal((await h.state()).clients.length, 0)
+
+  const header = csv.split('\r\n')[0] + '\r\n'
+  const sameName = header + '00101,Avery,Nguyen,,avery.one@patients.example,,Self\r\n'
+    + '00102,Avery,Nguyen,,avery.two@patients.example,,Self\r\n'
+  const distinct = await map((await upload(sameName)).text)
+  assert.match(distinct.text, /<td data-label="Total">New patients<\/td><td data-label="Patients">2<\/td>/)
+  assert.equal((await multipart('cutover', { ...approval(distinct.text), acceptanceReason })).status, 200)
+
+  const firstSource = header + '00103,Éloïse,Bernard,04/23/1988,,,Self\r\n'
+  const secondSource = header + '00104,E\u0301LOÏSE,Bernard,04/23/1988,,,Self\r\n'
+  const firstReview = await map((await upload(firstSource)).text, { expectedPatients: '1' })
+  const secondReview = await map((await upload(secondSource)).text, { expectedPatients: '1' })
+  const cutovers = await Promise.all([firstReview, secondReview].map(page =>
+    multipart('cutover', { ...approval(page.text), acceptanceReason })))
+  assert.deepEqual(cutovers.map(result => result.status).sort(), [200, 409])
+  const clients = (await h.state()).clients
+  assert.equal(clients.length, 3)
+  assert.equal(clients.filter(c => c.last_name === 'Bernard').length, 1)
 }))

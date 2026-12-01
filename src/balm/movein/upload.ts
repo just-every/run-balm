@@ -2,7 +2,12 @@ import { read, utils, SSF } from 'xlsx'
 import { ImportError } from './errors'
 
 /** Read the downloaded spreadsheet directly. Preserve displayed identifiers; dates use calendar days. */
-export async function uploadText(file: File) {
+export async function uploadText(file: File, janePatientList = false) {
+  if (janePatientList) {
+    if (!/\.csv$/i.test(file.name)) throw new ImportError('jane_patient_csv_required', 422, 'Choose Download CSV File in Jane’s Patient List report.')
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()) }
+    catch { throw new ImportError('invalid_csv', 422, 'The Jane Patient List must be a UTF-8 CSV.') }
+  }
   if (!/\.(xlsx|xls)$/i.test(file.name)) return file.text()
   try {
     const book = read(await file.arrayBuffer(), { type: 'array', cellDates: false, cellNF: true, dateNF: 'yyyy-mm-dd' })

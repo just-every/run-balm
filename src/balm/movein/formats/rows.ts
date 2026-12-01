@@ -3,12 +3,12 @@ import { columnsFor, headerKey, isJanePatientList } from './columns.ts'
 import type { CsvRow } from './reader.ts'
 import { calendarDate, timestamp, usdCents } from './values.ts'
 
-export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], format: DateFormat): void {
+export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], format: DateFormat, jane?: Bundle['janePatientList']): void {
   const diagnostic = (severity: 'error' | 'warning', code: string, message: string, row?: number, column?: string) => bundle.diagnostics.push({ severity, code, message, file: file.name, ...(row === undefined ? {} : { row }), ...(column ? { column } : {}) })
-  const headers = rows[0]?.cells.map(v => v.trim()) ?? [], keys = headers.map(headerKey), columns = columnsFor(bundle.provider, file.kind, headers)
-  const janePatientList = isJanePatientList(bundle.provider, file.kind, headers)
-  const at = new Map<string, number>()
-  for (const column of columns) {
+  const headers = jane?.headers ?? rows[0]?.cells.map(v => v.trim()) ?? [], keys = headers.map(headerKey), columns = columnsFor(bundle.provider, file.kind, headers)
+  const janePatientList = !jane && isJanePatientList(bundle.provider, file.kind, headers)
+  const at = new Map<string, number>(Object.entries(jane?.columns ?? {}))
+  for (const column of jane ? [] : columns) {
     const matches = keys.flatMap((key, index) => column.names.some(n => headerKey(n) === key) ? [index] : [])
     if (matches.length > 1) diagnostic('error', 'ambiguous_columns', `More than one column maps to ${column.names[0]}; supply only one.`, rows[0]?.row, column.names[0])
     at.set(column.key, matches[0] ?? -1)
@@ -16,10 +16,10 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
   for (const [i, key] of keys.entries()) {
     // Jane's report can include similarly named contact fields for other people.
     // Mapped duplicates are already refused above. Keep omitted fields by position.
-    if (!key || (!janePatientList && keys.indexOf(key) !== i)) diagnostic('error', 'duplicate_or_empty_header', 'Every CSV header must be nonempty and unique.', rows[0]?.row, headers[i])
+    if (!jane && (!key || (!janePatientList && keys.indexOf(key) !== i))) diagnostic('error', 'duplicate_or_empty_header', 'Every CSV header must be nonempty and unique.', rows[0]?.row, headers[i])
     if (![...at.values()].includes(i)) bundle.unmappedColumns.push({ file: file.name, column: headers[i] })
   }
-  const missing = columns.filter(c => c.required && (at.get(c.key) ?? -1) < 0)
+  const missing = (jane ? [] : columns).filter(c => c.required && (at.get(c.key) ?? -1) < 0)
   if (file.kind !== 'patients' && file.kind !== 'balances' && (at.get('sourceId') ?? -1) < 0) missing.push({ key: 'sourceId', names: ['Source ID'], required: true })
   if (missing.length || !headers.length) {
     diagnostic('error', 'conversion_required', `CSV needs ${missing.map(c => c.names[0]).join(', ') || 'a header row'}. This file does not contain the details needed for this kind of record. Check that you downloaded the export named on the Move in page.`, rows[0]?.row)
@@ -31,8 +31,8 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
     return
   }
   const fusionPatients = bundle.provider === 'fusion' && file.kind === 'patients'
-  const reportPatients = fusionPatients || (['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)'))))
-  if (reportPatients && !fusionPatients) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
+  const reportPatients = !!jane || fusionPatients || (['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)'))))
+  if (reportPatients && !fusionPatients && !jane) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
   const carryAuthorizations = file.kind === 'authorizations' && keys.includes('allowance')
   const carryInvoices = file.kind === 'invoices' && keys.includes('billed')
   const carryClaims = file.kind === 'claims' && keys.includes('billed')
@@ -73,7 +73,7 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         }
         column = sourceIdColumn; if (sourceId.length > 600 || /[\u0000-\u001f\u007f]/.test(sourceId)) throw new Error(`${sourceIdColumn} is malformed or too long.`)
         if (/^[=']|^\d+(?:\.\d+)?e[+-]?\d+$/i.test(sourceId)) throw new Error('This patient number appears to have been rounded or changed by a spreadsheet. Download the original file again and upload it without opening and saving it in Excel.')
-        if (seen.has(sourceId)) throw new Error('Two rows identify the same patient. Check the duplicate rows in the original report.')
+        if (!jane && seen.has(sourceId)) throw new Error('Two rows identify the same patient. Check the duplicate rows in the original report.')
         seen.add(sourceId)
         const payer = get('payer'), memberId = get('memberId')
         if (payer && !memberId) diagnostic('warning', 'incomplete_insurance', 'Insurance has no member number. The patient can move in, but this policy is left out; check the original insurance record before billing.', row, fusionPatients ? 'Primary Insured ID' : 'Insurance ID')

@@ -29,6 +29,10 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
     await patientCreationFence(db,env),
     guard(db, 'EXISTS(SELECT 1 FROM bm_settings WHERE id=1 AND version=?)', plan.settingsVersion),
     guard(db, 'NOT EXISTS(SELECT 1 FROM bm_movein_jobs WHERE source_json=?)', plan.sourceJson),
+    // Patient changes advance this epoch. Check the match inputs before writing the job or patients.
+    ...(plan.patientEpoch === undefined ? [] : [
+      guard(db, 'EXISTS(SELECT 1 FROM bm_retention_epoch WHERE id=1 AND version=?)', plan.patientEpoch),
+    ]),
     stmt(db, `INSERT INTO bm_movein_jobs(id,provider,fingerprint,state,created_at,created_by,acceptance_reason,source_json,report_json) VALUES(?,?,?,'applied',?,?,?,?,?)`, jobId, bundle.provider, plan.fingerprint, at, who.id, acceptanceReason, plan.sourceJson, report.length > 200_000 ? JSON.stringify({ chunked: true }) : report),
   ]
   if (approvedMapping) {
@@ -44,7 +48,7 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
   }
   for (const group of chunks(patients)) body.push(
     guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_erasure_journal e ON e.identity_hash=json_extract(p.value,'$.identityHash'))`, JSON.stringify(group)),
-    guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_clients c ON c.id=json_extract(p.value,'$.id') OR 'client:'||lower(trim(c.first_name))||'|'||lower(trim(c.last_name))||'|'||COALESCE(c.date_of_birth,'')=json_extract(p.value,'$.identity'))`, JSON.stringify(group)),
+    guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_clients c ON c.id=json_extract(p.value,'$.id')${plan.patientEpoch === undefined ? ` OR 'client:'||lower(trim(c.first_name))||'|'||lower(trim(c.last_name))||'|'||COALESCE(c.date_of_birth,'')=json_extract(p.value,'$.identity')` : ''})`, JSON.stringify(group)),
     stmt(db, `INSERT INTO bm_clients(id,first_name,last_name,date_of_birth,email,phone,created_at,created_via)
       SELECT json_extract(value,'$.id'),json_extract(value,'$.firstName'),json_extract(value,'$.lastName'),json_extract(value,'$.dateOfBirth'),json_extract(value,'$.email'),json_extract(value,'$.phone'),?,'import' FROM json_each(?)`, at, JSON.stringify(group)),
   )

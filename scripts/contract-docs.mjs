@@ -43,6 +43,19 @@ const projections=ids.map(id=>{
  return row[0]
 })
 let claims=readFileSync('docs/CLAIMS.md','utf8')
+const moveInClaims = [
+ [52, 'Bring patient lists from WebPT, Jane, SimplePractice or Cliniko', 'The Move in page accepts the Jane Patient List CSV with owner-selected columns, documented WebPT and SimplePractice reports, and Cliniko patient CSVs. See `docs/MOVE-IN-FORMATS.md` and `tests/movein.test.mjs`. A current Jane account export has yet to be tested.'],
+ [53, 'Move in shows what will carry over', 'Previews list mapped and omitted records. WebPT Scheduled Visits also imports appointments with unique patient-name matching, one practitioner and service, and clinic-zone times. Reviewed conversion formats cover additional records.'],
+ [54, 'lets you check totals before you switch', 'Review source and planned totals, omitted columns and differences before approval. Possible existing Jane matches and ambiguous identities block cutover. See `MOVE-006` for reconciliation evidence and remaining gaps.'],
+ [55, 'Import from Jane (example Patient List CSV preview)', '`MOVE-003` covers an original-format CSV upload with editable mapping, patient matches, omitted columns and patient totals. Tests use a synthetic list and prove approval gating and duplicate-free repeat.'],
+]
+for (const [id, claim, evidence] of moveInClaims) {
+ const line = new RegExp('^\\| '+id+' \\| Bring your clinic over\\. \\| .+$', 'm')
+ assert.ok(line.test(claims), 'Missing move-in claim row '+id)
+ claims = claims.replace(line, () => `| ${id} | Bring your clinic over. | "${claim}" | partly | ${evidence} |`)
+}
+claims = claims.replace(/and the Jane import card \(partly: Jane's direct import is not verified\)|and the Jane import card \(partly: patient-list import is covered by synthetic tests\)/,
+ "and the Jane import card (partly: patient-list import is covered by synthetic tests)")
 const start='<!-- contract-generated:start -->',end='<!-- contract-generated:end -->'
 const generated=start+'\n## Generated clause status\n\nProduct status derived from CONTRACT.md; homepage claims above retain their own scope.\n\n| Clause | Title | Kind | Status | Evidence | Gap |\n| --- | --- | --- | --- | --- | --- |\n'+projections.join('\n')+'\n'+end
 claims=claims.includes(start)?claims.replace(new RegExp(start+'[\\s\\S]*?'+end),()=>generated):claims.trimEnd()+'\n\n'+generated+'\n'

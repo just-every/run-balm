@@ -6,6 +6,7 @@ import { identityText } from './targets.ts'
 import { planAuthorizationCarry } from './authorization-carry'
 import { planClaimCarry } from './claim-carry.ts'
 import { mappingReport } from './mapping-report.ts'
+import { janePatientMatches } from './jane-patients.ts'
 
 export type Totals = { patients: number; appointmentsByMonth: Record<string, number>; balancesByPatient: Record<string, number>; documents: number; insurance: number; invoices: number; authorizations: number; claims: number }
 export type BundlePlan = Awaited<ReturnType<typeof planBundle>>
@@ -24,7 +25,7 @@ function totals(bundle: ReturnType<typeof normalizeBundle>, appointments = bundl
   const omittedFusionInsurance = source && bundle.provider === 'fusion'
     ? bundle.diagnostics.filter(d => d.code === 'incomplete_insurance').length : 0
   const insurance = bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size + omittedFusionInsurance
-  return { patients: bundle.patients.length + rejectedPatients, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
+  return { patients: source && bundle.janePatientList ? bundle.janePatientList.recordCount : bundle.patients.length + rejectedPatients, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
 }
 
 function compare(source: Totals, planned: Totals) {
@@ -69,9 +70,12 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   const source = expectedTotals(input.expectedTotals, totals(bundle, bundle.appointments, timeZone, true))
   const sourcePayload = JSON.stringify({ bundle, practitionerId, serviceId }, (key, value) => ['inventory', 'carriedInvoices', 'carriedClaims', 'carriedAuthorizations'].includes(key) && Array.isArray(value) && !value.length ? undefined : value)
   const sourceJson = sourcePayload.length > 200_000 ? JSON.stringify({ version: 2, sha256: await sha256(sourcePayload) }) : sourcePayload
-  const previous = await rows(db, 'SELECT id,state FROM bm_movein_jobs WHERE source_json=?', sourceJson)
+  const previous = await rows<{ id: string; state: string }>(db, 'SELECT id,state FROM bm_movein_jobs WHERE source_json=?', sourceJson)
+  const patientEpoch = bundle.janePatientList?.reviewed
+    ? (await one(db, 'SELECT version FROM bm_retention_epoch WHERE id=1'))!.version
+    : undefined
   const [clients, erased, staff, services] = await Promise.all([
-    rows(db, 'SELECT id,first_name,last_name,date_of_birth FROM bm_clients'), rows(db, 'SELECT identity_hash FROM bm_erasure_journal'),
+    rows<{ id: string; first_name: string; last_name: string; date_of_birth: string | null; email: string | null }>(db, 'SELECT id,first_name,last_name,date_of_birth,email FROM bm_clients' + (patientEpoch === undefined ? '' : ' WHERE erased_at IS NULL ORDER BY id')), rows(db, 'SELECT identity_hash FROM bm_erasure_journal'),
     rows(db, "SELECT id,version,capacity FROM bm_staff WHERE active=1 AND role='practitioner' AND erased_at IS NULL AND id=?", practitionerId),
     rows(db, 'SELECT id,version,capacity FROM bm_services WHERE active=1 AND id=?', serviceId),
   ])
@@ -81,12 +85,13 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   const existingIds = new Set(otherClients.map(c => c.id))
   const identities = new Set(otherClients.map(c => identityText(c.first_name, c.last_name, c.date_of_birth)))
   const erasedIdentities = new Set(erased.map(e => e.identity_hash))
+  const patientMatches = bundle.janePatientList?.reviewed ? janePatientMatches(patients, clients, previous[0], diagnostics) : undefined
   const bundleIdentities = new Set<string>()
   for (const p of patients) {
     const location = { file: p.file, row: p.row }
-    if (bundleIdentities.has(p.identityHash)) diagnostic('duplicate_patient_identity', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) has the same name and birth date as another row. Resolve the identity before importing.`, true, location)
+    if (!patientMatches && bundleIdentities.has(p.identityHash)) diagnostic('duplicate_patient_identity', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) has the same name and birth date as another row. Resolve the identity before importing.`, true, location)
     bundleIdentities.add(p.identityHash)
-    if (existingIds.has(p.id) || identities.has(identityText(p.firstName, p.lastName, p.dateOfBirth))) diagnostic('existing_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) matches a patient already in Balm by source ID or by name and birth date. Review the existing record before importing.`, true, location)
+    if (!patientMatches && (existingIds.has(p.id) || identities.has(identityText(p.firstName, p.lastName, p.dateOfBirth)))) diagnostic('existing_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) matches a patient already in Balm by source ID or by name and birth date. Review the existing record before importing.`, true, location)
     if (erasedIdentities.has(p.identityHash)) diagnostic('erased_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) was previously erased.`, true, location)
   }
   if (bundle.appointments.length && (!staff.length || !services.length)) diagnostic('appointment_mapping_required', 'Map an active practitioner and service to import appointments. Unmapped appointments will be omitted.')
@@ -121,10 +126,10 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   const mappingDigest = await sha256(JSON.stringify({ fingerprint, migrationReport }))
   const preparation = await one(db, "SELECT actor_email,actor_role FROM bm_audit WHERE action='movein.mapping_prepared' AND subject_id=? AND detail=? ORDER BY sequence DESC LIMIT 1", fingerprint, mappingDigest)
   const requiresAcceptance = mismatches.length > 0 || diagnostics.some(d => !isError(d)) || bundle.unmappedColumns.length > 0 || bundle.unmappedRows.length > 0
-  return { bundle, sourceJson, sourcePayload, timeZone, settingsVersion: settings!.version, provider: bundle.provider, fingerprint, patients, appointments, carriedInvoices: bundle.carriedInvoices, carriedClaims, authorizationCarry, inventory: bundle.inventory, notes: bundle.notes, balances: bundle.balances, insurance: bundle.insurance,
+  return { bundle, sourceJson, sourcePayload, timeZone, settingsVersion: settings!.version, patientEpoch, provider: bundle.provider, fingerprint, patients, janePatientList: bundle.janePatientList, patientMatches, appointments, carriedInvoices: bundle.carriedInvoices, carriedClaims, authorizationCarry, inventory: bundle.inventory, notes: bundle.notes, balances: bundle.balances, insurance: bundle.insurance,
     practitionerId, serviceId, practitionerVersion: staff[0]?.version, serviceVersion: services[0]?.version,
     counts: { patients: patients.length, appointments: appointments.length, notes: bundle.notes.length, balances: bundle.balances.length, insurance: planned.insurance, invoices: bundle.carriedInvoices.length, authorizations: authorizationCarry.authorizations.length, claims: carriedClaims.length },
     diagnostics, unmappedColumns: bundle.unmappedColumns, unmappedRows: bundle.unmappedRows,
     reconciliation: { source, planned, mismatches }, migrationReport, mappingDigest, mappingPrepared: !!preparation, preparation,
-    requiresAcceptance, canApply: !diagnostics.some(isError), existingJob: previous[0] ?? null }
+    requiresAcceptance, canApply: (input.janePatientList !== true || !!bundle.janePatientList?.reviewed) && !diagnostics.some(isError), existingJob: previous[0] ?? null }
 }

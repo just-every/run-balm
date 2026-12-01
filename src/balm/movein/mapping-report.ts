@@ -14,7 +14,8 @@ export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], s
     let rows
     try { rows = readCsv(file.csv) }
     catch { files.push({ file: file.name, kind: file.kind, records: null, explanation: 'The file could not be parsed, so its record count is unknown. Resolve its file diagnostic before cutover.' }); continue }
-    const headers = rows[0]?.cells.map(v => v.trim()) ?? []
+    const jane = bundle.janePatientList
+    const headers = jane?.headers ?? rows[0]?.cells.map(v => v.trim()) ?? []
     const body = rows.slice(1).filter(r => r.cells.some(v => v.trim()))
     files.push({ file: file.name, kind: file.kind, records: body.length })
     const nativeWebpt = bundle.provider === 'webpt' && file.kind === 'appointments' && headers.some(h => ['appointment date', 'visit status'].includes(headerKey(h)))
@@ -23,10 +24,11 @@ export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], s
     headers.forEach((column, index) => {
       const candidates = columns.filter(c => c.names.some(n => headerKey(n) === headerKey(column)))
       const key = headerKey(column)
-      const target = nativeWebpt ? (Object.hasOwn(nativeTargets, key) ? nativeTargets[key] : null) : candidates.length === 1 ? candidates[0].key : null
-      const examples = target ? [] : body.filter(r => r.cells[index]?.trim()).slice(0, 3).map(r => ({ row: r.row, value: r.cells[index].trim().slice(0, 160) }))
+      const target = jane ? Object.keys(jane.columns).find(field => jane.columns[field as keyof typeof jane.columns] === index) ?? null
+        : nativeWebpt ? (Object.hasOwn(nativeTargets, key) ? nativeTargets[key] : null) : candidates.length === 1 ? candidates[0].key : null
+      const examples = target || jane ? [] : body.filter(r => r.cells[index]?.trim()).slice(0, 3).map(r => ({ row: r.row, value: r.cells[index].trim().slice(0, 160) }))
       fields.push({ file: file.name, kind: file.kind, column, target, examples,
-        explanation: (file.kind === 'invoices' && !headers.some(h => headerKey(h) === 'billed') || file.kind === 'authorizations' && !headers.some(h => headerKey(h) === 'allowance') || file.kind === 'claims' && !headers.some(h => headerKey(h) === 'billed')) ? 'Retained in the reconciliation inventory only; this field creates no native invoice, claim or usable authorization.' : target ? 'Recognized by the importer’s supported header rules; review the normalized records before approval.' : 'No supported destination field. This column is omitted; retain the original export. Its meaning is not inferred from example values.' })
+        explanation: jane ? (target ? 'Selected by the owner for this patient list.' : 'No destination selected. This column is omitted.') : (file.kind === 'invoices' && !headers.some(h => headerKey(h) === 'billed') || file.kind === 'authorizations' && !headers.some(h => headerKey(h) === 'allowance') || file.kind === 'claims' && !headers.some(h => headerKey(h) === 'billed')) ? 'Retained in the reconciliation inventory only; this field creates no native invoice, claim or usable authorization.' : target ? 'Recognized by the importer’s supported header rules; review the normalized records before approval.' : 'No supported destination field. This column is omitted; retain the original export. Its meaning is not inferred from example values.' })
     })
   }
   const rowKey = (file: string, row: number) => JSON.stringify([file, row])
@@ -58,7 +60,7 @@ export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], s
       explanation: `The source control is ${amount(d.source)}; valid uploaded opening balances total ${amount(uploadedCents)} and Balm will carry ${amount(d.planned)}. The difference is ${amount(d.source - d.planned)}. ${uploadedCents === d.planned ? 'The uploaded records contain no additional balance explaining the source control. Check the original aging report and any omitted or invalid balance rows; no adjustment is invented.' : 'Review the listed balance records and mapping before cutover.'}` }
   })
   const countDifferences = mismatches.filter(d => !d.metric.startsWith('balancesByPatient:')).map(d => ({ ...d, uploadedInventory: ['invoices', 'authorizations', 'claims'].includes(d.metric) ? bundle.inventory.filter(r => r.kind === d.metric).length : undefined, explanation: `Source control ${d.source}; mapped records ${d.planned}; difference ${d.source - d.planned}. Check the original export against the file row counts and the unmapped record explanations. The source control alone does not establish why a record is absent.` }))
-  return { method: 'supported-header-rules', fields, files, unmappedRecords, balanceDifferences, countDifferences, source, planned,
+  return { method: bundle.janePatientList ? 'owner-selected-columns' : 'supported-header-rules', fields, files, unmappedRecords, balanceDifferences, countDifferences, source, planned,
     limitations: ['Only the record types supported by Move in are proposed. Native complete exports and attachments remain outside this importer. Usable authorizations require the documented reviewed carry format. Open claims carry only through the documented reviewed format; inventories alone never carry them.', 'Unrecognized columns are omitted with source examples for the owner; the assistant never infers clinical meaning or invents balancing entries.'],
     approval: 'The owner must approve this exact mapping and reconciliation, then approve cutover. Preparation creates no clinic records.' }
 }
