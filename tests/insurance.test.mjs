@@ -822,7 +822,10 @@ test('MOVE-007: reviewed aging and mixed 835 retain migrated payments and unmatc
   await h.cmd('insurance.runout.close',{attest:true},owner,409)
   const screen=await h.send('/app/insurance',undefined,owner);assert.match(screen.text,/Unmatched remittances/);assert.match(screen.text,/synthetic-balm-206/)
   const deskState=await h.state(c.biller.cookie);assert.equal(deskState.insurance.runout,null)
-  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'MOVE-007-mixed-835',path:'/app/insurance',cookie:owner,selector:'#runout',open:'Migrated claims'}])}
+  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[
+   {name:'MOVE-007-runout',path:'/app/insurance',cookie:owner,selector:'#runout',open:'Migrated claims'},
+   {name:'MOVE-007-mixed-835',path:'/app/insurance',cookie:owner,selector:'#unmatched-remittances'},
+  ])}
   // Later reviewed source aging can identify the suspense claim without replaying the original deposit.
   const secondCsv=csvHeader+`synthetic-balm-208,${c.patient.id},${c.payer.id},synthetic-balm-209,synthetic-balm-207,${c.serviceDate},40.00,40.00,open\n`
   const second={source:input.source,csv:secondCsv},secondPreview=await h.cmd('insurance.runout.preview',second,owner)
@@ -903,7 +906,9 @@ test('MOVE-007: a scanned paper EOB closes one mixed native, legacy and unmatche
   assert.equal((await h.send('/api/balm/insurance/eob/'+paper.id,undefined,c.biller.cookie)).status,403)
   assert.equal((await h.state(c.biller.cookie)).insurance.manualPayers.some(b=>b.id===paper.id),false)
   const original=await h.send('/api/balm/insurance/eob/'+paper.id,undefined,owner);assert.equal(original.status,200);assert.match(original.text,/synthetic-balm-246 original paper EOB/)
-  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'MOVE-007-paper-suspense',path:'/app/insurance',cookie:owner,selector:'#runout'},{name:'MOVE-007-paper-deposit',path:'/app/insurance',cookie:owner,selector:'#payer-batch-'+paper.id}])}
+  const screen=await h.send('/app/insurance',undefined,owner)
+  assert.match(screen.text,/Paper EOB · Patient control synthetic-balm-247/)
+  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'MOVE-007-paper-suspense',path:'/app/insurance',cookie:owner,selector:'#unmatched-remittances'},{name:'MOVE-007-paper-deposit',path:'/app/insurance',cookie:owner,selector:'#payer-batch-'+paper.id}])}
  },{browserHttps:!!process.env.BALM_UI_SCREENSHOTS})
 })
 

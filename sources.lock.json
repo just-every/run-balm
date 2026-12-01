@@ -7038,7 +7038,7 @@
       "executable": false
     },
     "tests/insurance.test.mjs": {
-      "sha256": "56a98eb084d5bcba7deb1382d939eda4ca96b1239ffb8b0b740f5ebba42be2a2",
+      "sha256": "cb43eb2e302c7c7397ca0f0533c2abfd386765d4fb1e30005e7dfca7375dbc13",
       "executable": false
     },
     "tests/intake-portal.test.mjs": {
