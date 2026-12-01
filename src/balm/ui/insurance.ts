@@ -43,8 +43,10 @@ function unmatchedRemittances(i:any,day:(date:string)=>string) {
     const era=eraById.get(q.id)
     const legacyClaims=i.runout.claims.filter((c:any)=>c.payer_id===q.payer_id&&!c.native_claim_id)
     const attest=check('attest','I checked the patient, service date and amounts against the original remittance.')
-    const balmMatch=era?.candidates.length?form('insurance.remittance.resolve',path,hidden('id',q.id)
-      +select('claimId','Reviewed Balm claim',[['','Choose a claim'],...era.candidates.map((id:string)=>[id,`Claim ${id.slice(0,8).toUpperCase()}`])])+attest,'Match and post to Balm claim')
+    const candidates=era?.candidates??[]
+    const balmMatch=candidates.length?`<ul>${candidates.map((c:any)=>`<li><a href="/app/clients/${h(c.client_id)}#claim-${h(c.id)}">Claim ${claimNumber(c.id)}</a> · ${h(c.status)}${c.payer_control?` · Payer claim control ${h(c.payer_control)}`:''}</li>`).join('')}</ul>`
+      +form('insurance.remittance.resolve',path,hidden('id',q.id)+select('claimId','Reviewed Balm claim',
+        [['','Choose a claim'],...candidates.map((c:any)=>[c.id,`Claim ${c.id.slice(0,8).toUpperCase()}`])])+attest,'Match and post to Balm claim')
       :era?'<p>No Balm claim can be confirmed from the payer, patient name, service date and billed amount on this remittance.</p>':''
     const legacyMatch=legacyClaims.length&&!i.runout.closed?`<details><summary>Match a migrated claim</summary>${form('insurance.runout.resolve',path,hidden('id',q.id)
       +select('claimId','Reviewed migrated claim',[['','Choose a claim'],...legacyClaims.map((c:any)=>[c.id,`${c.patient} · ${c.source_claim} · ${money(c.balance_cents)}`])])+attest,'Match reviewed migrated claim')}</details>`:''

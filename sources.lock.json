@@ -897,6 +897,10 @@
       "sha256": "fb9e276013234f2f3afbd10dc654e93edc361b2165fd4cb2c0273ce44ab70a7a",
       "executable": false
     },
+    "migrations/core/0143_balm_native_remittance_resolution.sql": {
+      "sha256": "1d2d353603d18b69f474e8de30b68566c2439473445d01f0e09209b3c25491c9",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "5d20f1bd0c24def0cd6c1165d1a58d0472ad0f02f2b60047014bda962eaf4274",
       "executable": false
@@ -2934,7 +2938,7 @@
       "executable": false
     },
     "src/balm/insurance/remittances.ts": {
-      "sha256": "b91949e9ea860ab4f496ed631b4a1eea0eb32df87567db3a9ed5d21193e58caf",
+      "sha256": "9170b21f6d00920b49443188dd8765a113b2a543608c9988f7f1b0d51fdc70e3",
       "executable": false
     },
     "src/balm/insurance/runout.ts": {
@@ -3806,7 +3810,7 @@
       "executable": false
     },
     "src/balm/ui/insurance.ts": {
-      "sha256": "890323073d5ac8f33673bae3971c912518a3e0ba0220483692738bec65a3a1a8",
+      "sha256": "15f3359f1fbe6de27bdca4c1f9491e8e77e2fe1548d1db91b353bbd011acee57",
       "executable": false
     },
     "src/balm/ui/intake-chart.ts": {
@@ -7034,7 +7038,7 @@
       "executable": false
     },
     "tests/insurance.test.mjs": {
-      "sha256": "e33ed4ccf2dd59775e77a20253a4824d16d9d3f251de6bba440f69c196273387",
+      "sha256": "9f806d105ef3ec12fc881f956a06e56b8e8190aad4a38a9ddf8371f00c646e13",
       "executable": false
     },
     "tests/intake-portal.test.mjs": {

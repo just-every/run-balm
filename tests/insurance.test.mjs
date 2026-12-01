@@ -165,8 +165,21 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     assert.deepEqual(await amounts(c.patient.id), before)
     assert.deepEqual(await amounts(otherPatient.id), otherBefore)
 
-    const posted = await h.form('/app/action?name=insurance.remittance.resolve&returnTo=%2Fapp%2Finsurance', { ...selection, attest: 'on' }, owner)
-    assert.equal(posted.status, 303, posted.text)
+    if (process.env.BALM_UI_SCREENSHOTS) {
+      const { viewportProof } = await import('./viewport-proof.mjs')
+      await viewportProof(h, [{ name: 'INS-007-held-835', path: '/app/insurance', cookie: owner, selector: '#unmatched-remittances',
+        interact: async ({ page }) => {
+          const form = page.getByRole('button', { name: 'Match and post to Balm claim' })
+          assert.equal(await form.count(), 1)
+          await page.getByLabel('Reviewed Balm claim').selectOption(claim.id)
+          await page.getByLabel('I checked the patient, service date and amounts against the original remittance.').check()
+        } }])
+    }
+
+    const submit = () => h.form('/app/action?name=insurance.remittance.resolve&returnTo=%2Fapp%2Finsurance', { ...selection, attest: 'on' }, owner)
+    const submissions = await Promise.all([submit(), submit()])
+    assert.deepEqual(submissions.map(response => response.status).sort(), [303, 409])
+    const posted = submissions.find(response => response.status === 303)
     assert.equal(posted.location, '/app/insurance')
     const state = await runout(), deposit = state.deposits.find(d => d.id === imported.id)
     assert.deepEqual(state.suspense, held.suspense.filter(q => q.id !== id))
@@ -187,7 +200,7 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     assert.deepEqual(await amounts(c.patient.id), after)
     assert.deepEqual(await amounts(otherPatient.id), otherBefore)
     assert.deepEqual((await runout()).deposits, state.deposits)
-  })
+  }, { browserHttps: !!process.env.BALM_UI_SCREENSHOTS })
 })
 
 test('a payer denial lands with its reason and fix, and the clinician can draft an appeal and correct the claim', async () => {

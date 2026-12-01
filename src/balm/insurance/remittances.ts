@@ -48,6 +48,8 @@ const heldPatientMatch=`p.erased_at IS NULL AND p.first_name<>'' AND p.last_name
     AND lower(other.first_name)=lower(p.first_name) AND lower(other.last_name)=lower(p.last_name))`
 const heldVisitMatch=`c.service_date=json_extract(q.detail,'$.serviceDate')
   AND c.amount_cents=json_extract(q.detail,'$.chargeCents')`
+const heldPayerMatch=`EXISTS(SELECT 1 FROM bm_policies policy WHERE policy.id=c.policy_id AND policy.payer_id=q.payer_id)
+  AND json_extract(c.snapshot,'$.payer.id')=q.payer_id`
 
 export async function remittanceReview(db:D1Database,who:Actor) {
   if(who.role!=='owner')return null
@@ -56,17 +58,17 @@ export async function remittanceReview(db:D1Database,who:Actor) {
     FROM bm_remittance_suspense q JOIN bm_insurance_imports i ON i.id=q.import_id AND i.kind='835'
     JOIN bm_payers y ON y.id=q.payer_id WHERE ${unresolvedRemittance} ORDER BY q.created_at,q.id`)
   if(!held.length)return []
-  const candidates=await rows(db,`SELECT q.id AS suspense_id,c.id
+  const candidates=await rows(db,`SELECT q.id AS suspense_id,c.id,c.client_id,c.payer_control,c.status
     FROM bm_remittance_suspense q JOIN bm_claims c ON ${heldVisitMatch}
-    JOIN bm_clients p ON p.id=c.client_id JOIN bm_policies policy ON policy.id=c.policy_id
+    JOIN bm_clients p ON p.id=c.client_id
     JOIN bm_invoices invoice ON invoice.id=c.invoice_id AND invoice.status='approved'
     WHERE q.import_id IS NOT NULL AND ${unresolvedRemittance} AND ${heldPatientMatch}
-      AND policy.payer_id=q.payer_id AND json_extract(c.snapshot,'$.payer.id')=q.payer_id
+      AND ${heldPayerMatch}
       AND c.status IN (${postableStatuses.map(()=>'?').join(',')}) ORDER BY c.created_at,c.id`,...postableStatuses)
-  const bySuspense=new Map<string,string[]>()
+  const bySuspense=new Map<string,Data[]>()
   for(const candidate of candidates){
     const matches=bySuspense.get(candidate.suspense_id)??[]
-    matches.push(candidate.id)
+    matches.push(candidate)
     bySuspense.set(candidate.suspense_id,matches)
   }
   await commit(db,who,[audit(db,who,'insurance.remittance_review_read',null)])
@@ -90,17 +92,19 @@ export async function resolveRemittance(db:D1Database,who:Actor,input:Data) {
     JOIN bm_clients p ON p.id=c.client_id WHERE q.id=? AND ${unresolvedRemittance}`
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPatientMatch}`,claimId,key),'remittance_claim_patient_does_not_match',409)
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldVisitMatch}`,claimId,key),'remittance_claim_service_or_charge_does_not_match',409)
-  const payerMatch=`EXISTS(SELECT 1 FROM bm_policies policy WHERE policy.id=c.policy_id AND policy.payer_id=q.payer_id)
-    AND json_extract(c.snapshot,'$.payer.id')=q.payer_id`
-  insist(await one(db,`SELECT 1 ${matchFrom} AND ${payerMatch}`,claimId,key),'remittance_claim_payer_does_not_match')
+  insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPayerMatch}`,claimId,key),'remittance_claim_payer_does_not_match')
   const posting=await nativePosting(db,who,r,{id:held.import_id,payerId:held.payer_id,trace:held.trace,importedAt:held.imported_at},at,claimId)
   await commit(db,who,[
-    guard(db,`EXISTS(SELECT 1 ${matchFrom} AND ${heldPatientMatch} AND ${heldVisitMatch} AND ${payerMatch})`,claimId,key),
+    guard(db,`EXISTS(SELECT 1 ${matchFrom} AND ${heldPatientMatch} AND ${heldVisitMatch} AND ${heldPayerMatch})`,claimId,key),
     ...posting.statements,
     stmt(db,'UPDATE bm_remittance_suspense AS q SET resolved_native_claim=? WHERE q.id=? AND '+unresolvedRemittance,claimId,key),
     guard(db,'changes()=1'),
     stmt(db,'UPDATE bm_runout_deposits SET native_cents=native_cents+? WHERE import_id=?',held.paid_cents,held.import_id),
     guard(db,'changes()=1'),
+    guard(db,`EXISTS(SELECT 1 FROM bm_runout_deposits d JOIN bm_insurance_imports i ON i.id=d.import_id
+      WHERE d.import_id=? AND i.amount_cents=d.native_cents
+        +(SELECT COALESCE(SUM(paid_cents),0) FROM bm_runout_postings WHERE import_id=d.import_id)
+        +(SELECT COALESCE(SUM(q.paid_cents),0) FROM bm_remittance_suspense q WHERE q.import_id=d.import_id AND ${unresolvedRemittance}))`,held.import_id),
     audit(db,who,'insurance.remittance_suspense_resolved',posting.clientId,key),
   ])
   return {id:key,importId:held.import_id,claim:posting.outcome,resolved:true}
