@@ -1,4 +1,15 @@
+import { stalePaymentPlanDraft, type PaymentPlanDraft } from '../cases/payment-plan'
 import { desk, empty, field, form, h, hidden, money, panel, stamp, status, usDate } from './shared'
+
+function proposedTerms(draft: PaymentPlanDraft) {
+  const [first, second] = draft.installments
+  return `Proposed monthly installments of ${money(first)} and ${money(second)} for the <a href="${h(draft.citation.href)}">posted patient balance of ${money(draft.balanceCents)}</a>.`
+}
+
+export function casePaymentPlanCard(draft: PaymentPlanDraft | null) {
+  if (!draft) return ''
+  return `<section class="case-next"><div class="case-step"><h3>Payment plan draft</h3><p>${proposedTerms(draft)}</p><p><a href="${h(draft.href)}">Open payment plan draft</a></p></div></section>`
+}
 
 const authorizationFields = (patient: string, purpose: string) =>
   field('authorizedBy', 'Patient who authorized this', patient, 'text', 'required maxlength="200"')
@@ -14,9 +25,15 @@ export function clientPaymentPlans(s: any, f: any) {
     <details><summary>Recorded patient authorization</summary><p>${h(p.authorization_text)}</p><p>${h(p.authorized_by)} · ${h(usDate(p.authorized_on, 'UTC'))} · ${h(p.authorization_evidence)}<br>Recorded by ${h(p.created_by)} ${stamp(s, p.created_at)}</p></details>
     <ul class="plain">${p.installments.map((i: any) => `<li>${h(usDate(i.due_on, 'UTC'))} · ${money(i.amount_cents ?? p.amount_cents)} · ${status(i.status)}${i.outcome ? `<br><span class="help">${h(i.outcome)}</span>` : ''}${i.payment_status === 'succeeded' ? ` · <a href="/api/balm/receipts/${h(i.payment_id)}.pdf">Receipt R-${String(i.receipt_number).padStart(6, '0')}</a>` : ''}</li>`).join('')}</ul>
     ${p.status === 'active' ? form('pay.plan.stop', path, clientId + hidden('id', p.id) + field('reason', 'Reason to stop future charges', '', 'text', 'required maxlength="500"'), 'Stop payment plan', true) : ''}</article>`).join('')
-  const create = !b.plans?.some((p: any) => p.status === 'active') && b.card && !b.stripe.block && b.ledger.patientBalanceCents > 0
-    ? `<details><summary>Create monthly payment plan</summary><p>Agree the monthly amount, number of months and first charge date with the patient before recording their authorization. Balm charges only their current balance, to this saved card. A declined or uncertain installment goes to a person for review.</p>${form('pay.plan.create', path,
-      clientId + field('amount', 'Monthly charge ($)', '', 'text', 'required inputmode="decimal" placeholder="95.00"') + field('months', 'Number of months', '3', 'number', 'required min="1" max="60"') + field('firstDue', 'First charge date', '', 'date', 'required') + authorizationFields(patient, 'the monthly card charges and dates above'), 'Create authorized plan')}</details>` : ''
+  const draft: PaymentPlanDraft | null | undefined = f.paymentPlanDraft
+  const active = b.plans?.some((p: any) => p.status === 'active')
+  const proposal = draft === undefined ? '' : !draft || active
+    ? `<p class="notice" role="status">${h(stalePaymentPlanDraft)} <a href="/app/cases">Cases</a></p>`
+    : `<p>${proposedTerms(draft)}</p>${!b.card || b.stripe.block ? '<p>A connected Stripe account and a saved card are required to create a payment plan.</p>' : ''}`
+  const draftFields = draft ? hidden('casePlan', draft.caseId) + hidden('planDraft', draft.digest) : ''
+  const create = !active && b.card && !b.stripe.block && b.ledger.patientBalanceCents > 0
+    ? `<details${draft ? ' open' : ''}><summary>Create monthly payment plan</summary><p>Agree the monthly amount, number of months and first charge date with the patient before recording their authorization. Balm charges only their current balance, to this saved card. A declined or uncertain installment goes to a person for review.</p>${form('pay.plan.create', path,
+      clientId + draftFields + field('amount', 'Monthly charge ($)', draft ? (draft.installments[0] / 100).toFixed(2) : '', 'text', 'required inputmode="decimal" placeholder="95.00"') + field('months', 'Number of months', draft?.installments.length ?? '3', 'number', 'required min="1" max="60"') + field('firstDue', 'First charge date', '', 'date', 'required') + authorizationFields(patient, 'the monthly card charges and dates above'), 'Create authorized plan')}</details>` : ''
   const reminders = (b.reminders ?? []).map((r: any) => `<article><h3>${r.statement_mode === 1 ? 'Periodic statements' : 'Balance reminder emails'} every ${h(r.every_days)} days ${status(r.status)}</h3><p>Next scheduled date ${h(usDate(r.next_on, 'UTC'))}. Stops when the patient balance is paid or a person stops it.${r.statement_mode === 1 ? ' Each scheduled statement is preserved in the patient portal as issued.' : ''}</p>
     <details><summary>Reminder authorization and history</summary><p>${h(r.consented_by)} · ${h(usDate(r.consented_on, 'UTC'))} · ${h(r.consent_evidence)}</p><ul class="plain">${r.notices.map((n: any) => `<li>${h(usDate(n.due_on, 'UTC'))} · ${status(n.status)}${n.outcome ? ` · ${h(n.outcome)}` : ''}</li>`).join('')}</ul></details>
     ${r.status === 'active' ? form('pay.reminders.stop', path, clientId + hidden('id', r.id) + field('reason', 'Reason to stop reminders', '', 'text', 'required maxlength="500"'), r.statement_mode === 1 ? 'Stop periodic statements' : 'Stop balance reminders', true) : ''}</article>`).join('')
@@ -24,7 +41,7 @@ export function clientPaymentPlans(s: any, f: any) {
     ? `<details><summary>Schedule balance reminders</summary><p>Emails name the clinic and ask the patient to sign in to their portal. Record the patient’s opt-in first.</p>${form('pay.reminders.save', path, clientId + field('everyDays', 'Days between reminders', '30', 'number', 'required min="1" max="365"') + field('firstDue', 'First reminder date', '', 'date', 'required') + authorizationFields(patient, 'these scheduled balance emails'), 'Schedule authorized reminders')}</details>` : ''
   const statements = !b.reminders?.some((r: any) => r.status === 'active') && b.hasEmail && b.ledger.patientBalanceCents > 0
     ? `<details><summary>Schedule periodic statements</summary><p>With the patient’s opt-in, Balm preserves a statement in their portal on each scheduled date and sends a generic email asking them to sign in. Statements stop when the balance is paid or a person stops the schedule. One active reminder or statement schedule is allowed per patient.</p>${form('pay.statements.save', path, clientId + field('everyDays', 'Days between statements', '30', 'number', 'required min="1" max="365"') + field('firstDue', 'First statement date', '', 'date', 'required') + authorizationFields(patient, 'these periodic statements and their notification emails'), 'Schedule authorized statements')}</details>` : ''
-  return panel('Payment plans', (plans || empty('No payment plan.')) + create)
+  return panel('Payment plans', (plans || empty('No payment plan.')) + proposal + create, '', 'payment-plans')
     + panel('Balance reminders', (reminders || empty('No scheduled balance reminders.')) + setup + statements)
 }
 

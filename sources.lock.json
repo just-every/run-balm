@@ -2418,7 +2418,7 @@
       "executable": false
     },
     "src/balm/cases/index.ts": {
-      "sha256": "b610b120cd53a1e65b416bbaba559f29893a042e4d50e5beac78b7e3c22a3716",
+      "sha256": "5d9a73a6bee00d433f25805cec325b253be9cb115fe9511016ac93c8f75e8305",
       "executable": false
     },
     "src/balm/cases/outcomes-access.ts": {
@@ -2435,6 +2435,10 @@
     },
     "src/balm/cases/outcomes.ts": {
       "sha256": "1bb1d588f4d0ff4ba7557e13c7bfbf47e1273131583d703eca922dfc01a3d535",
+      "executable": false
+    },
+    "src/balm/cases/payment-plan.ts": {
+      "sha256": "8d73d9e839606014174172ddc4f4c255561a123ffa73077506af8db3553ce791",
       "executable": false
     },
     "src/balm/cases/stages.ts": {
@@ -2758,7 +2762,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "562480b9f37229409ab21d0749231a1c8655e27995977fd81a4d8a10964711a7",
+      "sha256": "a4641b725fd73f99027121725ffbdbb5998667159c523e8085f308f42c182eba",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3270,15 +3274,15 @@
       "executable": false
     },
     "src/balm/payments/plan-balance.ts": {
-      "sha256": "5a77aa2b1d820bd4380c9af28c3c552ebfe35028e2e960098b827f0f9af8c7f1",
+      "sha256": "58fa87c53104ee7f4d7ac7e26bda473bfc938f088846fdec795e7f24f613c5b3",
       "executable": false
     },
     "src/balm/payments/plan-runner.ts": {
-      "sha256": "a389bfdc8f4da88441bbf82e530117e595df2882d4285d0d003b054ea1adbbae",
+      "sha256": "7e06f0604af858da44c0d34c2cdf312beea777fbde391a03c43172fdf84d4662",
       "executable": false
     },
     "src/balm/payments/plan-settings.ts": {
-      "sha256": "bdb9b3f4c4799bc13fcdbe63ceda0ee59d7ad5c2cd8291b79fc3c2cabb81f86b",
+      "sha256": "3d3973134f46df2960cf33a9745381ad5d142b3af05cf61e084b756dc2e66c30",
       "executable": false
     },
     "src/balm/payments/plans.ts": {
@@ -3634,7 +3638,7 @@
       "executable": false
     },
     "src/balm/ui/cases.ts": {
-      "sha256": "9a012024dc2e074e275e4a487675c849b2c3058d941da2ce987fd76484efa4b5",
+      "sha256": "fcddf6266b84b1190a5b7176f67204f0df6899946f0716ab1ead6aa138bddfc8",
       "executable": false
     },
     "src/balm/ui/chart-history.ts": {
@@ -3886,7 +3890,7 @@
       "executable": false
     },
     "src/balm/ui/payment-plans.ts": {
-      "sha256": "281784bcf8baf49ffb26a3bdf1c1e10f052313b61b15d7ce12492ae7532f5d6a",
+      "sha256": "2fc753b8fb19d263b84b6efa1445eda8b412975b95c0d114c0fcca4247f8eda6",
       "executable": false
     },
     "src/balm/ui/payments-style.ts": {
@@ -6698,7 +6702,7 @@
       "executable": false
     },
     "tests/cases.test.mjs": {
-      "sha256": "d4d2eebaa9dca9b27df4d35c74adebef2279a7b1134d73f168305b9a9a73c9b2",
+      "sha256": "7aaea8cf94f38822669cd9a8257898b29942e6f1a7d8bf3f31b1bac9609e71a8",
       "executable": false
     },
     "tests/chart-document-fixtures.mjs": {

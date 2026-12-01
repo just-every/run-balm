@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, one, rows, stmt, type Data } from '../domain/model'
 import { chargeCardOnFile, syncIntent } from './charges'
-import { availableBalanceSql, availablePlanBalance } from './plan-balance'
+import { availableBalanceSql, availablePlanBalance, MIN_PLAN_CHARGE_CENTS } from './plan-balance'
 
 const scheduler = { email: 'payment scheduler', role: 'payments' }
 
@@ -29,7 +29,7 @@ export async function chargeDueInstallments(env: Bindings, db: D1Database, today
   let charged = 0
   for (const installment of due) {
     const clientId = String(installment.client_id), amount = Math.min(Number(installment.monthly_cents), await availablePlanBalance(db, clientId))
-    if (amount < 50) {
+    if (amount < MIN_PLAN_CHARGE_CENTS) {
       // A balance under Stripe's minimum stays visible for human handling.
       const unpaid = await one(db, `SELECT ${availableBalanceSql} AS cents`, clientId, clientId, clientId, clientId)
       const hasPending = await one(db, "SELECT id FROM bm_card_payments WHERE client_id=? AND status IN ('open','processing','requires_action')", clientId)

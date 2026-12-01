@@ -1,7 +1,8 @@
+import { currentPaymentPlanDraft, stalePaymentPlanDraft } from '../cases/payment-plan'
 import { clientVisible } from '../domain/clients'
 import { audit, commit, day, guard, human, id, insist, integer, need, now, one, rows, stmt, text, type Actor, type Data } from '../domain/model'
 import { liveCard } from './cards'
-import { availablePlanBalance, clinicDay, monthDue } from './plan-balance'
+import { availableBalanceSql, availablePlanBalance, clinicDay, MAX_PLAN_CHARGE_CENTS, MIN_PLAN_CHARGE_CENTS, monthDue } from './plan-balance'
 import { parseDollars } from './ledger'
 
 const checked = (value: unknown) => value === true || value === 'on'
@@ -30,13 +31,21 @@ export async function planCommand(db: D1Database, who: Actor, name: string, inpu
   insist(checked(input.authorized), 'record_the_patient_authorization_first')
   const recordId = id()
   if (name === 'pay.plan.create') {
-    const amount = integer(input.amountCents ?? parseDollars(input.amount, 'monthly_charge'), 'monthly_amount_cents', 50, 10_000_000), months = integer(input.months, 'months', 1, 60), first = day(input.firstDue, 'first_charge_date')
+    const amount = integer(input.amountCents ?? parseDollars(input.amount, 'monthly_charge'), 'monthly_amount_cents', MIN_PLAN_CHARGE_CENTS, MAX_PLAN_CHARGE_CENTS), months = integer(input.months, 'months', 1, 60), first = day(input.firstDue, 'first_charge_date')
+    const available = await availablePlanBalance(db, clientId)
+    const fromCase = input.casePlan !== undefined || input.planDraft !== undefined
+    if (fromCase) {
+      const draft = await currentPaymentPlanDraft(db, clientId, input.casePlan, input.planDraft)
+      insist(draft, stalePaymentPlanDraft, 409)
+      insist(available === draft.balanceCents, 'The amount available to charge differs from the posted balance. Review the patient’s billing before creating a plan.', 409)
+    }
     const card = await liveCard(db, clientId)
     insist(card, 'save_the_patient_card_first', 409)
-    insist(await availablePlanBalance(db, clientId) > 0, 'there_is_no_patient_balance_to_plan', 409)
+    insist(available > 0, 'there_is_no_patient_balance_to_plan', 409)
     const clinic = (await one(db, 'SELECT clinic_name FROM bm_settings WHERE id=1'))!.clinic_name
     await commit(db, who, [
       guard(db, 'EXISTS(SELECT 1 FROM bm_cards WHERE id=? AND client_id=? AND removed_at IS NULL)', card.id, clientId),
+      ...(fromCase ? [guard(db, `${availableBalanceSql}=?`, clientId, clientId, clientId, clientId, available)] : []),
       stmt(db, `INSERT INTO bm_payment_plans(id,client_id,amount_cents,months,first_due,authorized_by,authorized_on,authorization_evidence,authorization_text,card_id,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'active',?,?)`,
         recordId, clientId, amount, months, first, authorizedBy, authorizedOn, evidence, planAuthorization(clinic, amount, months, first), card.id, who.email, now()),
       ...Array.from({ length: months }, (_, offset) => stmt(db, "INSERT INTO bm_plan_installments(id,plan_id,sequence,due_on,status) VALUES(?,?,?,?,'scheduled')", id(), recordId, offset + 1, monthDue(first, offset))),

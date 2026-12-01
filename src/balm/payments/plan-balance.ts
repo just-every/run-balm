@@ -1,5 +1,8 @@
 import { one } from '../domain/model'
 
+export const MIN_PLAN_CHARGE_CENTS = 50
+export const MAX_PLAN_CHARGE_CENTS = 10_000_000
+
 // Approved patient responsibility, less saved-card credit and all outstanding
 // reservations. This same expression fences each reservation inside its batch.
 export const availableBalanceSql = `MAX(0,
