@@ -1,5 +1,5 @@
 import {eligibilityCohorts} from './eligibility-batches'
-import { functionalBatchClaims, functionalBatchOwnerOnly, functionalGuards } from './functional-acknowledgments'
+import { functionalBatchClaims, functionalGuards } from './functional-acknowledgments'
 
 import {institutionalSettings} from './institutional-facts'
 import {authorizationPreparationFor,authorizationRequestsFor, authorizationRequestPdf} from './authorization-requests'
@@ -60,7 +60,9 @@ export async function insuranceState(env:InsuranceEnv,initial:Actor,includeInjur
     who.role==='owner'?one(db,'SELECT * FROM bm_insurance_settings WHERE id=1'):Promise.resolve(null),
     rows(db,'SELECT * FROM bm_payers ORDER BY name'),rows(db,'SELECT * FROM bm_payer_fees ORDER BY payer_id,code'),rows(db,'SELECT * FROM bm_payer_enrollments'),
     rows(db,"SELECT id,name,npi,profession FROM bm_staff WHERE role='practitioner' AND erased_at IS NULL"),
-    desk?rows(db,`SELECT b.format,b.id,b.payer_id,b.status,b.reference,b.sha256,b.created_at,NOT EXISTS(SELECT 1 FROM bm_claim_batch_items x JOIN bm_claims c ON c.id=x.claim_id WHERE x.batch_id=b.id AND c.status NOT IN ('batched','exported')) AS can_submit FROM bm_claim_batches b ORDER BY b.created_at DESC LIMIT 100`):Promise.resolve([]),
+    desk?rows(db,`SELECT b.format,b.id,b.payer_id,b.status,b.reference,b.sha256,b.created_at,
+      EXISTS(SELECT 1 FROM bm_claim_batch_items x JOIN bm_claims c ON c.id=x.claim_id WHERE x.batch_id=b.id AND json_type(c.snapshot,'$.injury') IS NOT NULL) AS injury_batch,
+      NOT EXISTS(SELECT 1 FROM bm_claim_batch_items x JOIN bm_claims c ON c.id=x.claim_id WHERE x.batch_id=b.id AND c.status NOT IN ('batched','exported')) AS can_submit FROM bm_claim_batches b ORDER BY b.created_at DESC LIMIT 100`):Promise.resolve([]),
     rows(db,`SELECT c.*,a.practitioner_id,CASE WHEN c.status IN ('draft','ready') THEN ${injuryHoldSql('c')} END AS live_injury_hold,(SELECT recognized_cents FROM bm_medicare_expenses WHERE claim_id=c.id) AS recognized_cents,(SELECT source FROM bm_medicare_expenses WHERE claim_id=c.id) AS expense_source,(COALESCE((SELECT r.paid_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(CASE l.kind WHEN 'recoupment' THEN -l.amount_cents ELSE l.paid_cents END) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS payer_paid_cents,(COALESCE((SELECT r.pr_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(l.pr_cents) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS patient_responsibility_cents FROM bm_claims c JOIN bm_appointments a ON a.id=c.appointment_id JOIN bm_clients p ON p.id=c.client_id WHERE p.erased_at IS NULL AND (? OR a.practitioner_id=?) AND c.status<>'corrected' ORDER BY c.updated_at DESC LIMIT 200`,desk?1:0,practitionerId(who)??''),
     rows(db,`SELECT a.id,a.client_id,a.practitioner_id,a.start_at FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id WHERE c.erased_at IS NULL AND a.status='booked' AND (? OR a.practitioner_id=?) AND a.start_at>=? AND a.start_at<? ORDER BY a.start_at`,desk?1:0,practitionerId(who)??'',now(),new Date(Date.now()+8*86400000).toISOString()),
     rows(db,'SELECT * FROM bm_medicare_settings ORDER BY year DESC,therapy_group'),
@@ -69,7 +71,7 @@ export async function insuranceState(env:InsuranceEnv,initial:Actor,includeInjur
   const receiptClients=new Set<string>()
   if(who.role==='owner'||biller(who))for(const b of batches) {
     b.functionalAcknowledgments=[]
-    if(who.role!=='owner'&&await functionalBatchOwnerOnly(db,b.id))continue
+    if(who.role!=='owner'&&b.injury_batch)continue
     b.functionalAcknowledgments=(await rows(db,'SELECT id,syntax_status,reasons,imported_at FROM bm_functional_acknowledgments WHERE batch_id=? ORDER BY imported_at,id',b.id)).map(a=>({...a,reasons:JSON.parse(a.reasons)}))
     if(b.functionalAcknowledgments.length)for(const c of await functionalBatchClaims(db,who,b.id))receiptClients.add(c.client_id)
   }

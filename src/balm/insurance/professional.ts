@@ -23,9 +23,10 @@ export function professionalBatch(claims:{id:string;snapshot:ClaimSnapshot}[],ba
     const total=c.lines.reduce((sum,l)=>sum+l.amountCents,0)
     // Composite separators belong to composites, never to external values.
     parts.push(`CLM*${claim.id}*${money(total)}***11:B:${c.frequency}*Y*A*Y*I`)
-    if(c.injury)parts.push(s('REF','Y4',c.injury.claimNumber),s('PWK','OZ','AA','','','AC',c.injury.attachmentControl))
+    if(c.injury)parts.push(s('PWK','OZ','AA','','','AC',c.injury.attachmentControl))
     if(c.authorization)parts.push(s('REF','G1',c.authorization))
     if(c.frequency==='7')parts.push(s('REF','F8',c.originalControl))
+    if(c.injury)parts.push(s('REF','Y4',c.injury.claimNumber))
     parts.push('HI*'+c.diagnoses.map((d,i)=>`${i===0?'ABK':'ABF'}:${d.replace('.','')}`).join('*'))
     if(c.referring)parts.push(s('NM1','DN',1,c.referring.last,c.referring.first,'','','','XX',c.referring.npi))
     parts.push(s('NM1','82',1,c.rendering.last,c.rendering.first,'','','','XX',c.rendering.npi),s('PRV','PE','PXC',c.rendering.taxonomy))
