@@ -46,11 +46,11 @@ test timeout retained. The job limit is 13 minutes for the measured reason
 below.
 
 The source shard checks the 200-test cap in `test-budget.json` against the
-commands in `verification.json`. The counter includes each selected Node test
-registration and each standalone journey invocation across push and nightly
-shards. Clinical letters, booking deposits and institutional claims run in the
-runtime shard with their browser assertions enabled. The billing shard omits
-those three cases so Verify runs each once.
+commands in `verification.json`. Each registered case in `tests/*.test.mjs` or
+an explicit Node test file must be selected exactly once across the push and
+nightly shards. Each standalone journey invocation also counts toward the cap.
+Clinical letters, booking deposits and institutional claims run in the runtime
+shard with their browser assertions enabled. The billing shard excludes them.
 
 ### Archive fixture cost and shard measurements
 
@@ -171,13 +171,8 @@ that proof, successful planning, every required push shard and the successful
 aggregate from the latest attempt. A green aggregate with skipped tests alone
 proves nothing. Skipped optional jobs are permitted; required jobs must succeed.
 
-A same-repository PR waits for its head branch's producer for a bounded period
-within the existing planning deadline. Missing or inaccessible evidence, lookup
-errors, a failed or cancelled producer, or an expired wait selects full coverage.
-Fork PRs run fully. The API run identity, PR head SHA and runner's tested merge
-SHA are handled separately. Both commits must be identifiable and have equal
-Git trees before head-push evidence can replace integration testing. A different
-or ambiguous merge tree runs fully.
+Balm's automatic pre-merge coverage tests the pushed branch SHA. The Verify
+workflow can also be dispatched on a branch that contains a proposed merge.
 
 A child with one direct parent can reuse that parent's newest full push proof
 only when their Git trees match. The planner never searches earlier ancestors.
@@ -259,8 +254,8 @@ not a claim that the original nightly bytes were copied unchanged.
 
 The cache restore action uses lookup-only mode for `nightly-green-<full-sha>`;
 it does not download a marker. Only main's scheduled or manual complete nightly
-coverage can save it, after every selected shard succeeds. Branches and PRs
-cannot produce trusted markers. Tags always run all coverage and bypass lookup.
+coverage can save it, after every selected shard succeeds. Tags always run all
+coverage and bypass lookup.
 
 An immutable marker is only a hint. Before skipping nightly work, the planner
 requires the newest same-workflow scheduled or manual main run at that SHA to
@@ -301,6 +296,5 @@ Verify. A reusable workflow cannot increase its caller's token permissions;
 actionlint alone does not catch that rejection. The helper tests retain both
 checks and exercise planning through GitHub HTTP responses and real Git trees.
 
-Adoption proof names the exact SHA, API head identity and tested merge ref
-separately. A PR result remains a PR result. Preserve product journeys and
-edition-owned source-lock checks when merging the template.
+Adoption proof identifies the exact SHA and ref that were tested. Preserve
+product journeys and edition-owned source-lock checks when merging the template.

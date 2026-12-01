@@ -142,7 +142,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "f6c0a6f039ffe2458d24f94fb2e9333b6a0378ddc3cd39319eea155f61891b85",
+      "sha256": "2353d64a26188997f405fee28e851b6a68b39fd99882db2fdc6e13688d9602f3",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -1546,7 +1546,7 @@
       "executable": false
     },
     "scripts/check-test-budget.mjs": {
-      "sha256": "6f7a2ea69415948644f765d0bad63e8655f3cc9e57e91479256b11faedddb83f",
+      "sha256": "93f48278f9710e7b2a293f8df1065b021ebb5a2f20e47c604be8a27a6fbe1cfd",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -7238,7 +7238,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "177ff249983b32b8082ea8ed69c09366d6e158aac699632bc446da9b34a3221f",
+      "sha256": "41d1db8ffd3a9bf3a563b3f187b1d9fbb4df1ef0a691ee3a3ff39c2858bc31f0",
       "executable": false
     },
     "vite.config.ts": {
