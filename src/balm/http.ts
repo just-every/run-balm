@@ -43,7 +43,8 @@ import { saveClientAlert, alertsFor } from './domain/alerts'
 import { recordDisclosure, disclosuresFor, disclosureReport, accessReport, reportCsv, csvCell } from './domain/disclosures'
 import { calendarFeed, feedCommand, feedState } from './domain/calendar-feed'
 import { uploadText } from './movein/upload'
-import { bundleCommand, bundleJobs, importedForClient } from './movein/bundle'
+import { bundleCommand, bundleJobs, fusionOriginal, importedForClient } from './movein/bundle'
+import { fusionPatientCsv } from './movein/formats/fusion'
 import { bundleFormInput } from './movein/form-input'
 import { ownerProfile, saveOwnerName } from './owner-name'
 import { insuredCharge } from './insurance/invoice-price'
@@ -295,7 +296,9 @@ async function inputBody(request: Request): Promise<Record<string, unknown>> {
   if (request.headers.get('content-type')?.includes('multipart/form-data')) {
     if (Number(request.headers.get('content-length') ?? 0) > limit) fail('request_too_large', 413)
     const input: Record<string, unknown> = {}
-    for (const [key, value] of await request.formData()) {
+    const fields = await request.formData()
+    const fusion = moving && fields.getAll('provider').at(-1) === 'fusion'
+    for (const [key, value] of fields) {
       if (typeof value === 'string') { input[key] = value; continue }
       if (value.size > (moving || licensed ? 20_000_000 : 1_000_000)) fail(moving || licensed ? 'This file is larger than 20 MB. Use a smaller reviewed export.' : 'The file is larger than 1 MB.', 413)
       if (value.size) {
@@ -316,7 +319,12 @@ async function inputBody(request: Request): Promise<Record<string, unknown>> {
           const bytes = new Uint8Array(await value.arrayBuffer())
           let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte)
           input.image = `data:${value.type};base64,${btoa(binary)}`
-        } else { input[key] = moving ? await uploadText(value) : await value.text(); input[key + 'Name'] = value.name }
+        } else {
+          input[key] = fusion && key === 'patients'
+            ? await fusionPatientCsv(value)
+            : moving ? await uploadText(value) : await value.text()
+          input[key + 'Name'] = value.name
+        }
       }
     }
     return input
@@ -646,6 +654,11 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         if (who.role !== 'owner') fail('only_the_owner_imports', 403)
         const file = await importOriginal(env.DB, who, original[1])
         return new Response(file.bytes, { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="cliniko-import-${original[1].slice(0, 12)}.csv"` } })
+      }
+      const fusion = path.match(/^\/api\/balm\/movein\/([\w-]+)\/source\/(\d+)\.csv$/)
+      if (fusion) {
+        const csv = await fusionOriginal(env.DB, who, fusion[1], Number(fusion[2]))
+        return new Response(csv, { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="fusion-patients.csv"' } })
       }
       const reminder = path.match(/^\/api\/balm\/reminders\/([\w-]+)\.txt$/)
       if (reminder) return new Response(await reminderDownload(env.DB, who, reminder[1]), { headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="balm-reminder-${reminder[1]}.txt"` } })

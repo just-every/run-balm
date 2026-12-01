@@ -104,7 +104,10 @@ function savedReport(data: any) {
   for (const month of [...new Set([...Object.keys(r.source.appointmentsByMonth), ...Object.keys(r.planned.appointmentsByMonth)])].sort()) body.push([h('Appointments · ' + month), h(r.source.appointmentsByMonth[month] ?? 0), h(r.planned.appointmentsByMonth[month] ?? 0)])
   for (const patient of [...new Set([...Object.keys(r.source.balancesByPatient), ...Object.keys(r.planned.balancesByPatient)])].sort()) body.push([h('Open balance · ' + patient), h(money(r.source.balancesByPatient[patient] ?? 0)), h(money(r.planned.balancesByPatient[patient] ?? 0))])
   for (const [key, label] of [['documents', 'Historical documents'], ['insurance', 'Insurance policies'], ['invoices', 'Invoices'], ['authorizations', 'Carried authorizations'], ['claims', 'Carried open claims']]) body.push([h(label), h(r.source[key] ?? 0), h(r.planned[key] ?? 0)])
+  const originals = data.job.provider === 'fusion' ? (report.migrationReport?.files ?? []).map((file: any, index: number) =>
+    file.kind === 'patients' && /\.csv$/i.test(file.file) ? `<p><a href="/api/balm/movein/${h(data.job.id)}/source/${index}.csv">Download original ${h(file.file)}</a></p>` : '').join('') : ''
   return panel('Saved reconciliation', `<p>${h(label(data.job.provider))} · ${h(data.job.state)}. These are the totals reviewed at import.</p>` + table(['Total', 'Source / file', 'Balm at import'], body) + mappingProposal(report)
+    + originals
     + `<p><strong>Owner acceptance:</strong> ${h(data.job.acceptance_reason || 'No differences accepted.')}</p>`
     + '<ul>' + (report.diagnostics ?? []).map((d: any) => `<li>${h(d.file || 'Import')}${d.row ? ', row ' + h(d.row) : ''}: ${h(d.message)}</li>`).join('')
     + (report.unmappedColumns ?? []).map((d: any) => `<li>${h(d.file)}: column ${h(d.column)} omitted</li>`).join('')

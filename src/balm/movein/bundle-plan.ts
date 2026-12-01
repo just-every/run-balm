@@ -19,7 +19,10 @@ function totals(bundle: ReturnType<typeof normalizeBundle>, appointments = bundl
   const agingPatients = new Set(bundle.balances.map(b => b.patientId)), claimBalances = new Map<string, number>()
   for (const c of bundle.carriedClaims) claimBalances.set(c.patientId, (claimBalances.get(c.patientId) ?? 0) + c.balanceCents)
   for (const [patient, cents] of claimBalances) if (!source || !agingPatients.has(patient)) balancesByPatient[patient] = cents
-  return { patients: bundle.patients.length, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance: bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
+  const omittedFusionInsurance = source && bundle.provider === 'fusion'
+    ? bundle.diagnostics.filter(d => d.code === 'incomplete_insurance').length : 0
+  const insurance = bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size + omittedFusionInsurance
+  return { patients: bundle.patients.length, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
 }
 
 function compare(source: Totals, planned: Totals) {
@@ -72,6 +75,7 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   ])
   const ownIds = new Set(await Promise.all(bundle.patients.map(p => targetId(bundle.provider, 'patient', p.sourceId))))
   const identities = new Set(clients.filter(c => !previous.length || !ownIds.has(c.id)).map(c => identityText(c.first_name, c.last_name, c.date_of_birth)))
+  const existingIds = new Set(clients.map(c => c.id))
   const erasedIdentities = new Set(erased.map(e => e.identity_hash))
   const patients = await Promise.all(bundle.patients.map(async p => ({ ...p, id: await targetId(bundle.provider, 'patient', p.sourceId), identityHash: await sha256(identityText(p.firstName, p.lastName, p.dateOfBirth)) })))
   const bundleIdentities = new Set<string>()
@@ -80,6 +84,7 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
     if (bundleIdentities.has(p.identityHash)) diagnostic('duplicate_patient_identity', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) has the same name and birth date as another row. Resolve the identity before importing.`, true, location)
     bundleIdentities.add(p.identityHash)
     if (identities.has(identityText(p.firstName, p.lastName, p.dateOfBirth))) diagnostic('existing_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) already exists in Balm.`, true, location)
+    else if (bundle.provider === 'fusion' && !previous.length && existingIds.has(p.id)) diagnostic('existing_patient', 'This Fusion patient number or derived identity already exists in Balm. Review the existing patient and the source record before importing.', true, location)
     if (erasedIdentities.has(p.identityHash)) diagnostic('erased_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) was previously erased.`, true, location)
   }
   if (bundle.appointments.length && (!staff.length || !services.length)) diagnostic('appointment_mapping_required', 'Map an active practitioner and service to import appointments. Unmapped appointments will be omitted.')

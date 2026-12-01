@@ -64,7 +64,9 @@ Balm reads the patient number, first and last name, birth date, email and mobile
 2. Select **Patient First Name**, **Patient Last Name**, **Patient Birthdate** and **Medical Record**. To keep historical insurance references, add **Primary Payer** and **Primary Insured ID**. Choose **Create Report**, check the filters for the roster you want to move, then select **Download** at the lower left.
 3. In Balm, open **Move in**, choose **Ensora Fusion**, upload the CSV unchanged, and select **Preview move-in**. Compare the patient count with Fusion, review the fields and omissions, then approve the mapping and apply.
 
-Balm uses the medical record number, or the name and birth date when that number is blank. Dates default to US month/day/year. Repeated identities and rows missing both the number and birth date stop the import and name the affected row. Complete payer and member-number pairs go into the patient's moved-in history for reference. Primary-contact email and phone are omitted because they can belong to someone else. Keep your separate charts, appointment and billing exports.
+Balm uses the medical record number, or the name and birth date when that number is blank. Dates default to US month/day/year. Repeated identities, numbers already assigned to a Balm patient from Fusion, and rows missing both the number and birth date stop the import and name the affected row. Complete payer and member-number pairs go into the patient's moved-in history for reference. Partial pairs appear as differences in the insurance totals, with an explanation on each affected row.
+
+The preview lists omitted columns, including patient status and primary-contact details if present. Primary contacts can be someone other than the patient. The owner can download the reviewed CSV from **Move-in history → View reconciliation**. Keep your separate charts, appointment and billing exports.
 
 [Fusion’s report fields and download instructions](https://experience.ensorahealth.com/insights-102/patient-report-7097).
 

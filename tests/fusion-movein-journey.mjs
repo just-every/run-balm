@@ -26,13 +26,13 @@ export async function fusionMoveIn(h) {
   assert.ok(invalidPreview.diagnostics.some(d => d.row === 5 && d.column === 'Medical Record' && /Medical Record number or a Patient Birthdate/.test(d.message)))
   assert.equal((await h.state()).clients.length, 0)
 
-  const csv = lines.slice(0, -1).join('\n') + '\n'
+  const csv = '\uFEFF' + lines.slice(0, -1).join('\r\n') + '\r\n'
   const input = submission(csv)
   const preview = await h.cmd('movein.preview', input)
   assert.equal(preview.canApply, true, JSON.stringify(preview.diagnostics))
   assert.equal(preview.counts.patients, 14)
   assert.equal(preview.counts.insurance, 2)
-  assert.deepEqual(preview.reconciliation.source, preview.reconciliation.planned)
+  assert.deepEqual(preview.reconciliation.mismatches, [{ metric: 'insurance', source: 4, planned: 2 }])
   assert.ok(preview.diagnostics.some(d => d.code === 'ambiguous_date' && d.row === 2))
   assert.deepEqual(preview.diagnostics.filter(d => d.code === 'incomplete_insurance').map(d => [d.row, d.column]), [[4, 'Primary Payer'], [5, 'Primary Insured ID']])
   const [patient, commaName, noNumber, noBirthdate] = preview.patients
@@ -45,6 +45,9 @@ export async function fusionMoveIn(h) {
   assert.deepEqual(preview.unmappedColumns.map(c => c.column), ['Patient Status', 'Primary Contact Email', 'Primary Contact Cell #'])
   assert.equal(preview.migrationReport.fields.find(f => f.column === 'Medical Record').target, 'sourceId')
   assert.equal(preview.migrationReport.fields.find(f => f.column === 'Primary Contact Email').target, null)
+  assert.deepEqual(preview.migrationReport.unmappedRecords.map(r => [r.row, r.reason, r.blocking]), [
+    [4, 'incomplete_insurance', false], [5, 'incomplete_insurance', false],
+  ])
 
   const page = await h.send('/app/import', undefined, h.owner)
   assert.ok(/<option value="fusion"\s*>Ensora Fusion<\/option>/.test(page.text), 'Move in offers Ensora Fusion')
@@ -63,7 +66,11 @@ export async function fusionMoveIn(h) {
     name, html.match(new RegExp(`name="${name}" value="([^"]+)"`))?.[1],
   ]))
   assert.ok(Object.values(reviewFields).every(Boolean))
-  const apply = await h.form('/app/action?name=movein.cutover&returnTo=%2Fapp%2Fimport', { ...reviewFields, acceptanceReason: reason }, h.owner)
+  const cutover = '/app/action?name=movein.cutover&returnTo=%2Fapp%2Fimport'
+  const totals = { expectedPatients: '14', expectedDocuments: '0', expectedInsurance: '4', expectedInvoices: '0', expectedAuthorizations: '0', expectedClaims: '0' }
+  const refused = await h.form(cutover, { ...reviewFields, ...totals }, h.owner)
+  assert.equal(refused.status, 409, refused.text)
+  const apply = await h.form(cutover, { ...reviewFields, ...totals, acceptanceReason: reason }, h.owner)
   assert.equal(apply.status, 200, apply.text)
   const state = await h.state()
   assert.equal(state.clients.length, 14)
@@ -71,6 +78,15 @@ export async function fusionMoveIn(h) {
   const [job] = state.moveinJobs
   assert.equal(job.provider, 'fusion')
   assert.equal(job.state, 'applied')
+  const originalPath = '/api/balm/movein/' + job.id + '/source/0.csv'
+  const saved = await h.form('/app/action?name=movein.journal&returnTo=%2Fapp%2Fimport', { jobId: job.id }, h.owner)
+  assert.ok(saved.text.includes(`href="${originalPath}"`))
+  const original = await h.mf.dispatchFetch(h.origin + originalPath, { headers: { cookie: h.owner } })
+  assert.equal(original.status, 200)
+  assert.equal(original.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), Buffer.from(csv))
+  const reception = await h.staff('Rosa', 'reception')
+  assert.equal((await h.send(originalPath, undefined, reception.cookie)).status, 403)
   const patientPath = '/api/balm/clients/' + patient.id
   const chart = await h.send(patientPath, undefined, h.owner)
   assert.equal(chart.status, 200, chart.text)
@@ -83,22 +99,37 @@ export async function fusionMoveIn(h) {
   assert.equal(repeated.clients.length, 14)
   assert.equal(repeated.moveinJobs.length, 1)
 
+  const changedDemographics = submission(lines[0] + '\n' + lines[1].replace('4/12/1988', '4/12/1989') + '\n')
+  const conflict = await h.cmd('movein.preview', changedDemographics)
+  assert.equal(conflict.canApply, false)
+  assert.ok(conflict.diagnostics.some(d => d.code === 'existing_patient' && d.row === 2))
+  await h.cmd('movein.apply', { ...changedDemographics, fingerprint: conflict.fingerprint, acceptanceReason: reason }, h.owner, 409)
+
   // Balm uses a separate Worker and D1 database per clinic.
   await run(async other => {
     await other.cmd('settings.save', { clinicName: 'Other Therapy', timeZone: 'America/Los_Angeles' })
     assert.equal((await other.send(patientPath, undefined, other.owner)).status, 404)
+    assert.equal((await other.send(originalPath, undefined, other.owner)).status, 404)
     await other.cmd('movein.journal', { jobId: job.id }, other.owner, 404)
     const refusal = await other.cmd('movein.cutover', { ...input, ...reviewFields, acceptanceReason: reason }, other.owner, 409)
     assert.equal(refusal.code, 'mapping_preparation_required')
     assert.equal((await other.state()).clients.length, 0)
 
-    const own = submission(lines[0] + '\n' + lines[1].replace(/"María ""Luz"""/, 'Nadia') + '\n')
+    const own = submission(lines[0] + '\n' + lines[1].replace(/"María ""Luz"""/, 'Nadia').replace(',Active,', ',Active' + ' '.repeat(210_000) + ',') + '\n')
     const otherPreview = await other.cmd('movein.preview', own)
     assert.equal(otherPreview.patients[0].id, patient.id)
     const otherJob = await other.cmd('movein.apply', { ...own, fingerprint: otherPreview.fingerprint, acceptanceReason: reason })
     assert.notEqual(otherJob.job.id, job.id)
+    const otherOriginal = await other.send('/api/balm/movein/' + otherJob.job.id + '/source/0.csv', undefined, other.owner)
+    assert.equal(otherOriginal.status, 200)
+    assert.equal(otherOriginal.text, own.files[0].csv)
     assert.equal((await other.state()).clients[0].first_name, 'Nadia')
     assert.equal((await h.state()).clients.find(c => c.id === patient.id).first_name, 'María "Luz"')
     await h.cmd('movein.journal', { jobId: otherJob.job.id }, h.owner, 404)
   }, { auth: { OWNER_EMAIL: 'other-owner@clinic.example' } })
+
+  const undone = await h.cmd('movein.undo', { jobId: job.id })
+  assert.equal(undone.job.state, 'undone')
+  assert.equal((await h.state()).clients.length, 0)
+  assert.equal((await h.send(originalPath, undefined, h.owner)).status, 200)
 }
