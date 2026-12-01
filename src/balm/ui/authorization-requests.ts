@@ -35,13 +35,16 @@ function requestControls(s:any,r:any,path:string){
   const review=renewal&&owner(s)&&!r.release_expires_at&&!r.release_revoked_at
    ? form('note_release.approve',path,ids+check('attest','I reviewed this exact PDF and authorize biller download for seven days.'),'Approve packet release')
    : ''
-  const releaseStatus=renewal&&r.status==='prepared'?`<p>${r.release_revoked_at?'Packet release revoked':releaseActive?'Packet release approved until '+stamp(s,r.release_expires_at):r.release_expires_at?'Packet release expired':'Waiting for owner review'}</p>`:''
+  const revoke=renewal&&owner(s)&&releaseActive
+   ? form('note_release.revoke',path,hidden('id',r.id),'Revoke packet release',true)
+   : ''
+  const releaseStatus=renewal?`<p>${r.release_revoked_at?'Packet release revoked':releaseActive?'Packet release approved until '+stamp(s,r.release_expires_at):r.release_expires_at?'Packet release expired':'Waiting for owner review'}</p>`:''
   const original=renewal
    ? (owner(s)||releaseActive?`<p><a href="${pdf}">${owner(s)?'Review exact reauthorization packet PDF':'Download approved reauthorization packet'}</a></p>`:'')
    : owner(s)?`<p><a href="/api/balm/insurance/authorization-request/${h(r.id)}">Download fixed authorization packet</a></p>`:''
   const submission=r.status==='prepared'&&(!renewal||owner(s)||releaseActive)?`<details><summary>Record external submission</summary>${form('insurance.authorization_request.submit',path,ids+select('channel','Submitted through',[['availity','Availity'],['payer_portal','Payer portal']])+field('submittedOn','Submitted on','','date','required')+field('reference','Portal submission reference','','text','required maxlength="160"')+check('attest','I submitted this exact packet outside Balm.'),'Record submission')}</details>`:''
   const decision=r.status==='submitted'?`<details><summary>Record payer approval</summary><p>Copy the payer’s actual approved allowance and dates. This creates its authorization; Balm does not send a request or infer approval.</p>${authorizationForm(s,r.policy_id,path,undefined,'',ids+hidden('decision','approved')+field('decidedOn','Decision date','','date','required')+field('reference','Payer decision reference','','text','required maxlength="160"')+textarea('reason','Decision source and terms','','required maxlength="1000"')+check('attest','I checked this approval against the payer’s decision.'),'insurance.authorization_request.decide','Record approval and create authorization')}</details><details><summary>Record payer denial</summary>${form('insurance.authorization_request.decide',path,ids+hidden('decision','denied')+field('decidedOn','Decision date','','date','required')+field('reference','Payer decision reference','','text','required maxlength="160"')+textarea('reason','Denial reason and source','','required maxlength="1000"')+check('attest','I checked this denial against the payer’s decision.'),'Record denial')}</details>`:''
-  return releaseStatus+original+review+submission+decision
+  return releaseStatus+original+review+revoke+submission+decision
 }
 
 export function reauthorizationPanel(s:any,c:any,path:string){

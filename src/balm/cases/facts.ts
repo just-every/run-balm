@@ -1,6 +1,5 @@
-// Reads every record one case is judged from. A case covers the client's visits
-// from its referral's date until the client's next referral, on the referral's
-// policy; nothing here writes, so the state can always be recomputed.
+// Reads the case's filed visits, or uses referral dates for legacy unfiled
+// visits. The state can always be recomputed from these records.
 import { hostDateAt } from '../availability/timezone'
 import { one, rows, type Data } from '../domain/model'
 import { claimAuthorizations } from '../insurance/claim-authorization'
@@ -15,7 +14,8 @@ export async function caseFacts(db: D1Database, referral: Data): Promise<CaseFac
     referral.policy_id ? one(db, 'SELECT p.*,y.name AS payer_name FROM bm_policies p JOIN bm_payers y ON y.id=p.payer_id WHERE p.id=?', referral.policy_id) : Promise.resolve(null),
     claimAuthorizations(db, clientId),
     rows(db, `SELECT a.id,a.start_at,a.status,a.practitioner_id,s.name AS service,p.name AS practitioner,p.profession FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id
-      JOIN bm_staff p ON p.id=a.practitioner_id WHERE a.client_id=? AND a.status IN ('booked','attended') ORDER BY a.start_at`, clientId),
+      JOIN bm_staff p ON p.id=a.practitioner_id LEFT JOIN bm_episode_records e ON e.record_kind='visit' AND e.record_id=a.id
+      WHERE a.client_id=? AND a.status IN ('booked','attended') AND COALESCE(e.episode_id,'')=? ORDER BY a.start_at`, clientId, referral.episode_id ?? ''),
     rows(db, 'SELECT id,appointment_id,template,signed_at,signer_name,signer_credentials,signed_revision FROM bm_notes WHERE client_id=? ORDER BY created_at', clientId),
     rows(db, "SELECT id,number,appointment_id,status,amount_cents FROM bm_invoices WHERE client_id=? AND status<>'void'", clientId),
     rows(db, `SELECT c.id,c.appointment_id,c.policy_id,c.status,c.errors,c.payer_control,c.service_date,c.amount_cents,c.snapshot,c.updated_at,
@@ -43,11 +43,12 @@ export async function caseFacts(db: D1Database, referral: Data): Promise<CaseFac
   }
   const zone = clinic!.time_zone as string, until = next?.on_ as string | null
   const inCase = (iso: string) => { const d = hostDateAt(new Date(iso), zone); return d >= referral.received_on && (!until || d < until) }
-  const caseVisits = visits.filter(v => inCase(v.start_at)), ids = new Set(caseVisits.map(v => v.id))
+  const caseVisits = referral.episode_id ? visits : visits.filter(v => inCase(v.start_at))
+  const ids = new Set(caseVisits.map(v => v.id))
   const latest = policy ? await one(db, 'SELECT id,service_date,status,created_at,checked_at FROM bm_eligibility WHERE policy_id=? ORDER BY created_at DESC LIMIT 1', policy.id) : null
   return {
     referral, client: client!, policy, eligibility: latest, clinic: clinic!, zone, today: hostDateAt(new Date(), zone),
-    authorizations: policy ? auths.filter(a => a.policy_id === policy.id && (!referral.episode_id || a.episodeId === referral.episode_id)) : [],
+    authorizations: policy ? auths.filter(a => a.policy_id === policy.id && (a.episodeId ?? '') === (referral.episode_id ?? '')) : [],
     visits: caseVisits, notes: notes.filter(n => ids.has(n.appointment_id)), invoices: invoices.filter(i => ids.has(i.appointment_id)),
     claims: claims.filter(c => ids.has(c.appointment_id) && (!policy || c.policy_id === policy.id)).map(c => ({ ...c, errors: JSON.parse(c.errors), snapshot: (()=>{const s=JSON.parse(c.snapshot);delete s.distinctServices;if(s.coding){delete s.coding.priorContext;s.coding.proposals=(s.coding.proposals??[]).map((p:Data)=>({code:p.code,modifier:p.modifier,version:p.version}))}return s})(), adjustments: c.adjustments ? JSON.parse(c.adjustments) : null })),
     intakeAt: intake?.at as string | null ?? null, balanceCents: money.patientBalanceCents, lastStatementAt: statement?.at as string | null ?? null, done, drafts,

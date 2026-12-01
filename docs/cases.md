@@ -4,7 +4,7 @@ The case agent follows each referral from authorization to paid claim. Open **Ca
 
 A case starts from a referral. In **Cases**, open **New referral** and choose the patient, the insurance policy the case bills (or self-pay), the date the referral arrived, the referring provider and their NPI, the diagnosis and what was ordered. For an insured case, start its episode of care so the progress note and plan of care can be filed to the case.
 
-The case covers the patient’s visits from the referral date until their next referral.
+The case covers visits filed to its episode. Older referrals without an episode cover unfiled visits from the referral date until the next referral.
 
 ## Where each case stands
 

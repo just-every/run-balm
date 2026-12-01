@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6f4e692c1134e4acf5f330f1d1246860a2c0172a47fd80a64b5d34fd52cfd5d6",
+      "sha256": "8868217d4daa8acc012f4ce0c3ede89064b259e34eedc6f87f7483e6b6bc615f",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5b09d187b302d153b40a5e4cb8bacc696441bc107de8bd5dad372b3085982d24",
+      "sha256": "6da1c9050276a9bf7e396d55f904eb58682ba66a9d26a7294cd353f96f78b4cd",
       "executable": false
     },
     "DEMO.md": {
@@ -198,11 +198,11 @@
       "executable": false
     },
     "docs/cases.md": {
-      "sha256": "f016198ae567af9f900171512f144b898a45f79b5b64f19011f713a1efa166b9",
+      "sha256": "24c78fc4e9fdb6316ec59bcf06c596b26c4b3aec85c01c8a1a6fc4eb6fc6696d",
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "3b55ca366e01d633a40bd593bbd67899d5009e39f54d60660a03b285bab734b3",
+      "sha256": "90f3277a83a31ac60d472f10775ba9c8e1e141d82bea45f7fd84f6c472f9d5d5",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -2410,7 +2410,7 @@
       "executable": false
     },
     "src/balm/cases/facts.ts": {
-      "sha256": "bade82953b9f23f3ab67d343905b0af96a60a6a70b3b81c6d50877877fc4174c",
+      "sha256": "7e7a5f73c7ce575548a1f3e18f8e39467db69a664447814b814651927f2af0fc",
       "executable": false
     },
     "src/balm/cases/inbox.ts": {
@@ -2782,7 +2782,7 @@
       "executable": false
     },
     "src/balm/insurance/authorization-requests.ts": {
-      "sha256": "b50071d7f80bb3baa470495a5cc3679f8c3e18b021832d8e464542d8f0b52979",
+      "sha256": "a785b4d05136f437d4759907569ffc86a73e8462e2c6da9b4e77c15409e07589",
       "executable": false
     },
     "src/balm/insurance/authorization.ts": {
@@ -3590,7 +3590,7 @@
       "executable": false
     },
     "src/balm/ui/authorization-requests.ts": {
-      "sha256": "76441f7b349f42ef3a380ddb5132bc40f2950f8e74348e5edbd6f66851751675",
+      "sha256": "5a74d35958fd0e7e0d79a280de2046acf4b6b3d09161736a0441cdb88fec1f3c",
       "executable": false
     },
     "src/balm/ui/backups.ts": {
@@ -6674,7 +6674,7 @@
       "executable": false
     },
     "tests/authorization-request-journey.mjs": {
-      "sha256": "06b5b5317388f11c39dcb673d0d4263c9cbe2e6cb942d71f594c52b452c3e23a",
+      "sha256": "403c52d245bc4606dbd2805c62889813193d7e24f827de74e70528bd7cb2e15f",
       "executable": false
     },
     "tests/authorization.test.mjs": {
