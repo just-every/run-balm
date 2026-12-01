@@ -40,6 +40,89 @@ const setup = async h => {
   return { patient, priya, payer, policy, appointmentId, serviceDate, invoice, biller }
 }
 
+test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records mailing once', () => run(async h => {
+  const c = await setup(h), biller = c.biller.cookie, reception = await h.staff('PaperReception', 'reception')
+  const claim = await h.cmd('insurance.claim.prepare', { appointmentId: c.appointmentId, policyId: c.policy.id })
+  assert.equal(claim.status, 'ready')
+  assert.deepEqual(claim.errors, [])
+  const printPath = '/api/balm/insurance/cms1500/' + claim.id
+  const command = 'insurance.claim.paper.mail'
+  const action = '/app/action?name=' + command + '&returnTo=%2Fapp%2Finsurance'
+  const mail = { id: claim.id, version: '1', reference: 'SYNTHETIC-MAIL-1500', attest: 'on' }
+  const close = async () => (await h.state()).dailyClose.claims.filter(q => q.id === claim.id)
+  const ledger = (await patientFile(h, c.patient.id)).billing.ledger
+  const queue = await h.send('/app/insurance', undefined, biller)
+  assert.equal(queue.status, 200)
+  assert.ok(queue.text.includes(`href="${printPath}"`))
+  assert.ok(queue.text.includes(`action="${action.replace('&', '&amp;')}"`))
+  assert.match(queue.text, /Record paper mailing/)
+  assert.equal((await h.send(printPath)).status, 401)
+  for (const cookie of [reception.cookie, c.priya.cookie]) {
+    assert.equal((await h.send(printPath, undefined, cookie)).status, 403)
+    await h.cmd(command, mail, cookie, 403)
+  }
+  assert.equal((await h.send('/app/insurance', undefined, reception.cookie)).text.includes(printPath), false)
+  assert.match((await h.cmd(command, mail, biller, 409)).code, /open_the_current_CMS1500/)
+  assert.equal((await close())[0]?.kind, 'unsent_claim')
+
+  const first = await h.send(printPath, undefined, biller)
+  assert.equal(first.status, 200, first.text)
+  await h.cmd('pay.codes.save', { appointmentId: c.appointmentId, icd10: 'M25.562' })
+  const stale = await h.send(printPath, undefined, biller)
+  assert.equal(stale.status, 409)
+  assert.match(stale.text, /refresh_and_review_claim_before_printing/)
+  assert.equal((await h.cmd('insurance.claim.scrub', { id: claim.id })).status, 'ready')
+  assert.match((await h.cmd(command, mail, biller, 409)).code, /claim_changed/)
+  mail.version = '2'
+  assert.match((await h.cmd(command, mail, biller, 409)).code, /open_the_current_CMS1500/)
+
+  const printed = await h.send(printPath, undefined, biller)
+  assert.equal(printed.status, 200)
+  assert.equal(printed.headers.get('cache-control'), 'private, no-store')
+  assert.match(printed.text, /@page\{size:letter;margin:0\}.*@media print\{\.instructions\{display:none\}\}/)
+  assert.match(printed.text, /approved preprinted red CMS-1500 form/)
+  assert.match(printed.text, /Mail the signed claim to the payer/)
+  assert.doesNotMatch(printed.text, /Attach the primary payer|Synthetic therapy visit|M25561/)
+  const overlay = [...printed.text.matchAll(/<span style="left:([^i]+)in;top:([^i]+)in;[^"]+">([^<]*)<\/span>/g)]
+  const fields = new Map(overlay.map(([, left, top, value]) => [`${left},${top}`, value]))
+  const serviceDate = `${c.serviceDate.slice(5).replace('-', ' ')} ${c.serviceDate.slice(2, 4)}`
+  for (const [position, value] of Object.entries({
+    '5,0.55': 'Aetna', '0.35,1.84': 'Lee, Maya', '3.35,1.84': '04 02 1988', '5.25,1.5': 'MEMBER123',
+    '0.35,2.17': '200 Oak St', '5.95,4.5': 'X', '0.55,6.5': 'M25562', '0.35,7.45': serviceDate,
+    '2.85,7.45': '97110', '3.55,7.45': 'GP', '4.85,7.45': 'A', '5.35,7.45': '70.00', '6.2,7.45': '2',
+    '7.05,7.45': '1234567893', '0.35,9.45': '123456789', '2.55,9.45': claim.id, '5.35,9.45': '95.00',
+    '5.25,9.78': 'Riverside Physio', '5.25,9.95': '100 Main St', '5.4,10.3': '1234567893'
+  })) assert.equal(fields.get(position), value, 'printed field at ' + position)
+  assert.ok(overlay.some(([, left, , value]) => left === '2.85' && value === '97140'))
+  assert.equal((await h.send(printPath, undefined, biller)).text, printed.text)
+  assert.equal((await close()).length, 1, 'printing and reprinting leave the claim unsent')
+  assert.match((await h.send('/app', undefined, h.owner)).text, /Claim ready; not sent/)
+  await h.cmd(command, { ...mail, attest: false }, biller, 400)
+  await h.cmd(command, { ...mail, reference: ' ' }, biller, 400)
+  assert.equal((await close()).length, 1)
+
+  const results = await Promise.all([
+    h.form(action, mail, biller),
+    h.form(action, { ...mail, reference: 'SYNTHETIC-MAIL-REPLAY' }, biller)
+  ])
+  assert.deepEqual(results.map(r => r.status).sort(), [303, 409])
+  assert.equal(results.find(r => r.status === 303).location, '/app/insurance')
+  const reference = results[0].status === 303 ? mail.reference : 'SYNTHETIC-MAIL-REPLAY'
+  const recorded = await h.send('/app/insurance', undefined, biller)
+  assert.match(recorded.text, new RegExp('Paper mailing recorded .*Reference ' + reference))
+  assert.ok(!recorded.text.includes(printPath))
+  await h.cmd(command, mail, biller, 409)
+  await h.cmd('insurance.batch.prepare', { claimIds: [claim.id] }, biller, 409)
+  assert.equal((await close()).length, 0)
+  assert.doesNotMatch((await h.send('/app', undefined, h.owner)).text, /Claim ready; not sent/)
+  const file = await patientFile(h, c.patient.id)
+  assert.equal(file.insurance.claims.find(q => q.id === claim.id).status, 'submitted')
+  assert.equal(file.insurance.claims.find(q => q.id === claim.id).primary_paper_mailing.reference, reference)
+  assert.equal(file.insurance.cob.stages.find(stage => stage.claim_id === claim.id).state, 'sent')
+  assert.equal(file.audit.filter(a => a.action === 'insurance.primary_paper_mailed' && a.subject_id === claim.id).length, 1)
+  assert.deepEqual(file.billing.ledger, ledger)
+}))
+
 test('signed care becomes a scrubbed 837P, a payer acknowledgment and an ERA with the right patient balance exactly once', async () => {
   const submissions = []
   await run(async h => {

@@ -19,6 +19,7 @@ import { codeSetCommand, codeSetStatus } from './codesets'
 import { resolveChargeCatalog } from './codesets/charge-catalog'
 import { codesetFormInput } from './ui/code-sets'
 import {cobPaperDownload} from './insurance/cob-paper'
+import {printPrimaryPaper} from './insurance/primary-paper'
 import {claimWork} from './insurance/claim-work'
 import {aeobCommand,aeobsFor,aeobOriginal} from './payments/aeobs'
 import {releaseCommand,releasesFor,releasePdf} from './domain/payer-note-releases'
@@ -626,6 +627,8 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       }
       const paper=path.match(/^\/api\/balm\/insurance\/(paper|paper-eob)\/([\w-]+)$/)
       if(paper)return await cobPaperDownload(env.DB,who,paper[2],paper[1]==='paper-eob')
+      const primaryPaper=path.match(/^\/api\/balm\/insurance\/cms1500\/([\w-]+)$/)
+      if(primaryPaper)return await printPrimaryPaper(env.DB,who,primaryPaper[1])
       const eob=path.match(/^\/api\/balm\/insurance\/eob\/([\w-]+)$/)
       if(eob)return await payerEobDownload(env.DB,who,eob[1])
       const x12 = path.match(/^\/api\/balm\/insurance\/(270|837P|837I|999|abn|authorization-request)\/([\w-]+)$/)
