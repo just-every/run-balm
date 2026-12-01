@@ -27,10 +27,9 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
     for (const row of rows.slice(1).filter(r => r.cells.some(c => c.trim()))) bundle.unmappedRows.push({ file: file.name, row: row.row, reason: 'invalid_headers' })
     return
   }
-  const reportPatients = ['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)')))
   const fusionPatients = bundle.provider === 'fusion' && file.kind === 'patients'
-  const canDerivePatientId = reportPatients || fusionPatients
-  if (reportPatients) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
+  const reportPatients = fusionPatients || (['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)'))))
+  if (reportPatients && !fusionPatients) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
   const carryAuthorizations = file.kind === 'authorizations' && keys.includes('allowance')
   const carryInvoices = file.kind === 'invoices' && keys.includes('billed')
   const carryClaims = file.kind === 'claims' && keys.includes('billed')
@@ -55,16 +54,16 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         }
         column = 'First Name'; if (!firstName || firstName.length > 80 || /[\u0000-\u001f\u007f]/.test(firstName)) throw new Error('A first name of at most 80 characters is required.')
         column = 'Last Name'; if (!lastName || lastName.length > 80 || /[\u0000-\u001f\u007f]/.test(lastName)) throw new Error('A last name of at most 80 characters is required.')
-        column = 'Email'; if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Email is malformed.')
-        column = 'Phone'; if (phone.length > 40 || /[\u0000-\u001f\u007f]/.test(phone)) throw new Error('Phone must have at most 40 characters and no control characters.')
-        let sourceId = get('sourceId')
-        if (fusionPatients && !sourceId && !dateOfBirth) {
+        if (fusionPatients && !dateOfBirth && !get('sourceId')) {
           column = 'Medical Record'
           throw new Error('A patient needs a Medical Record number or a Patient Birthdate. Check the patient in Fusion and download the report again.')
         }
+        column = 'Email'; if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Email is malformed.')
+        column = 'Phone'; if (phone.length > 40 || /[\u0000-\u001f\u007f]/.test(phone)) throw new Error('Phone must have at most 40 characters and no control characters.')
+        let sourceId = get('sourceId')
         if (!sourceId) {
           column = 'Patient ID'
-          if (!canDerivePatientId || (!email && !dateOfBirth)) throw new Error('This patient needs an email address, date of birth or patient number so Balm can distinguish them from someone with the same name.')
+          if (!reportPatients || (!email && !dateOfBirth)) throw new Error('This patient needs an email address, date of birth or patient number so Balm can distinguish them from someone with the same name.')
           sourceId = `derived:${encodeURIComponent(`${firstName} ${lastName}`.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim())}:${encodeURIComponent(email || dateOfBirth!)}`
         }
         column = 'Patient ID'; if (sourceId.length > 600 || /[\u0000-\u001f\u007f]/.test(sourceId)) throw new Error('Patient ID is malformed or too long.')

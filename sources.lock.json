@@ -254,7 +254,7 @@
       "executable": false
     },
     "docs/MOVE-IN-FORMATS.md": {
-      "sha256": "9d07eeeaf097dea2b048c34ea7f24a244f2c0d5a1b36872cb2dece0e28e97d1f",
+      "sha256": "0cc80e822ec01f3d7e6b4e0146af0b75e249dd777ea32cd4656ce0c7ce9f2440",
       "executable": false
     },
     "docs/MOVE-IN.md": {
@@ -2346,7 +2346,7 @@
       "executable": false
     },
     "src/balm/agent-openapi.ts": {
-      "sha256": "4f362536c7c920ccfd6aa23cc1322ef903eedc8b406fb50e2a49578c6ea7996b",
+      "sha256": "c0e9dfe1fc64c32c8adab3ee2b05e9fae04b9d198e5bb9aacd9bf968446f7edb",
       "executable": false
     },
     "src/balm/archive-policy.d.mts": {
@@ -3114,11 +3114,15 @@
       "executable": false
     },
     "src/balm/movein/formats.ts": {
-      "sha256": "7031a65b88053a27b6dac7c5af28bc9e46ffb6b09a73e3ddab8c6aabeb9e0e0b",
+      "sha256": "a9e8d7d080af1bbfb86001763a10396733c419d71287c078d9744c409ea0758f",
       "executable": false
     },
     "src/balm/movein/formats/columns.ts": {
-      "sha256": "d95a8d34a8046cc78d3ec50a3305fc7231aab3d71e4c51aecef2e836a6de48fa",
+      "sha256": "3e9daaccb888aa8bc174ca0fa04f2717de8f8fd45dd8d3589c62bc613f31ab7b",
+      "executable": false
+    },
+    "src/balm/movein/formats/fusion.ts": {
+      "sha256": "32f23367565ca1e6a3ec678e0df773047d9b667b649bd4c4cc7bf5f13f1c73f1",
       "executable": false
     },
     "src/balm/movein/formats/reader.ts": {
@@ -3126,7 +3130,7 @@
       "executable": false
     },
     "src/balm/movein/formats/rows.ts": {
-      "sha256": "4ba74d5d2c469542140230ef0fd1aa3755889a91fb42629e543a02bd6fee65c5",
+      "sha256": "1ff4e676235e103b6f9cdaea1e7989d1845c07a29897d1bd9bd4ed8842242603",
       "executable": false
     },
     "src/balm/movein/formats/values.ts": {
@@ -3850,11 +3854,11 @@
       "executable": false
     },
     "src/balm/ui/movein-bundle.ts": {
-      "sha256": "809013f698c69c74686bdeed97db31f2f817aa9e1061c395498557b0f6015717",
+      "sha256": "80c151d4a6b46d26461ee9fe671971364a5ac13d2f3423fd6072bb3027bae0a7",
       "executable": false
     },
     "src/balm/ui/movein-guide.ts": {
-      "sha256": "d80ae38d83a1a3906c2d457d2c0dba8ee8abad2212843ce3023e051f33870fb6",
+      "sha256": "1620e906400546fceb9d4c310dd5d8852595f4c98db135e95558831570e47ec8",
       "executable": false
     },
     "src/balm/ui/movein-style.ts": {
@@ -6917,6 +6921,10 @@
       "sha256": "b2319a05f8ec48785b0b4d4b7746c4fe4855f3941db82fac8a9ddc4a4c04e27e",
       "executable": false
     },
+    "tests/fixtures/movein/fusion-insights-patients.csv": {
+      "sha256": "5c447b45ec07ed806415844095f9ea4aecbe95b95353aabb8013a17f52bc4ca0",
+      "executable": false
+    },
     "tests/fixtures/movein/invalid-balances-mapped.csv": {
       "sha256": "5c55205689e68e70f94e81fdfe5b57606e2c7d8a0953ef734092925becb3f8af",
       "executable": false
@@ -7013,6 +7021,10 @@
       "sha256": "d207fe8f1446ca5ffe4b35b71581b4124109d032dd7927231994f406aa1ab6ba",
       "executable": false
     },
+    "tests/fusion-movein-journey.mjs": {
+      "sha256": "9731b31d0e67af195219fc7715a0108aefff57df17ba932c37e5a6d3fa5600ca",
+      "executable": false
+    },
     "tests/good-faith-journey.mjs": {
       "sha256": "d1c1757d0254bcbba303e4fad0884df9edc68ae821bcce035e1243c95eb80e50",
       "executable": false
@@ -7066,7 +7078,7 @@
       "executable": false
     },
     "tests/movein.test.mjs": {
-      "sha256": "170dbdf3ffc5d217ba6614ef9ad64e30e10a6f4fe5778dc9c16c7a04ef7bab66",
+      "sha256": "d2eff4975aed56b7f2e16dd131cc284c1bd7dcb1263a36ab9f4b16a175c937b9",
       "executable": false
     },
     "tests/outcome-followthrough-journey.mjs": {

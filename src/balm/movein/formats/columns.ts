@@ -43,10 +43,10 @@ export const authorizationColumns: Column[] = [source, patient, ...authorization
 
 /** The proposal and the importer share the same header decisions. */
 export function columnsFor(provider: Provider, kind: FileKind, headers: string[]) {
-  if (provider === 'fusion' && kind === 'patients') return fusionPatientColumns
   if (kind === 'authorizations' && headers.some(h => headerKey(h) === 'allowance')) return authorizationColumns
   if (kind === 'invoices' && headers.some(h => headerKey(h) === 'billed')) return invoiceColumns
   if (kind === 'claims' && headers.some(h => headerKey(h) === 'billed')) return claimColumns
+  if (provider === 'fusion' && kind === 'patients') return fusionPatientColumns
   return layouts[kind].map(c => provider === 'webpt' && kind === 'patients' && c.key === 'phone' && headers.some(h => ['Cell Phone', 'Home Phone', 'Phone'].includes(h))
     ? { ...c, names: [headers.includes('Cell Phone') ? 'Cell Phone' : headers.includes('Home Phone') ? 'Home Phone' : 'Phone'] } : c)
 }

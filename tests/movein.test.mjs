@@ -3,9 +3,12 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { run } from './harness.mjs'
 import { clinic } from './clinic.mjs'
+import { fusionMoveIn } from './fusion-movein-journey.mjs'
 import {agentFences, assertMapping, customFields, migrationBrowser} from './migration-agent-journey.mjs'
 
 import { reconciliationInventory, reconciliationClaimCarry, reconciliationAuthorizationCarry, reconciliationInvoiceCarry } from './movein-reconciliation-journey.mjs'
+
+test('Ensora Fusion Patients report moves in reviewed records once and stays within one clinic', () => run(fusionMoveIn))
 
 const kinds = ['patients', 'appointments', 'notes', 'balances', 'insurance']
 // The fixtures' booked appointments: two overlapping on the 2nd of the month after next and one on the 1st of the month after that, so they stay upcoming, outside the reminder window and in two months on any date.
