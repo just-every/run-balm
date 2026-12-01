@@ -1,28 +1,28 @@
-diff --git a/public/rer-theme.css b/public/rer-theme.css
 --- a/public/rer-theme.css
 +++ b/public/rer-theme.css
-@@ -19,7 +19,7 @@
+@@ -19,9 +19,9 @@
+   --rer-muted: #56636b;
    /* A field edge needs 3:1 on white: #a9b7b1 was 2.08:1. */
    --rer-border: #8b9891;
 -  --rer-focus: #1e907e;
 -  --rer-link: #17675b;
 -  --rer-accent: #16403d;
-+  --rer-focus: #1e4e83;
-+  --rer-link: #1e4e83;
-+  --rer-accent: #1e4e83;
++  --rer-focus: #153b60;
++  --rer-link: #153b60;
++  --rer-accent: #153b60;
    --rer-accent-text: #ffffff;
    --rer-radius: 12px;
-diff --git a/public/fonts/fonts.css b/public/fonts/fonts.css
+   --rer-logo: url('/brand/mark.svg');
 --- a/public/fonts/fonts.css
 +++ b/public/fonts/fonts.css
-@@ -27,7 +27,7 @@
+@@ -27,8 +27,8 @@
    --soft: #64707d;
    --pill: var(--rer-accent);
--  --pill-hover: #1f5450;
+   --pill-hover: color-mix(in srgb, var(--rer-accent) 89%, var(--rer-accent-text));
 -  --teal: #1e907e;
 -  --teal-ink: #17675b;
-+  --pill-hover: #173d66;
 +  --teal: var(--rer-focus);
 +  --teal-ink: var(--rer-link);
    --sage: #6e9d77;
    --sage-ink: #3d6e48;
+   --sage-tint: #e5f2e9;

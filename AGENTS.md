@@ -140,7 +140,7 @@ validation does not establish provider acceptance or remote health.
 Read `ONBOARDING.md` before changing the edition-owned answer manifest, branding
 or installer adapter. Keep `rer-setup.json` as the single setup manifest and
 preserve the shared RER command path. Use [Adapt Balm for your business](docs/adapt-balm.md)
-for patient-facing copy, client categories and booking defaults. The owner may change any source, core
+for patient-facing copy, client categories, client references and booking defaults. The owner may change any source, core
 schema, UI, framework or infrastructure. Preserve owner requirements and
 applied migration history; choose any integration method and verify the result.
 Roll useful implementations and tests into shared source where that supports

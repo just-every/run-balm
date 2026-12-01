@@ -3,7 +3,8 @@ import { spanishPublicRefusal } from './public-refusals'
 import { payoutView } from './payments/payout-reconciliation'
 import { continuityCommand, continuityFor } from './cases/continuity'
 import { inboxCommand, inboxFor } from './cases/inbox'
-import { saveClient } from './domain/clients'
+import { clientFile, saveClient } from './domain/clients'
+import { clientSearchLength, customization } from './customization'
 import { hostingCommand } from './domain/hosting'
 import { previewRetailDestruction, destroyRetailRecords } from './retention/retail'
 import { prepareLetter, editLetter, deliverLetter, recordPrintHandoff, lettersFor, previewLetter } from './charting/letters'
@@ -64,7 +65,6 @@ import { reconciliationCommand } from './payments/reconciliation'
 import { approvals, command, preparations, snapshot, type Actor } from './domain'
 import { bookingScope, bookOnline, openSlots } from './domain/booking'
 import { calendarView } from './domain/calendar'
-import { clientFile } from './domain/clients'
 import { intakeView, submitIntake } from './domain/intake'
 import { invoiceDownload } from './domain/invoices'
 import { mailEventResponse } from './mail/events'
@@ -114,11 +114,11 @@ const json = (value: unknown, status = 200) => Response.json(value, { status, he
 const pages = /^\/app(\/clients(\/[\w-]+)?|\/invoices|\/clinic|\/intake|\/import|\/agent|\/waitlist|\/insurance|\/cases|\/reports|\/quality)?$/
 const redirect = (location: string) => new Response(null, { status: 303, headers: { ...headers, location } })
 
-async function state(env: Bindings, who: Actor) {
+async function state(env: Bindings, who: Actor, directorySearch?: string) {
   if (manager(who)) return locationState(env.DB,who)
   const jobs = who.role === 'owner' ? (await env.DB.prepare("SELECT id,state,checkpoint,total,fingerprint,error FROM ik_jobs WHERE destination='balm:clients' AND principal_id=? ORDER BY rowid DESC LIMIT 30").bind(who.id).all()).results : []
   const importJobs = await Promise.all(jobs.map(async (j: any) => j.state === 'undone' ? { ...j, undo: await undoCounts(env.DB, who, j.id) } : j))
-  return { readiness:who.role==='owner'?await readinessState(env,who):null, accounting:await accountingView(env,who), integrations:await integrationState(env.DB,who), recordRequests: await recordRequests(env.DB,who), codeSets: who.role==='owner' ? await codeSetStatus(env.DB) : undefined, billingCodeCatalog: who.role==='owner'||who.staffRole==='practitioner' ? await resolveChargeCatalog(env.DB) : [], pendingEstimates: await pendingEstimates(env.DB,who), retention: who.role === 'owner' ? await retentionState(env.DB, who) : null, visitFees: await visitFees(env.DB, who), followups: await followupSettings(env.DB, who), calendarFeed: await feedState(env.DB, who), ...await snapshot(env.DB, who), ...await paymentsState(env, env.DB, who), agentKeys: await agentKeys(env, who), origin: env.AUTH_ORIGIN, importJobs, moveinJobs: who.role === 'owner' ? await bundleJobs(env.DB) : [], local: env.AUTH_LOCAL === 'true' && env.RER_DEMO !== '1', scribe: await scribeStatus(env, who), backups: await backupState(env, who), reminders: await reminderSettings(env, who), me: await ownerProfile(env.DB, who), insurance: who.role === 'agent' ? undefined : await insuranceState(env, who) }
+  return { readiness:who.role==='owner'?await readinessState(env,who):null, accounting:await accountingView(env,who), integrations:await integrationState(env.DB,who), recordRequests: await recordRequests(env.DB,who), codeSets: who.role==='owner' ? await codeSetStatus(env.DB) : undefined, billingCodeCatalog: who.role==='owner'||who.staffRole==='practitioner' ? await resolveChargeCatalog(env.DB) : [], pendingEstimates: await pendingEstimates(env.DB,who), retention: who.role === 'owner' ? await retentionState(env.DB, who) : null, visitFees: await visitFees(env.DB, who), followups: await followupSettings(env.DB, who), calendarFeed: await feedState(env.DB, who), ...await snapshot(env.DB, who, directorySearch), ...await paymentsState(env, env.DB, who), agentKeys: await agentKeys(env, who), origin: env.AUTH_ORIGIN, importJobs, moveinJobs: who.role === 'owner' ? await bundleJobs(env.DB) : [], local: env.AUTH_LOCAL === 'true' && env.RER_DEMO !== '1', scribe: await scribeStatus(env, who), backups: await backupState(env, who), reminders: await reminderSettings(env, who), me: await ownerProfile(env.DB, who), insurance: who.role === 'agent' ? undefined : await insuranceState(env, who) }
 }
 
 /** A client file as the pages show it: the audited file plus its billing. */
@@ -139,8 +139,11 @@ async function fileFor(env: Bindings, who: Actor, clientId: string, auditBefore?
 }
 
 /** One signed-in page: `target` is a page path with an optional calendar query. */
-async function page(env: Bindings, who: Actor, target: string, notice: Parameters<typeof renderApp>[2] = {}, status = 200) {
-  const [path, query = ''] = target.split('?'), s: any = manager(who) ? await locationState(env.DB,who,Object.fromEntries(new URLSearchParams(query))) : await state(env, who)
+async function page(env: Bindings, who: Actor, target: string, notice: Parameters<typeof renderApp>[2] & { clientSearch?: string } = {}, status = 200) {
+  const [path, query = ''] = target.split('?')
+  const search = path === '/app/clients' && customization.clientReferenceLabel ? notice.clientSearch ?? '' : undefined
+  const s: any = manager(who) ? await locationState(env.DB,who,Object.fromEntries(new URLSearchParams(query))) : await state(env, who, search)
+  if (path === '/app/clients') s.clientSearch = search
   if (manager(who)) return renderApp(s,target,notice,undefined,status)
   if (biller(who) && path === '/app') return redirect('/app/invoices')
   // Until the owner chooses the clinic's time zone, every page is the time zone step.
@@ -711,6 +714,14 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       const reminder = path.match(/^\/api\/balm\/reminders\/([\w-]+)\.txt$/)
       if (reminder) return new Response(await reminderDownload(env.DB, who, reminder[1]), { headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="balm-reminder-${reminder[1]}.txt"` } })
     } else {
+      if (path === '/app/clients' && customization.clientReferenceLabel) {
+        roleRead(who, path)
+        const { q, category } = await inputBody(request)
+        const clientSearch = typeof q === 'string' ? q.trim().slice(0, clientSearchLength) : ''
+        const target = customization.clientCategory && typeof category === 'string' && category
+          ? path + '?' + new URLSearchParams({ category: category.slice(0, 80) }) : path
+        return await page(env, who, target, { clientSearch })
+      }
       if (path === '/app/action') {
         const name = url.searchParams.get('name') ?? ''
         const referralUpload = name === 'case.open' && request.headers.get('content-type')?.startsWith('multipart/form-data')

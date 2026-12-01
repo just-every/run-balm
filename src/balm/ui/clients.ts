@@ -1,3 +1,4 @@
+import { clientCategoryLabel, clientReferenceLabel, clientReferenceLength, clientSearchLength, customization } from '../customization'
 import { continuityPanel } from './continuity'
 import { lettersPanel } from './letters'
 import { communicationsPanel } from './communications'
@@ -32,7 +33,6 @@ import { insurancePanels } from './insurance-file'
 import { billingPanels } from './payments'
 import { zoneLabel } from './time-zone'
 import { avatar } from './shell'
-import { clientCategoryLabel, customization } from '../customization'
 import { check, cancelForm, clientName, desk, dollarsField, empty, entry, field, form, h, hidden, intakeChip, intakeLine, money, owner, panel, practitioners, result, rows, select, services, stamp, status, usDate, when, zoneOf } from './shared'
 
 function categoryChoices(savedValues: string[]) {
@@ -47,21 +47,27 @@ function clientCategoryField(value = '') {
   return select('clientCategory', category.label, [['', 'Unassigned'], ...categoryChoices([value])], value, '')
 }
 
-const clientFields = (c?: any) => `<div class="pair">${field('firstName', 'First name', c?.first_name, 'text', 'required maxlength="80"')}${field('lastName', 'Last name', c?.last_name, 'text', 'required maxlength="80"')}</div>`
+const clientFields = (label: string | null, c?: any) => `<div class="pair">${field('firstName', 'First name', c?.first_name, 'text', 'required maxlength="80"')}${field('lastName', 'Last name', c?.last_name, 'text', 'required maxlength="80"')}</div>`
   + `<div class="pair">${field('dateOfBirth', 'Date of birth', c?.date_of_birth ?? '', 'date')}${field('phone', 'Mobile', c?.phone ?? '', 'tel', 'maxlength="40" placeholder="+1 (312) 555-0100"')}</div>${field('email', 'Email', c?.email ?? '', 'email', 'maxlength="254"')}`
   + field('smsTimeZone', 'Patient time zone for text reminders', c?.sms_time_zone ?? '', 'text', 'maxlength="100" placeholder="America/Chicago"')
   + '<p class="help">Record the IANA zone the patient gives you. Leave blank if unknown; scheduled texts will wait. This is separate from text consent.</p>'
+  + (label ? field('localReference', label, c?.local_reference ?? '', 'text', `maxlength="${clientReferenceLength}"`) : '')
   + clientCategoryField(c?.client_category ?? '')
 
 export function clientList(s: any, filter: string) {
   const category = customization.clientCategory
+  const label = clientReferenceLabel(s.actor), search = s.clientSearch ?? ''
   const clients = rows(s, 'clients')
   const matches = category && filter ? clients.filter(c => c.client_category === filter) : clients
-  const search = category ? `<form action="/app/clients" method="get">${select('category', category.label, [['', 'All'], ...categoryChoices(clients.map(c => c.client_category))], filter, '')}<button class="secondary" type="submit">Filter clients</button></form>` : ''
-  const list = matches.map(c => `<li>${avatar(clientName(c))}<a href="/app/clients/${h(c.id)}">${h(clientName(c))}</a>${c.date_of_birth ? ` <span class="help">born ${h(usDate(c.date_of_birth, zoneOf(s)))}</span>` : ''}${category && c.client_category ? ` <span class="help">${h(category.label)}: ${h(clientCategoryLabel(c.client_category))}</span>` : ''} ${c.created_via === 'import' ? status('Imported') : ''}</li>`).join('')
+  const categoryFilter = category ? select('category', category.label, [['', 'All'], ...categoryChoices(clients.map(c => c.client_category))], filter, '') : ''
+  const searchLabel = label ? `Name or ${label}` : 'Name'
+  const filters = customization.clientReferenceLabel
+    ? `<form method="post" action="/app/clients" autocomplete="off">${field('q', searchLabel, search, 'search', `maxlength="${clientSearchLength}"`)}${categoryFilter}<button type="submit">Search</button>${search || filter ? '<a href="/app/clients">Clear search</a>' : ''}</form>`
+    : category ? `<form action="/app/clients" method="get">${categoryFilter}<button class="secondary" type="submit">Filter clients</button></form>` : ''
+  const list = matches.map(c => `<li>${avatar(clientName(c))}<a href="/app/clients/${h(c.id)}">${h(clientName(c))}</a>${c.date_of_birth ? ` <span class="help">born ${h(usDate(c.date_of_birth, zoneOf(s)))}</span>` : ''}${category && c.client_category ? ` <span class="help">${h(category.label)}: ${h(clientCategoryLabel(c.client_category))}</span>` : ''}${label && c.local_reference ? ` <span class="help">${h(label)}: ${h(c.local_reference)}</span>` : ''} ${c.created_via === 'import' ? status('Imported') : ''}</li>`).join('')
   const intro = desk(s) ? 'Every client of the clinic. Opening a file is recorded in its access audit.' : 'Clients you have appointments with. Opening a file is recorded in its access audit.'
-  const emptyList = category && filter ? 'No clients match that category.' : desk(s) ? 'No clients yet. They appear when someone books online, when you add one, or after a move-in.' : 'No clients yet. Clients appear here once they are booked with you.'
-  return `<h1>Clients</h1><p>${intro}</p><div class="grid">${panel('Client files', search + (list ? `<ul class="plain client-list">${list}</ul>` : empty(emptyList)))}${desk(s) ? panel('Add a client', form('client.save', '/app/clients', clientFields(), 'Add client')) : ''}</div>`
+  const emptyList = search ? 'No clients match this search.' : category && filter ? 'No clients match that category.' : desk(s) ? 'No clients yet. They appear when someone books online, when you add one, or after a move-in.' : 'No clients yet. Clients appear here once they are booked with you.'
+  return `<h1>Clients</h1><p>${intro}</p><div class="grid">${panel('Client files', filters + (list ? `<ul class="plain client-list">${list}</ul>` : empty(emptyList)))}${desk(s) ? panel('Add a client', form('client.save', '/app/clients', clientFields(label), 'Add client')) : ''}</div>`
 }
 
 export function bookingResult(s: any, notice: any) {
@@ -145,10 +151,11 @@ function auditPanel(s: any, f: any) {
 }
 
 export function clientFilePage(s: any, f: any, notice: any) {
-  const c = f.client, path = `/app/clients/${c.id}`
+  const c = f.client, path = `/app/clients/${c.id}`, label = clientReferenceLabel(s.actor)
   const details = `<p>${c.date_of_birth ? `Born ${h(usDate(c.date_of_birth, zoneOf(s)))}<br>` : ''}${c.email ? `${h(c.email)}<br>` : ''}${c.phone ? `${h(c.phone)}<br>` : ''}Added ${stamp(s, c.created_at)} (${h(c.created_via)})</p>`
     + (customization.clientCategory && c.client_category ? `<p>${h(customization.clientCategory.label)}: ${h(clientCategoryLabel(c.client_category))}</p>` : '')
-    + (desk(s) ? `<details><summary>Edit details</summary>${form('client.save', path, hidden('id', c.id) + hidden('version', c.version) + clientFields(c), 'Save details')}</details>` : '')
+    + (label && c.local_reference ? `<p>${h(label)}: ${h(c.local_reference)}</p>` : '')
+    + (desk(s) ? `<details><summary>Edit details</summary>${form('client.save', path, hidden('id', c.id) + hidden('version', c.version) + clientFields(label, c), 'Save details')}</details>` : '')
     + (owner(s) ? `<details><summary>Erase this client</summary><p>Only a client with no appointments, intake, notes, invoices, card payments, card on file or import history can be erased. Health records are retained.</p>${form('client.erase', '/app/clients', hidden('id', c.id) + '<label class="check"><input type="checkbox" required><span>I understand this erases the client’s personal details.</span></label>', 'Erase client', true)}</details>` : '')
   const age = c.date_of_birth ? Math.floor((Date.now() - Date.parse(c.date_of_birth + 'T12:00:00Z')) / (365.2425 * 86400_000)) : null
   const payer = f.insurance?.policies?.[0]?.payer_name ?? (f.insurance ? 'Self-pay' : '')

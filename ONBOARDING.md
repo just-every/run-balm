@@ -31,14 +31,20 @@ Balm owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, which stores the app's name and primary colour, and
+  `public/rer-theme.css`, whose accent and contrast text tokens setup updates.
 
-The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
-`SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI
+The manifest starts with `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL` and managed
+secrets. See [rer-setup.json](rer-setup.json) for the complete input list. The owner email is required; the local CLI
 may prompt for it or accept the documented owner-email flag. Managed secrets
 are kept private. The branding hook writes application values before the real
 build; the owner-claim step uses the declared owner and setup-token fields.
 Keep setup defaults factual and do not infer owner identity or credentials.
+
+When you edit `rer-setup.json`, run `sha256sum rer-setup.json` and update
+`setup.sha256` in `rer-project.json` with the resulting file hash. Check it
+with `pnpm exec rer check --profile first-party` before refreshing the edition
+source lock.
 
 The adapter exports `install` and `commandAdapter`. The command adapter points
 to the same root manifest and declares the real internal targets: build,

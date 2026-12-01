@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { unstable_splitSqlQuery } from 'wrangler'
@@ -14,14 +14,30 @@ import { unstable_splitSqlQuery } from 'wrangler'
 const bundles = new Map()
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
-  const bundleKey = JSON.stringify([entry, options.customization])
-  const plugins = options.customization ? [{
-    name: 'balm-customization',
-    setup(builder) {
-      builder.onLoad({ filter: /[/\\]src[/\\]balm[/\\]customization\.json$/ }, () => ({ contents: JSON.stringify(options.customization), loader: 'json' }))
-    },
-  }] : []
-  if (!bundles.has(bundleKey)) bundles.set(bundleKey, await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', plugins }))
+  const bundleKey = JSON.stringify([entry, options.edition, options.customization])
+  if (!bundles.has(bundleKey)) {
+    const plugins = []
+    const overrides = new Map()
+    if (options.edition) {
+      const dir = options.edition
+      const answers = JSON.parse(await readFile(join(dir, 'branding.answers.json'), 'utf8'))
+      overrides.set(resolve('src/branding.json'), JSON.stringify({ name: answers.APP_NAME, primaryColor: answers.PRIMARY_COLOR }))
+      overrides.set(resolve('src/balm/customization.json'), await readFile(join(dir, 'customization.json'), 'utf8'))
+    }
+    if (options.customization) overrides.set(resolve('src/balm/customization.json'), JSON.stringify(options.customization))
+    if (overrides.size) {
+      plugins.push({
+        name: 'edition-config',
+        setup(build) {
+          build.onLoad({ filter: /(?:branding|customization)\.json$/ }, ({ path }) => {
+            const contents = overrides.get(path)
+            return contents === undefined ? undefined : { contents, loader: 'json' }
+          })
+        },
+      })
+    }
+    bundles.set(bundleKey, await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', plugins }))
+  }
   const bundle = bundles.get(bundleKey)
   const socket = createServer(); await new Promise(r => socket.listen(0, '127.0.0.1', r)); const port = socket.address().port; await new Promise(r => socket.close(r))
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'balm-test-')), origin = options.origin ?? `${options.https === false ? 'http' : 'https'}://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')

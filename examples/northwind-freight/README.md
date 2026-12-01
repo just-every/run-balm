@@ -1,60 +1,75 @@
-# Northwind Freight
+# Northwind Freight Driver Care
 
-Northwind Freight is a fictional 60-truck regional carrier based in Columbus,
-Ohio, with terminals in Dayton and Toledo. A physical therapy clinic serves its
-drivers around their regional routes. Clinic staff need a driver's home terminal
-when arranging follow-ups. They ask drivers to book online a day ahead because
-route assignments are made the day before. The clinic's care team uses Balm for
-appointments and clinical records.
+Northwind Freight is an invented regional carrier with 60 trucks. It runs
+Ohio and neighboring-state routes from Toledo, with relay stops in Lima and
+Columbus. An occupational therapist sees drivers at the Toledo
+terminal. Clinic staff manage appointments and use a fleet driver ID to
+distinguish drivers with similar names. Dispatch coordinates route coverage
+without access to clinic records. Drivers book at least 12 hours ahead so
+the clinic can prepare for their visit.
 
-## Start a local trial
+## Apply the example
 
-Run these commands from a fresh Balm checkout. Install `rer` and recover runtime
-downloads if needed using the [local guide](../../RUN-LOCALLY.md).
+Use a separate Balm checkout and install its pinned tools as described in
+[Run it locally](../../RUN-LOCALLY.md). Run the commands below from the
+checkout root. The sample answers contain a fictional owner address.
 
 ```sh
-(
-  set -e
-  cp examples/northwind-freight/customization.json src/balm/customization.json
-  git apply examples/northwind-freight/theme.patch
-  rer install
-  (
-    mkdir -p -m 700 .rer/answers
-    answers=$(mktemp .rer/answers/northwind.XXXXXX)
-    trap 'rm -f "$answers"' EXIT
-    cp examples/northwind-freight/setup-answers.example.json "$answers"
-    rer setup --answers "$answers" --non-interactive
-  )
-  rer dev
-)
+rer install
+cp examples/northwind-freight/customization.json src/balm/customization.json
+git apply examples/northwind-freight/theme.patch
+mkdir -p .seed
+install -m 600 examples/northwind-freight/branding.answers.json .seed/northwind-answers.json
+rer setup --answers .seed/northwind-answers.json --non-interactive
+rer dev
 ```
 
-In a container without a reaping init, prefix `rer setup` with
-`python3 scripts/reap-child-processes.py` and launch `rer dev --foreground`
-under the same wrapper. Open the private `RER_OPEN` link and complete staff
-security. When the app asks for the clinic name and time zone, enter
-**Northwind Freight Driver Clinic**, select **Eastern (New York)** and save.
+If using a Linux container with the cleanup failure described in [container
+setup recovery](../../RUN-LOCALLY.md#run-in-a-linux-container-without-a-reaping-init),
+prefix the setup and dev commands with `python3 scripts/run-with-reaper.py`
+and add `--foreground` to `rer dev`.
 
-Under **Clinic → Hosting and patient mode → Change patient mode**, choose
-**Demo: synthetic data only**, give the trial as the reason, confirm and save.
-Then add a **Driver physical therapy visit** service with a
-30-minute duration, a **$0.00** trial fee and **1440** minutes of booking notice.
-Add a physical therapist and set weekly hours, for example Monday to Friday,
-08:00–16:00 Eastern. Only the trial needs these example names and settings.
+1. Open the private owner link. Complete **Staff security** and **Finish
+   setup**. Enter **Northwind Freight Driver Care** as the **Clinic name**,
+   choose **Eastern (New York)** and select **Save and open the schedule**.
+2. Under **Clinic → Hosting and patient mode → Change patient mode**, choose
+   **Demo: synthetic data only**. Record `Northwind example, invented records
+   only` as the reason and confirm.
+3. In **Clinic → Services → Add a service**, create **Driver mobility
+   evaluation**, a 45-minute visit at a sample price of **95.00**. Keep
+   **Patient self-booking** enabled and set **Minimum booking notice
+   (minutes)** to **720**. Under **Staff**, add a practitioner such as
+   **Morgan Hale**, using `morgan@northwind-freight.test`, and set their
+   discipline to **Occupational therapy** and their weekly hours to weekdays
+   from **08:00** to **16:00**.
 
-## Walk through the adaptation
+## Check the result
 
-1. Open `/book` signed out. Check the Northwind name, blue action colour and
-   driver booking copy. Choose the service and practitioner and check that
-   displayed times are at least 24 hours away.
-2. In the staff session open **Clients**, create a synthetic record and set
-   **Home terminal** to **Dayton**. Create another synthetic record for **Toledo**.
-   Filter by **Dayton** and open the matching client file. Staff can fill this in
-   for a new self-booked driver after the first booking.
-3. Stop the app with `rer dev --stop`. Run `rer export --output exports/northwind-trial.rer`.
-   The private archive carries the two terminal values. To verify the restore,
-   import it into an empty checkout at the same revision, apply the same
-   customization and use the archived owner address for setup.
+- Open `/book` on the running app address. Look for **Northwind Freight
+  Driver Care**, the navy booking button and **Book a driver care visit**.
+  Choose the service and practitioner. Offered times start at least 12 hours
+  ahead. Use the schedule for shorter-notice bookings arranged by clinic staff.
+- In **Clients → Add a client**, set **Home terminal** to **Toledo** for one
+  invented driver and **Dayton** for another. Filter by terminal within the
+  client directory.
+- In **Clients → Add a client**, create an invented client such as **Avery
+  Ortiz** with **Fleet driver ID** set to `NW-1842`. Add another client with
+  a different reference. Search `nw-1842` as reception or the owner. The
+  result should show Avery's name and reference.
 
-The [adaptation guide](../../docs/adapt-balm.md) describes these extension points
-for other businesses.
+The example uses the shared setup manifest, the optional booking copy and
+client reference configuration, and Balm's existing per-service booking rule.
+The clinic name, practitioner and booking policy are entered through the
+product's normal setup screens.
+
+The physical therapy preset uses
+[`physical-therapy.customization.json`](physical-therapy.customization.json)
+and [`setup-answers.example.json`](setup-answers.example.json). Use these two
+files in the same setup commands and set the service's minimum booking notice
+to 1440 minutes. The preset tracks home terminals for drivers based in
+Columbus, Dayton and Toledo.
+
+For either preset, stop the app and use [the backup and restore
+workflow](../../README.md#back-up-and-restore) to check that the client fields
+survive a whole-installation archive. Apply the same customization in the
+destination checkout so staff can see the saved values.

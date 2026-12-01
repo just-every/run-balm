@@ -74,7 +74,7 @@ export function bookPage(d: any) {
     )}</span></label>
     <button type="submit">${t('Book this appointment', 'Reservar esta cita')}</button></form><p class="help">${t('Next you will get a private link to your intake form.', 'A continuación recibirá un enlace privado a su formulario de admisión.')}</p></section>` : ''
   const copy = d.language === 'es' ? null : customization.publicBooking
-  return `${languageLinks}${publicEstimateNotice(d.language)}<h1>${copy ? h(copy.heading) : t('Book an appointment', 'Reservar una cita')}</h1><p>${copy ? h(copy.introduction) : t(
+  return `${languageLinks}${publicEstimateNotice(d.language)}<h1>${copy ? h(copy.heading) : t('Book an appointment', 'Reservar una cita')}</h1><p>${copy ? h(copy.introduction) + ' Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.' : t(
     'New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.',
     'Los pacientes nuevos y los que ya tienen expediente pueden reservar en línea. Use el mismo nombre, fecha de nacimiento y correo electrónico para seguir usando su expediente. Los pacientes nuevos completan el formulario de admisión antes de su primera visita.'
   )}</p>${chooser}${times}${details}`

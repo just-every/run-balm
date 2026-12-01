@@ -40,6 +40,76 @@ const localClock = t => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour:
 const unescape = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const hiddenValue = (html, name) => unescape(html.match(new RegExp(`name="${name}" value="([^"]*)"`))[1])
 
+test('Northwind edition uses its booking copy, client reference and existing notice rule through public doors', () => run(async h => {
+  await h.finishSetup()
+  const timeZone = 'America/New_York'
+  await h.cmd('settings.save', { clinicName: 'Northwind Freight Driver Care', timeZone })
+  const serviceDetails = { name: 'Driver mobility evaluation', durationMinutes: 45, priceCents: 9500 }
+  const service = await h.cmd('service.save', serviceDetails)
+  const therapist = await h.staff('Morgan', 'practitioner')
+  const reception = await h.staff('Riley', 'reception')
+  const biller = await h.staff('Bailey', 'biller')
+  await h.cmd('hours.save', { practitionerId: therapist.id, hours: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start: '00:00', end: '24:00' })) })
+
+  const from = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format()
+  const booking = '/book?' + new URLSearchParams({ serviceId: service.id, practitionerId: therapist.id, from })
+  const starts = page => [...page.text.matchAll(/start=([0-9T%A-Z.-]+Z)/g)].map(m => decodeURIComponent(m[1]))
+  const before = await h.send(booking)
+  assert.match(before.text, /<h1>Book a driver care visit<\/h1>/)
+  assert.match(before.text, /Toledo terminal/)
+  assert.match((await h.send('/portal')).text, /<title>Patient sign-in · Northwind Freight Driver Care<\/title>/)
+  const cutoff = Date.now() + 12 * 3600_000
+  const soon = starts(before).find(start => Date.parse(start) < cutoff)
+  assert.ok(soon, 'the default notice offers some shorter-notice slots')
+  await h.cmd('service.save', { ...serviceDetails, id: service.id, selfBookNoticeMinutes: 720 })
+  const after = starts(await h.send(booking))
+  assert.ok(after.length)
+  assert.ok(after.every(start => Date.parse(start) >= cutoff))
+  assert.equal((await bookOnline(h, service.id, therapist.id, soon)).status, 409)
+  assert.equal((await bookOnline(h, service.id, therapist.id, after[0])).status, 303)
+
+  const clients = '/app/clients'
+  const add = await h.form('/app/action?name=client.save&returnTo=%2Fapp%2Fclients',
+    { firstName: 'Avery', lastName: 'Ortiz', clientCategory: 'toledo', localReference: '  NW-1842  ' }, reception.cookie)
+  assert.equal(add.status, 303)
+  const other = await h.cmd('client.save', { firstName: 'Robin', lastName: 'West', localReference: '=NW-9999' })
+  const directory = await h.send(clients, undefined, h.owner)
+  assert.match(directory.text, /<form method="post" action="\/app\/clients" autocomplete="off">/)
+  assert.match(directory.text, /name="localReference"/)
+  assert.match(directory.text, /Fleet driver ID: NW-1842/)
+  assert.match(directory.text, /Home terminal: Toledo/)
+  assert.match(directory.text, /Robin West/)
+  const search = await h.form(clients, { q: 'nw-1842', category: 'toledo' }, reception.cookie)
+  assert.equal(search.status, 200)
+  assert.match(search.text, /Avery Ortiz/)
+  assert.doesNotMatch(search.text, /Robin West/)
+  assert.match((await h.form(clients, { q: 'nw-1842', category: 'dayton' }, reception.cookie)).text, /No clients match/)
+  assert.match((await h.form(clients, { q: 'nw-1842' }, therapist.cookie)).text, /No clients match/)
+  assert.notEqual((await h.form(clients, { q: 'nw-1842' }, '')).status, 200)
+
+  const state = await h.state()
+  assert.ok(state.clients.every(client => !('local_reference' in client)))
+  const booked = state.clients.find(client => client.created_via === 'online')
+  const details = { id: booked.id, firstName: booked.first_name, lastName: booked.last_name, dateOfBirth: booked.date_of_birth }
+  await h.cmd('client.save', { ...details, localReference: 'NW-1843' })
+  const file = '/api/balm/clients/' + booked.id
+  assert.equal((await h.send(file, undefined, reception.cookie)).value.client.local_reference, 'NW-1843')
+  assert.equal((await h.send(file, undefined, therapist.cookie)).value.client.local_reference, undefined)
+  assert.equal((await h.send(file, undefined, biller.cookie)).value.client.local_reference, undefined)
+  assert.doesNotMatch((await h.send(clients, undefined, biller.cookie)).text, /localReference|Fleet driver ID|NW-1843/)
+  assert.match((await h.form(clients, { q: 'NW-1843' }, biller.cookie)).text, /No clients match/)
+  await h.cmd('client.save', { ...details, localReference: 'NW-1844' }, biller.cookie, 403)
+  assert.match((await h.form(clients, { q: 'NW-1843' }, therapist.cookie)).text, /No clients match/)
+  assert.match((await h.form(clients, { q: booked.first_name }, therapist.cookie)).text, new RegExp(booked.first_name))
+  await h.cmd('client.save', { ...details, localReference: '' })
+  assert.equal((await h.send(file, undefined, h.owner)).value.client.local_reference, null)
+
+  await h.cmd('client.save', { id: other.id, firstName: 'Robin', lastName: 'West' })
+  assert.match((await h.form(clients, { q: 'NW-9999' }, h.owner)).text, /Robin West/)
+  await h.cmd('client.erase', { id: other.id })
+  assert.equal(await h.db.prepare('SELECT local_reference FROM bm_clients WHERE id=?').bind(other.id).first('local_reference'), null)
+}, { edition: 'examples/northwind-freight', codeSets: false, readiness: false }))
+
 test('US-001: US clinic setup, availability, booking and immutable USD invoices', () => run(async h => {
   await h.finishSetup()
   // No zone is assumed: the owner's first page asks for it (US zones first), and booking waits for it.
@@ -50,6 +120,7 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   assert.equal((await h.cmd('appointment.book', { clientId: 'none', practitionerId: 'none', serviceId: 'none', date: '2030-01-07', time: '09:00' }, h.owner, 409)).code, 'clinic_time_zone_not_set')
   const chosen = await h.form('/app/action?name=settings.save&returnTo=%2Fapp', { clinicName: 'Lakeside Therapy', timeZone: zone, taxId: '12-3456789', taxIdType: 'EIN', practiceNpi: '1234567893', streetAddress: '100 Lake Street', city: 'Chicago', state: 'IL', postalCode: '60601-1234', bookingOpen: 'true' }, h.owner)
   assert.equal(chosen.status, 303); assert.equal(chosen.location, '/app')
+  assert.doesNotMatch((await h.send('/app/clients', undefined, h.owner)).text, /name="localReference"|name="q" type="search"/)
   assert.match((await h.send('/app', undefined, h.owner)).text, /Times are in Central time \(America\/Chicago\)\./)
   const service = await h.cmd('service.save', { name: 'Evaluation', durationMinutes: 45, priceCents: 15000 })
   const sarah = await h.staff('Sarah', 'practitioner', { profession: 'Physical Therapist' })

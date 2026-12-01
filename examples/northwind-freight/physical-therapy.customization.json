@@ -1,0 +1,23 @@
+{
+  "publicBooking": {
+    "heading": "Book a driver physical therapy visit",
+    "introduction": "Northwind Freight drivers can book with the clinic at least 24 hours ahead. Pick a time around your route and allow time for the private intake form before your first visit."
+  },
+  "clientCategory": {
+    "label": "Home terminal",
+    "choices": [
+      {
+        "value": "columbus",
+        "label": "Columbus"
+      },
+      {
+        "value": "dayton",
+        "label": "Dayton"
+      },
+      {
+        "value": "toledo",
+        "label": "Toledo"
+      }
+    ]
+  }
+}

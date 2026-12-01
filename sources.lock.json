@@ -138,7 +138,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "1f11101c9312f2a7dc03b13f00c47e6bb756c444ee54b5075c45e54cf05151d0",
+      "sha256": "bfc5e37312a4bcc0daec702916bce8691dc37598fba8165474df68a0982c0d7c",
       "executable": false
     },
     "base-copies.json": {
@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/adapt-balm.md": {
-      "sha256": "c42a43476bd07c4f5b36a6a70727b5cefa33553b5cebd001766ac83c2bf99193",
+      "sha256": "831eae1d9264e5f7e655089d78df71aa0a0f11b92bb2995990c5c43a4071a858",
       "executable": false
     },
     "docs/AGENT-COMMANDS.md": {
@@ -317,12 +317,20 @@
       "sha256": "400db51d112450264f7c5b9732da64da13df72362502dab1fd18cb94efcf18b0",
       "executable": false
     },
+    "examples/northwind-freight/branding.answers.json": {
+      "sha256": "08f70f658ebfecf272e6fadbe8120d6d9b3083043668c9f8d4d435985adde03b",
+      "executable": false
+    },
     "examples/northwind-freight/customization.json": {
-      "sha256": "005a440cac9a08d75c27f65181a2a607d4f2212f863f985cc092f32e4bf8db2b",
+      "sha256": "f2066f46b918338a813286f7b3333d2973588daa29afe421e8a0a43471104a10",
+      "executable": false
+    },
+    "examples/northwind-freight/physical-therapy.customization.json": {
+      "sha256": "a0478a175910d3fbefaaf02be9b3b01da4f17991d50bd81e6a81b78fb8da05d7",
       "executable": false
     },
     "examples/northwind-freight/README.md": {
-      "sha256": "f50bb2953c5812db073683ddc9328fd6c8217233590c68bf65db9c8dac1e7923",
+      "sha256": "d4f3766fa9127794aedf80b9095edc642a71a31c07e6bcd0de26c53d3af16b61",
       "executable": false
     },
     "examples/northwind-freight/setup-answers.example.json": {
@@ -330,7 +338,7 @@
       "executable": false
     },
     "examples/northwind-freight/theme.patch": {
-      "sha256": "9d05fe78488a102bd4979c37f5bf1d5a906e6f83ff79ba301185c046f2c337f7",
+      "sha256": "4461a055c01ca39047922b56d777697807875c78b7c05e75b8b57821da5d8b62",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -342,7 +350,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "218c3fc4772f5992696967423e06fa9d9290b275806753af8937f282c2582a4b",
+      "sha256": "ad3482f9f01a9199b2f8f1f46275dea0b959dfaca0555d6f331406a0e040d3dd",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -921,6 +929,10 @@
       "sha256": "77212d25f44fecd294da117399b286fee81e5690628ee4a370dc7114504ad632",
       "executable": false
     },
+    "migrations/core/0143_balm_client_reference.sql": {
+      "sha256": "213ddd5fe20a9116a3d05d18daf72a92b1a78b186a90e5c90016813f6b7fef53",
+      "executable": false
+    },
     "migrations/core/0143_balm_discharge_handoffs.sql": {
       "sha256": "f56148a8b1dc2a59515600c39e625919d49de780e1cf832bfa59adca9c658b31",
       "executable": false
@@ -954,7 +966,7 @@
       "executable": false
     },
     "ONBOARDING.md": {
-      "sha256": "4fddec9cc109d4f700038049e50241d40f938b7622f8d5c4a721aebed8de373e",
+      "sha256": "b00ee0299dd03a35ee554eaddc1c9a45f7e4ab393c878dcc61ebbc247258dabe",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -1022,7 +1034,7 @@
       "executable": false
     },
     "public/fonts/fonts.css": {
-      "sha256": "57249f1051aa744e077306c608fe5f1a5b4f61299e4b404fb4c184b2386e8073",
+      "sha256": "334aa37bb161d7e8c0287dbb95041dfa6f4c285040d2022b385a01a435e4920a",
       "executable": false
     },
     "public/fonts/inter/inter-latin-ext-wght-normal.woff2": {
@@ -1530,7 +1542,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "b47ebe02656fee273b35c0a4c8cd8324215623ad914621d06671fc3c3c5b4d03",
+      "sha256": "738fb14c09ed6d50de8820bd3f45a4a20c7f810653d5ab6128f4bd27c082cf0f",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1562,11 +1574,11 @@
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "5e0c66a7222f661401afdde89355aa6a563cbebfd0eaea9c2ebfbd02c3bfc644",
+      "sha256": "e5f5db5d9cebc36b43bd57c6802373fca7c8f6c83cfde17837087e70e7513417",
       "executable": false
     },
     "rer-setup.json": {
-      "sha256": "02d9034932afd982ac8fc5029915519ad0d23f4eb7e2836214bdb960b4192d9f",
+      "sha256": "4cb4c4c48454b1a8131508af79a29403c08cf9199b7ca55717443a4011cb654e",
       "executable": false
     },
     "RULINGS.md": {
@@ -1574,7 +1586,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "b7028cf404cbc1dee92bba8297b6b32da0734c8d50772e58bdc858588df93151",
+      "sha256": "c2b134f4aad46efb192fd9e7d790504fdbb55d301756568f23f55134ad8fea25",
       "executable": false
     },
     "scripts/agent-docs.mjs": {
@@ -1582,7 +1594,7 @@
       "executable": false
     },
     "scripts/backups/drill.mjs": {
-      "sha256": "70dc4bea050bfc83d74c0628df23906eaa09cba156b8c316d39fca13add886e0",
+      "sha256": "ffd2c1f964a96b61edf769292cf946a2800c82aee2fdb7d86f9eda2dc33f9db4",
       "executable": false
     },
     "scripts/backups/keygen.mjs": {
@@ -2326,7 +2338,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "3357aa8db63dd854c41fc15d42c46139d0591aa9dfd32ffa2ed7256f6e7f2e47",
+      "sha256": "74bb1221476762c127317b0a4c7bbdb3118bd0e63c58fe6a024876f1808e8cd3",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -2347,6 +2359,10 @@
     },
     "scripts/reap-child-processes.py": {
       "sha256": "80d91831726842fad1b815da44c65eeef3e17641607107101b511bbd39eeaf4d",
+      "executable": false
+    },
+    "scripts/run-with-reaper.py": {
+      "sha256": "c4bdeeb39d99c050b96c8eb52bb40178f9392fa01a53bba6abf5c5c683903260",
       "executable": false
     },
     "scripts/verify-app.mjs": {
@@ -2370,7 +2386,7 @@
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
-      "sha256": "650ec1bf649945601a3edc54d3222b66762381e62ed712c432e9e6eab857bc36",
+      "sha256": "e160d0017eed92abcb662b80eed9e4abc213a8996cefad3bceeabc2dc2fc6115",
       "executable": false
     },
     "seed.json": {
@@ -2654,11 +2670,11 @@
       "executable": false
     },
     "src/balm/customization.json": {
-      "sha256": "3812564501d91799645377528816f8f226b2e8e44d6779e46a60ef1d9443dfff",
+      "sha256": "21cfbc60147ed4978ced874e53e24d6847400bb1d0bdc6224963ddcb0d823353",
       "executable": false
     },
     "src/balm/customization.ts": {
-      "sha256": "9871425b9cc2b6470a4a0e19be84748ec064f2ff5920a1ed670b04d533474581",
+      "sha256": "f6ed8e11452d0269fc6d34ebfc293c7a05fb14ebf655ff6104af1802337cf41f",
       "executable": false
     },
     "src/balm/demo/notes.ts": {
@@ -2714,7 +2730,7 @@
       "executable": false
     },
     "src/balm/domain/clients.ts": {
-      "sha256": "b9a376111771ec46fbba14100bb298684639e1d1f5f8529f50dd880c97ed8a83",
+      "sha256": "1110294f91edc6a6835f53819232e0d3d14adf767fa24bc70c51695b9200060a",
       "executable": false
     },
     "src/balm/domain/clinic.ts": {
@@ -2738,7 +2754,7 @@
       "executable": false
     },
     "src/balm/domain/index.ts": {
-      "sha256": "a63aa23285324dbde4110c012999f0a123c97e4dea6bb398239bf3dbd64adafb",
+      "sha256": "223f9b868ebf824af8e49cb1c3e6fb776bb6ed4e54dfafe41b0a611e696a0d43",
       "executable": false
     },
     "src/balm/domain/intake-requests.ts": {
@@ -2834,7 +2850,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "b836926d4b52a4e3b9cc5422e112f54a300c578504de8482d62487abcf9b3ec8",
+      "sha256": "5cb852824e0c8efcd7d5a825a2d035c5d1be4e2273c43c4c279a9eb21d84d849",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3762,7 +3778,7 @@
       "executable": false
     },
     "src/balm/ui/clients.ts": {
-      "sha256": "9b2be15b74c376d930518f527d5a7065d65278937d11d40a57d96848701eab33",
+      "sha256": "69f079a977784f722c4c19da7bc75c6e343aa77734443589eaaa9af8a4c01d8c",
       "executable": false
     },
     "src/balm/ui/clinic-identity.ts": {
@@ -4046,7 +4062,7 @@
       "executable": false
     },
     "src/balm/ui/portal.ts": {
-      "sha256": "ba0198d07288e5749accd203e8826c2b338f35ff4564d4ba44ce6537390178f5",
+      "sha256": "f83626c1b7b5d9544d987c247abb4cd8ef7288a60cea0cee70631aeef7538274",
       "executable": false
     },
     "src/balm/ui/public-language.ts": {
@@ -4054,7 +4070,7 @@
       "executable": false
     },
     "src/balm/ui/public.ts": {
-      "sha256": "9e00d15c87f56da2f6c8cb103a776c283175bf0c3fb0f4c1699ad1f0214e8bf9",
+      "sha256": "0fa8db902091f697a4d4622874ad69a741715422b4950966eb12c79ac93f02b8",
       "executable": false
     },
     "src/balm/ui/quality.ts": {
@@ -4282,7 +4298,7 @@
       "executable": false
     },
     "src/branding.json": {
-      "sha256": "6c7ee52077f48ac072817527cecaee200efc0b5d8f0259f3061aa1c6348583ee",
+      "sha256": "96dde28fabe47dc9a8274f98e0ee1fb247684b74cd08f4d0e40fd0445caf0420",
       "executable": false
     },
     "src/client.tsx": {
@@ -6746,7 +6762,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "c26c7ab51d52da63a2bcedee6f61712765259495be3eff05f522696d68d1457e",
+      "sha256": "5e9e60784b7cbe1d0dc40fcd58952c6b134a0a70c60e088d2e60773c88315141",
       "executable": false
     },
     "tests/account-ledger-journey.mjs": {
@@ -6794,7 +6810,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "7f6d53b3825f2eabb103b7a21fd6bf4d7a6c5f8ece021ced3507f495bd0415ce",
+      "sha256": "214bb5ba6187cfa6271e9563c438c13e050add3d52cb79884b87cdae326b34e9",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7162,7 +7178,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "b3664d3c8125df0723a370a868cbdcae49d4893883326ded9cd69bb40e2f61c9",
+      "sha256": "5a7565d310bff5ab28ee2bfbba17b3ceabd4f82e27b083ff79e90b0527e0c0ab",
       "executable": false
     },
     "tests/inbox-journey.mjs": {
@@ -7314,7 +7330,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "d42aa36d635cc5ca38aa9b9d9fcca435a818e4840ccbae5bb4779e2a80ef7179",
+      "sha256": "b14df1fd7310cf22087f44d7d78dbadc8fc6cbef51adf42c97e174c20f300dc9",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {

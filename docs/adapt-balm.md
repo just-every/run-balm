@@ -1,37 +1,65 @@
-# Adapt Balm for your business
+# Adapting Balm for a business
 
-Start in a separate checkout or worktree. Follow the [checkout launch](../README.md#run-it-on-your-computer) once to see the generic seed. Use a fresh checkout for the adaptation so its owner, branding and records are independent.
+Balm fits an outpatient clinic or a company's contracted therapy practice. The
+[Northwind Freight example](../examples/northwind-freight/README.md) shows how a
+regional carrier can use it for occupational therapy appointments.
+Start in a separate checkout for your edition, using the [local launch
+instructions](../RUN-LOCALLY.md) to confirm the seed works first.
 
-| Change | Where to make it |
+## Name and colour
+
+Use `APP_NAME` and `PRIMARY_COLOR` in a private setup answers file with
+`OWNER_EMAIL`. Stop dev, then run `rer setup --answers PATH --non-interactive`
+and restart with `rer dev`. On an existing install use its saved owner email.
+Setup writes `src/branding.json` and updates the button accent and readable
+foreground in `public/rer-theme.css`. Adjust `--rer-link` and `--rer-focus` there if needed,
+and verify colour contrast. Set the practice name separately in
+**Clinic → Clinic details**. That name appears on booking, forms, invoices
+and other practice records. Setup applies the app identity to the local app,
+including sign-in, the lobby and the patient portal. The development launcher
+appends **Dev** to the app name. The marketing site has its own copy and
+artwork in `src/site` and `public/site`.
+
+## Public booking and client directory
+
+Set these keys in [src/balm/customization.json](../src/balm/customization.json),
+then restart the app. For production builds, set the file before building.
+
+| Key | What to set |
 | --- | --- |
-| Installed app name and brand colour | Pass `APP_NAME` and `PRIMARY_COLOR` in a private setup answers file. Setup saves those source values in `src/branding.json` and uses them for the app lockup and sign-in presentation. Set the patient-facing clinic name separately in first run or **Clinic → Clinic details**. |
-| Page colours | Edit the `--rer-accent`, `--rer-link` and `--rer-focus` tokens in `public/rer-theme.css` and use `public/fonts/fonts.css` for app hover and focus tokens if needed. Use a foreground with at least 4.5:1 contrast against the accent background. |
-| Patient-facing booking text | Set `publicBooking.heading` and `publicBooking.introduction` in `src/balm/customization.json`. The live `/book` form reads plain text from this file. The separate run site is built from the seed's edition and run-site sources. |
-| Client category | Set `clientCategory.label` and supply `choices` with stable `value` strings and display `label`s in `src/balm/customization.json`. Use distinct, short lowercase values such as `north-yard`, and keep those values stable if you rename a label. |
-| Minimum online booking notice | In **Clinic → Services**, set **Minimum booking notice (minutes)** for each service. This setting controls which public times are offered and which submitted bookings are accepted. New generic services default to 120 minutes. |
+| `publicBooking` | An object with `heading` and `introduction` strings for the open `/book` page. This copy is displayed in English. The built-in Spanish booking page keeps its translated instructions. |
+| `clientCategory` | A category label and a list of `choices` with stable `value` strings and display `label`s. Use a short value such as `north-yard` and keep it when the label changes. |
+| `clientReferenceLabel` | The label for one optional text field, up to 80 characters, on the staff client form, list and file. Choose a stable label for one business identifier. |
 
-To use a setup answers file, create the Git-ignored `.rer/answers/` directory
-with mode 0700. Copy the example to `.rer/answers/custom.json`, set mode 0600 before adding private values, and run
-`rer setup --answers PATH --non-interactive` before `rer dev`.
-Use [local operations](../RUN-LOCALLY.md) for launcher and container recovery.
+Use `null` for each customization you don't need. The reference is entered
+in **Clients → Add a client** or **Edit details**, by the owner or staff with
+reception access. Online bookings and move-ins start with a blank reference.
+In **Clients**, search by name or, as the owner or reception, by reference.
+With a category configured, the owner or reception can assign it on the
+same form. Staff can filter by category within their existing client scope.
+Clients begin unassigned. Retired category values remain visible in files
+until staff change or clear them.
 
-With a client category enabled, open **Clients → Add a client** or
-**Edit details** as the owner or reception. The list displays the category
-and filters by it inside the same staff role's existing client scope. Records
-created online, imported or already present start **Unassigned**. Staff can
-fill in the category later. If a choice is retired, its existing value stays
-on the client file until staff change or clear it.
+The reference and category travel with the client in a whole-installation
+`.rer` archive.
+Use the same customization in the destination checkout to display it after
+restore. See [Back up and restore](backup.md) for the archive workflow.
 
-`rer export` carries category values in `bm_clients.client_category`, and
-`rer import` restores them. Keep the same customization in the restored
-checkout so it can display the saved labels. Keep the archive private and
-follow the usual [backup and restore steps](../README.md#back-up-and-restore).
+For the native command API, use `client.save` with `localReference`. Omit
+the key to preserve its value on an update. Submit a blank value to clear
+it. If you turn the field off, Balm hides saved values while retaining them
+in the installation. Keep the meaning of a configured field stable, or
+explicitly migrate its existing values before reusing the field.
 
-After checking the changes in the app, stop it with `rer dev --stop` and run
-`pnpm run test:balm` and `pnpm run test:archive`. When the source changes are
-final, refresh the edition source lock with `node scripts/edition-authoring/cli.mjs lock`
-and check it with `node scripts/edition-authoring/cli.mjs check`. Commit the
-adaptation locally before running `rer verify`, which includes a clean-checkout test.
+## Booking rule
 
-The [Northwind Freight example](../examples/northwind-freight/README.md)
-shows the files, settings and a synthetic walkthrough for one business.
+In **Clinic → Services**, set **Minimum booking notice (minutes)** on the
+applicable service. Balm defaults to 120 minutes and uses the configured
+value for the times it offers and when the patient submits a booking.
+Staff can arrange an earlier visit from the schedule.
+
+For an edition you intend to commit, review setup's changes to branding and
+stage only the intended source. Regenerate `sources.lock.json` with
+`node scripts/edition-authoring/cli.mjs lock` and run the same command with
+`check` after changing an edition-owned file. Keep answers files, client
+exports, runtime state and credentials out of Git.

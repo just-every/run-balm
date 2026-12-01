@@ -30,7 +30,7 @@
       "label": "Brand colour",
       "kind": "colour",
       "required": true,
-      "default": "#356c60",
+      "default": "#16403d",
       "group": "application"
     },
     {

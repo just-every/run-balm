@@ -27,6 +27,7 @@ import { generateBackupKeys } from '../src/balm/backup/envelope.mjs'
 process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'
 const exec = promisify(execFile)
 const cli = resolve('node_modules/@runeditrun/rer/global/rer.mjs')
+const northwindEdition = 'examples/northwind-freight'
 const command = async (cwd, args, expected = 0) => {
   let result
   const started = Date.now()
@@ -95,8 +96,8 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     for (const path of (erasureOnly ? [source,erased,refused] : [source,restored,erased,refused])) await checkout(path,{migrate:erasureOnly&&path===erased})
     // Apply fixture SQL and its ledger in the existing Worker; public transfers below still use the CLI.
     const webhookKey='whsec_'+Buffer.from('synthetic-balm-1').toString('base64')
-    h=await harness({root:source,migrate:true,outbound:modelEdge().outbound,auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
-    const p=await h.cmd('client.save',{firstName:'Temporary',lastName:'Enquiry',dateOfBirth:'2000-01-01'})
+    h=await harness({root:source,migrate:true,edition:northwindEdition,outbound:modelEdge().outbound,auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
+    const p=await h.cmd('client.save',{firstName:'Temporary',lastName:'Enquiry',dateOfBirth:'2000-01-01',localReference:'NW-7165'})
     const {service,practitioners:[priya]}=await clinic(h)
     if (erasureOnly) {
       const retentionPatient=await historicalErasurePatient(h,priya,service)
@@ -239,7 +240,7 @@ test('REPORT-003: public CLI archive round trip preserves the signed Measure 182
 })
 
 test('Northwind Freight: public CLI archive round trip for a configured client category', { timeout: 480_000 }, async () => {
-  const customization = JSON.parse(await readFile('examples/northwind-freight/customization.json', 'utf8'))
+  const customization = JSON.parse(await readFile('examples/northwind-freight/physical-therapy.customization.json', 'utf8'))
   const temporary = await mkdtemp(join(tmpdir(), 'balm-category-'))
   const source = join(temporary, 'source'), restored = join(temporary, 'restored')
   const archive = join(temporary, 'category.rer')
@@ -333,7 +334,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     await command(restored,['import','--input',old,'--yes','--no-queue'])
     await Promise.all([command(restored,['export','--output',again,'--no-queue']), refusals])
     assert.deepEqual(archiveRows(await readFile(again,'utf8')),archiveRows(bytes))
-    const restoredClinic=await harness({root:restored,...identity})
+    const restoredClinic=await harness({root:restored,edition:northwindEdition,...identity})
     try {
       await assertSignedTie(restoredClinic, tie)
       const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
@@ -347,6 +348,9 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       const finance=await restoredClinic.cmd('finance.reconcile.prepare',{month:'2026-09'},retailCookie)
       assert.equal(finance.findings.length,1);assert.equal(finance.findings[0].kind,'missing_era')
       const cookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
+      const restoredClient = await restoredClinic.send('/api/balm/clients/'+p.id, undefined, cookie)
+      assert.equal(restoredClient.status, 200)
+      assert.equal(restoredClient.value.client.local_reference, 'NW-7165')
       const inventoryJournal=await restoredClinic.cmd('movein.journal',{jobId:moveinInventory.job.id},cookie)
       assert.deepEqual(inventoryJournal.job.report,moveinInventory.job.report,'reviewed inventory counts, omissions, identifiers and references survive CLI restore')
       const restoredInvoices=(await restoredClinic.send('/api/balm/clients/'+moveinInventory.records.find(r=>r.kind==='patient').target_id,undefined,cookie)).value.imported.invoices
@@ -674,7 +678,7 @@ test('HIPAA-004 automatic encrypted backups reach the owner\'s storage, show a r
     await writeFile(env, `BALM_BACKUP_ENDPOINT=${local.url}\nBALM_BACKUP_REGION=${bucket.config.region}\nBALM_BACKUP_BUCKET=${bucket.config.bucket}\nBALM_BACKUP_PREFIX=clinic\nBALM_BACKUP_ACCESS_KEY_ID=${bucket.config.accessKeyId}\nBALM_BACKUP_SECRET_ACCESS_KEY=${bucket.config.secretAccessKey}\n`, { mode: 0o600 })
     const script = async (name, extra, expected = 0) => {
       let result
-      try { result = { ...await exec(process.execPath, [join(source, 'scripts/backups', name), ...extra], { cwd: source, env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' }, maxBuffer: 2e6 }), code: 0 } } catch (error) { result = error }
+      try { result = { ...await exec(process.execPath, [join(source, 'scripts/backups', name), ...extra], { cwd: source, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, maxBuffer: 2e6 }), code: 0 } } catch (error) { result = error }
       assert.equal(result.code, expected, `${name}: ${result.stdout ?? ''} ${result.stderr ?? ''}`)
       return `${result.stdout}${result.stderr}`
     }
