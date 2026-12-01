@@ -98,8 +98,8 @@ test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims 
           if(width===1440){
             await page.getByText('Record a payer EFT or accounting entry',{exact:true}).click()
             const form=page.locator('form').filter({has:page.getByRole('button',{name:'Record payer original',exact:true})})
-            await form.getByLabel('Payer',{exact:true}).selectOption(accounting.payerId)
-            await form.getByLabel('Original type').selectOption(accounting.kind)
+            await form.locator('[name=payerId]').selectOption(accounting.payerId)
+            await form.locator('[name=kind]').selectOption(accounting.kind)
             for(const [name,value] of Object.entries({trace,reference:accounting.reference,amount:'130.50',
               occurredOn:accounting.occurredOn,evidence:accounting.evidence})) await form.locator('[name='+name+']').fill(value)
             await form.getByLabel('I reviewed this original.').check()

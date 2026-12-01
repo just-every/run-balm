@@ -705,7 +705,7 @@ test('retail and finance originals, paused entitlements and preparation authorit
     const moveinClaims=await h.cmd('movein.cutover',{...claimCarryInput,fingerprint:claimCarryPreview.fingerprint,mappingApproval:claimCarryPreview.mappingDigest,cutoverApproval:claimCarryPreview.fingerprint,acceptanceReason:'Original aging exactly matches carried receivables; retain the source records.'})
     const eftEra=await h.cmd('insurance.remittance.import',{payerId:payer.id,x12:[
       'ST*835*0001*005010X221A1','BPR*I*50.12*C*ACH************20260831','TRN*1*'+eft.trace+'*1234567890',
-      'N1*PR*ARCHIVE*XV*ARCHIVE','CLP*synthetic-balm-612*1*100*50.12*0*CI*synthetic-balm-613','CAS*CO*45*49.88','SE*7*0001'
+      'N1*PR*ARCHIVE*XV*ARCHIVE','CLP*synthetic-balm-612*1*100*50.12*20*CI*synthetic-balm-613','CAS*CO*45*29.88','CAS*PR*3*20','SE*8*0001'
     ].join('~')+'~'})
     const eftOriginalRows=async db=>(await db.prepare('SELECT * FROM bm_finance_eft_originals WHERE payer_id=? ORDER BY kind').bind(payer.id).all()).results
     const eftEraRow=db=>db.prepare('SELECT * FROM bm_insurance_imports WHERE id=?').bind(eftEra.id).first()
