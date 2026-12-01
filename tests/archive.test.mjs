@@ -264,6 +264,9 @@ test('REF-002: public CLI archive round trip preserves the referral fax and its 
     const referral = await h.cmd('case.open', { clientId: patient.id, receivedOn: '2026-10-01', referringFirst: 'Archive', referringLast: 'Provider',
       episodeTitle: 'Archived referral episode', faxConfirmed: true, attachmentName: 'archived-referral.pdf',
       attachment: 'data:application/pdf;base64,' + original.toString('base64') })
+    const faxRow = () => h.db.prepare('SELECT * FROM bm_chart_documents WHERE referral_id=?').bind(referral.id).first()
+    const filedOriginal = await faxRow()
+    assert.ok(filedOriginal)
     const auth = h.auth
     await h.close()
     h = null
@@ -272,6 +275,7 @@ test('REF-002: public CLI archive round trip preserves the referral fax and its 
     await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
     h = await harness({ root: restored, auth, unclaimed: true, codeSets: false })
     const cookie = await h.signIn(h.auth.OWNER_EMAIL)
+    assert.deepEqual(await faxRow(), filedOriginal)
     const cases = await h.send('/api/balm/cases', undefined, cookie)
     assert.equal(cases.status, 200, cases.text)
     const faxCase = cases.value.cases.find(c => c.referral.id === referral.id)

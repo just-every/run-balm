@@ -110,6 +110,12 @@
       ]
     },
     {
+      "id": "received-referral-fax",
+      "clauses": [
+        "REF-002"
+      ]
+    },
+    {
       "id": "daily-close",
       "clauses": [
         "REPORT-004"

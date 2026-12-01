@@ -551,6 +551,7 @@ test('REF-002: an owner files a received fax from Cases and clinical readers reo
   assert.equal((await upload(h.owner, { faxConfirmed: 'on' }, Buffer.alloc(0))).status, 400)
   assert.equal((await upload(h.owner, { faxConfirmed: 'on', episodeTitle: 'Invalid file' }, Buffer.from('Invalid synthetic fax.'))).status, 400)
   assert.equal((await upload(h.owner, { faxConfirmed: 'on' }, Buffer.from(chartPhoto.split(',')[1], 'base64'), 'image/png')).status, 400)
+  assert.equal((await upload(h.owner, { faxConfirmed: 'on' }, Buffer.alloc(1_000_001))).status, 413)
   assert.equal((await upload(reception.cookie, { faxConfirmed: 'on' })).status, 403)
   assert.equal((await upload(sam.cookie, { faxConfirmed: 'on' })).status, 403)
   assert.equal((await cases()).length, before)

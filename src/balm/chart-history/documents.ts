@@ -63,7 +63,9 @@ export async function referralFaxWrites(db: D1Database, who: Actor, clientId: st
 
 export async function referralFaxLinks(db: D1Database) {
   const files = await rows<{ id: string; referral_id: string }>(db, `SELECT d.id,d.referral_id
-    FROM bm_chart_documents d JOIN bm_clients c ON c.id=d.client_id WHERE d.referral_id IS NOT NULL AND c.erased_at IS NULL`)
+    FROM bm_chart_documents d
+    JOIN bm_referrals r ON r.id=d.referral_id AND r.client_id=d.client_id
+    JOIN bm_clients c ON c.id=r.client_id WHERE c.erased_at IS NULL`)
   return new Map(files.map(file => [file.referral_id, file]))
 }
 
