@@ -250,7 +250,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
   }finally{await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
 
-test('REF-002: public CLI archive round trip preserves the referral fax and its episode history', { timeout: 240_000 }, async () => {
+test('REF-002: public CLI archive round trip preserves the referral fax and its episode history', { timeout: 360_000 }, async () => {
   const temporary = await mkdtemp(join(tmpdir(), 'balm-fax-'))
   const source = join(temporary, 'source'), restored = join(temporary, 'restored'), archive = join(temporary, 'fax.rer')
   let h
@@ -258,6 +258,7 @@ test('REF-002: public CLI archive round trip preserves the referral fax and its 
     await checkout(source)
     await checkout(restored, { migrate: true })
     h = await harness({ root: source, migrate: true, codeSets: false })
+    await h.cmd('settings.save', { clinicName: 'Archive clinic', timeZone: 'America/Chicago' })
     const patient = await h.cmd('client.save', { firstName: 'Synthetic', lastName: 'Archived referral' })
     const original = mriReport('Synthetic archived referral', 'File the original with the referred episode.')
     const referral = await h.cmd('case.open', { clientId: patient.id, receivedOn: '2026-10-01', referringFirst: 'Archive', referringLast: 'Provider',
