@@ -29,7 +29,6 @@ export async function signedPlanFixture(h, names) {
     frequencyPerWeek: 2, durationWeeks: 6, interventions: 'Therapeutic exercise', startDate: await visitDate(h, visit),
     physicianName: 'Dr Anika Patel', physicianEmail: 'physician@clinic.example', signature: names?.[0] ?? 'Priya', credentials: 'PT', attest: true }
   const plan = await h.cmd('plan.send', draft, author.cookie)
-  await h.cmd('episode.close', { id: episode.id })
   const original = mriReport('Returned signed plan of care', 'Synthetic physician signature by Anika Patel.')
   const fields = { clientId: patient.id, id: plan.id, episodeId: episode.id, name: 'Anika Patel', credentials: 'MD', npi: '1234567893',
     signedOn: new Date(Date.now() - 86400_000).toISOString().slice(0, 10), attest: 'on' }

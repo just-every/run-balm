@@ -16,15 +16,28 @@ test('CHART-003: a treating clinician files a signed scan on the exact plan, cle
   const c = await signedPlanFixture(h, ['Priya', 'Evan', 'Sam'])
   const [author, filer, unrelated] = c.practitioners
   const reception = await h.staff('Rosa', 'reception')
+  const newerPlan = await h.cmd('plan.send', { ...c.draft, longTermGoals: 'Walk a mile' }, author.cookie)
+  const earlyVisit = await pastVisit(h, c.patient.id, author, c.service.id, h.owner, 3, { episodeId: c.episode.id })
+  await h.cmd('appointment.attend', { id: earlyVisit })
+  await h.db.prepare("UPDATE bm_appointments SET start_at=strftime('%Y-%m-%dT%H:%M:%fZ',start_at,'-22 days'),end_at=strftime('%Y-%m-%dT%H:%M:%fZ',end_at,'-22 days') WHERE id=?").bind(earlyVisit).run()
+  await h.cmd('episode.close', { id: c.episode.id })
   const otherEpisode = await h.cmd('episode.open', { clientId: c.patient.id, title: 'Low back', start: 'direct_access' })
   await pastVisit(h, c.patient.id, filer, c.service.id, h.owner, 4, { episodeId: otherEpisode.id })
   const otherPlan = await h.cmd('plan.send', { ...c.draft, episodeId: otherEpisode.id, diagnoses: 'M54.50' }, author.cookie)
+  const legacyPatient = await h.cmd('client.save', { firstName: 'Eli', lastName: 'Rivera' })
+  await pastVisit(h, legacyPatient.id, filer, c.service.id, h.owner, 5)
+  const legacyPlan = await h.cmd('plan.send', { ...c.draft, clientId: legacyPatient.id, episodeId: '', signature: 'Evan' }, filer.cookie)
+  const legacyEpisode = await h.cmd('episode.open', { clientId: legacyPatient.id, title: 'New episode', start: 'direct_access' })
   const path = '/app/clients/' + c.patient.id
   const close = async () => (await h.state()).dailyClose.plans.filter(item => item.clientId === c.patient.id)
-  assert.deepEqual((await close()).map(p => p.id).sort(), [c.plan.id, otherPlan.id].sort())
-  const pending = (await close()).find(p => p.id === c.plan.id)
-  assert.equal(pending.kind, 'pending_plan')
-  assert.equal(pending.href, path + '#plan-' + c.plan.id)
+  const before = await close()
+  assert.deepEqual(before.map(p => p.id).sort(), [c.plan.id, newerPlan.id, otherPlan.id].sort())
+  assert.ok(before.every(p => p.kind === 'pending_plan'))
+  await h.cmd('documentation.settings.save', { lateDays: 21, kxNearCents: 0 })
+  const target = (await close()).find(p => p.id === c.plan.id)
+  assert.equal(target.kind, 'late_plan')
+  assert.equal(target.href, path + '#plan-' + c.plan.id)
+  assert.equal((await close()).find(p => p.id === otherPlan.id).kind, 'pending_plan')
   const page = await h.send(path, undefined, filer.cookie)
   assert.match(page.text, /File a returned signed scan/)
   assert.match(page.text, /enctype="multipart\/form-data" method="post" action="\/app\/action\?name=plan.certify_scan/)
@@ -33,7 +46,7 @@ test('CHART-003: a treating clinician files a signed scan on the exact plan, cle
 
   for (const [input, cookie, status] of [
     [c.upload, reception.cookie, 403], [c.upload, unrelated.cookie, 404],
-    [{ ...c.upload, episodeId: otherEpisode.id }, filer.cookie, 409],
+    [{ ...c.upload, episodeId: otherEpisode.id }, filer.cookie, 409], [{ ...c.upload, clientId: legacyPatient.id }, filer.cookie, 404],
     [{ ...c.upload, signedOn: '2026-13-01' }, filer.cookie, 400],
     [{ ...c.upload, attest: false }, filer.cookie, 400], [c.fields, filer.cookie, 400],
   ]) await h.cmd('plan.certify_scan', input, cookie, status)
@@ -42,7 +55,7 @@ test('CHART-003: a treating clinician files a signed scan on the exact plan, cle
     historyEpisode: episode, historyType: 'signed_plan', historyText: 'Anika Patel', historyFrom: c.fields.signedOn, historyTo: c.fields.signedOn,
   }), undefined, cookie)
   assert.equal((await history(c.episode.id)).value.total, 0)
-  assert.equal((await close()).length, 2)
+  assert.equal((await close()).length, 3)
   const submit = async () => {
     const form = new FormData()
     for (const [name, value] of Object.entries(c.fields)) form.set(name, value)
@@ -57,31 +70,38 @@ test('CHART-003: a treating clinician files a signed scan on the exact plan, cle
   assert.equal(submissions.find(r => r.status === 303).headers.get('location'), path + '#plan-' + c.plan.id)
   await h.cmd('plan.certify_scan', c.upload, filer.cookie, 409)
   assert.equal((await h.form('/plan/' + c.plan.token, { name: 'Anika Patel', credentials: 'MD', attest: 'on' })).status, 409)
-  const signedDate = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(c.fields.signedOn))
-  assert.ok((await h.send('/plan/' + c.plan.token)).text.includes(`Anika Patel signed this plan of care on ${signedDate}`))
-  assert.deepEqual((await close()).map(p => p.id), [otherPlan.id])
+  const receipt = await h.send('/plan/' + c.plan.token)
+  assert.match(receipt.text, /Plan of care signed/)
+  assert.doesNotMatch(receipt.text, /Anika Patel|signed-knee-plan|Lena Park/)
+  assert.deepEqual((await close()).map(p => p.id).sort(), [newerPlan.id, otherPlan.id].sort())
+  const file = await view(h, c.patient.id, h.owner)
+  const certified = file.plans.find(p => p.id === c.plan.id)
+  assert.equal(file.audit.filter(a => a.action === 'plan.certified' && a.subject_id === c.plan.id).length, 1)
+  assert.ok(file.audit.some(a => a.action === 'chart.document_uploaded' && a.subject_id === certified.signedScanId && a.actor_email === filer.email))
 
   const record = (await history(c.episode.id, author.cookie)).value.entries
   assert.equal(record.length, 1)
   assert.deepEqual([record[0].planId, record[0].episodeId, record[0].filename], [c.plan.id, c.episode.id, c.attachmentName])
+  assert.equal(record[0].filedBy, filer.email)
+  assert.ok(record[0].filedAt)
   assert.equal((await history(otherEpisode.id)).value.total, 0)
   assert.equal((await history(c.episode.id, reception.cookie)).status, 403)
   const download = await h.mf.dispatchFetch(h.origin + record[0].url, { headers: { cookie: author.cookie } })
   assert.equal(download.status, 200)
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), c.original)
   assert.equal((await h.send(record[0].url, undefined, unrelated.cookie)).status, 404)
-  const file = await view(h, c.patient.id, h.owner)
-  const certified = file.plans.find(p => p.id === c.plan.id)
   assert.deepEqual([certified.status, certified.certifierName, certified.certifierCredentials, certified.certifierNpi, certified.signedOn, certified.signedScanId],
     ['certified', c.fields.name, c.fields.credentials, c.fields.npi, c.fields.signedOn, record[0].id])
   assert.ok(certified.certifiedAt)
   assert.equal(file.plans.find(p => p.id === otherPlan.id).status, 'sent')
-  assert.equal(file.audit.filter(a => a.action === 'plan.certified' && a.subject_id === c.plan.id).length, 1)
-  assert.ok(file.audit.some(a => a.action === 'chart.document_uploaded' && a.subject_id === record[0].id && a.actor_email === filer.email))
   assert.ok((await h.send(path, undefined, filer.cookie)).text.includes('Open certified plan'))
   for (const [kind, recordId] of [['plan', c.plan.id], ['document', record[0].id]]) {
     await h.cmd('episode.assign', { kind, recordId, episodeId: otherEpisode.id }, h.owner, 409)
   }
+  const legacy = await h.cmd('plan.certify_scan', { ...c.upload, clientId: legacyPatient.id, id: legacyPlan.id, episodeId: '' }, filer.cookie)
+  const legacyHistory = '/api/balm/clients/' + legacyPatient.id + '/history?historyType=signed_plan&historyEpisode='
+  assert.deepEqual((await h.send(legacyHistory + 'none', undefined, filer.cookie)).value.entries.map(r => [r.id, r.episodeId]), [[legacy.documentId, '']])
+  assert.equal((await h.send(legacyHistory + legacyEpisode.id, undefined, filer.cookie)).value.total, 0)
 }))
 const view = async (h, clientId, cookie) => (await h.send('/api/balm/clients/' + clientId, undefined, cookie)).value
 

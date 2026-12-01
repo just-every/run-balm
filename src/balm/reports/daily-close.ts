@@ -106,11 +106,15 @@ export async function dailyCloseFacts(db: D1Database, at = new Date()): Promise<
   for (const note of unsigned) result.notes.push(item(note, 'unsigned_note', `Unsigned treatment note · ${note.practitioner} · started ${displayDate(hostDateAt(new Date(note.created_at), zone))}`, `note-${note.id}`))
   const unsignedVisits = new Set(unsigned.map(n => n.appointment_id).filter(Boolean))
   const attendedByCare = new Map<string, Data[]>()
+  const firstTreatmentByEpisode = new Map<string, string>()
   for (const visit of throughToday) {
     const visitInvoices = invoicesByVisit.get(visit.id) ?? []
     if (visit.status === 'attended') {
       const care = JSON.stringify([visit.client_id, visit.practitioner_id, visit.episodeId]), treatments = attendedByCare.get(care) ?? []
       treatments.push(visit); attendedByCare.set(care, treatments)
+      if (visit.episodeId && !firstTreatmentByEpisode.has(visit.episodeId)) {
+        firstTreatmentByEpisode.set(visit.episodeId, visit.local_date)
+      }
       // A separate unsigned draft remains listed even when this visit has a signed note.
       if (!visit.signed_note && !unsignedVisits.has(visit.id)) result.notes.push(item(visit, 'missing_signed_note', `Attended visit has no signed treatment note · ${displayDate(visit.local_date)} · ${visit.practitioner}`, `visit-${visit.id}`))
       // Attendance-created draft invoices are real charges awaiting review.
@@ -129,14 +133,17 @@ export async function dailyCloseFacts(db: D1Database, at = new Date()): Promise<
     }
   }
 
-  for (const [care, plan] of latestPlans) {
-    const treatments = attendedByCare.get(care) ?? []
+  for (const plan of plans) {
+    const care = JSON.stringify([plan.client_id, plan.author_id, plan.episodeId])
     if (plan.status !== 'certified') {
-      const first = treatments.find(v => v.local_date >= plan.start_date)?.local_date ?? plan.start_date
+      const first = (plan.episodeId ? firstTreatmentByEpisode.get(plan.episodeId)
+        : attendedByCare.get(care)?.find(v => v.local_date >= plan.start_date)?.local_date) ?? plan.start_date
       const elapsed = Math.floor((Date.parse(date) - Date.parse(first)) / 86400_000)
       const late = elapsed >= Number(settings.late_days)
       result.plans.push(item(plan, late ? 'late_plan' : 'pending_plan', `${late ? `Plan certification is late (${elapsed} days; clinic deadline ${settings.late_days} days)` : 'Plan awaits physician certification'} · ${plan.practitioner}`, `plan-${plan.id}`))
-    } else if (plan.certified_through < date) result.plans.push(item(plan, 'expired_plan', `Plan expired ${displayDate(plan.certified_through)}; recertification needed · ${plan.practitioner}`, `plan-${plan.id}`))
+    } else if (latestPlans.get(care)?.id === plan.id && plan.certified_through < date) {
+      result.plans.push(item(plan, 'expired_plan', `Plan expired ${displayDate(plan.certified_through)}; recertification needed · ${plan.practitioner}`, `plan-${plan.id}`))
+    }
   }
   for (const [care, treatments] of attendedByCare) if (!latestPlans.has(care)) {
     const visit = treatments[0]

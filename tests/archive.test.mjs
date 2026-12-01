@@ -843,7 +843,13 @@ test('CHART-003: the signed scan and exact episode survive a public CLI archive 
     await checkout(restored, { migrate: true })
     h = await harness({ root: source, migrate: true })
     const c = await signedPlanFixture(h)
+    await h.cmd('episode.close', { id: c.episode.id })
     const result = await h.cmd('plan.certify_scan', c.upload, c.practitioners[0].cookie)
+    const path = '/api/balm/clients/' + c.patient.id
+    const historyPath = path + '/history?' + new URLSearchParams({ historyType: 'signed_plan', historyEpisode: c.episode.id, historyText: c.fields.name })
+    const originalHistory = await h.send(historyPath, undefined, c.practitioners[0].cookie)
+    assert.equal(originalHistory.status, 200)
+    assert.equal(originalHistory.value.entries.length, 1)
     const identity = { auth: h.auth, owner: h.owner }
     await h.close()
     h = null
@@ -852,16 +858,18 @@ test('CHART-003: the signed scan and exact episode survive a public CLI archive 
     await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
     h = await harness({ root: restored, ...identity })
     const clinician = await h.signIn(c.practitioners[0].email)
-    const path = '/api/balm/clients/' + c.patient.id
     const file = await h.send(path, undefined, clinician)
     assert.equal(file.status, 200)
     const plan = file.value.plans.find(p => p.id === c.plan.id)
-    assert.deepEqual([plan.status, plan.certifierName, plan.signedOn, plan.certifiedAt, plan.signedScanId, plan.episodeId],
-      ['certified', c.fields.name, c.fields.signedOn, result.certifiedAt, result.documentId, c.episode.id])
-    const history = await h.send(path + '/history?' + new URLSearchParams({ historyType: 'signed_plan', historyEpisode: c.episode.id }), undefined, clinician)
+    assert.deepEqual([plan.status, plan.certifierName, plan.certifierCredentials, plan.certifierNpi, plan.signedOn, plan.certifiedAt, plan.signedScanId, plan.episodeId],
+      ['certified', c.fields.name, c.fields.credentials, c.fields.npi, c.fields.signedOn, result.certifiedAt, result.documentId, c.episode.id])
+    const history = await h.send(historyPath, undefined, clinician)
     assert.equal(history.status, 200)
     assert.deepEqual(history.value.entries.map(d => [d.id, d.planId, d.episodeId, d.filename]),
       [[result.documentId, c.plan.id, c.episode.id, c.attachmentName]])
+    assert.deepEqual(history.value.entries, originalHistory.value.entries)
+    const audit = (await h.send(path, undefined, h.owner)).value.audit
+    assert.ok(audit.some(a => a.action === 'plan.certified' && a.subject_id === c.plan.id && a.actor_email === c.practitioners[0].email))
     const download = await h.mf.dispatchFetch(h.origin + history.value.entries[0].url, { headers: { cookie: clinician } })
     assert.equal(download.status, 200)
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), c.original)

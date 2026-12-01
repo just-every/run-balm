@@ -1,7 +1,7 @@
 // Plan of care: goals, frequency and duration from the evaluation, signed by the
-// therapist and sent to the referring physician, who certifies it from a private
-// link without an account. The link is stored only as its SHA-256 and expires;
-// the plan's content is fixed once sent (migrations/core/0017_balm_charting.sql).
+// therapist and sent to the referring physician. Certification uses a private
+// link or a signed original filed by a treating clinician. The link is stored
+// only as its SHA-256; the plan's content is fixed once sent.
 import { audit, commit, day, email, guard, human, insist, integer, now, one, optional, practitionerId, rows, sha256, stmt, text, type Actor, type Data } from './model'
 import { clientVisible } from './clients'
 import { episodeChoice } from '../episodes'
@@ -76,19 +76,22 @@ function physicianNpi(value: unknown) {
 }
 
 async function byToken(db: D1Database, link: string) {
-  const plan = await one(db, `SELECT p.*,d.document_date AS signed_on FROM bm_plans_of_care p
-    LEFT JOIN bm_chart_documents d ON d.signed_plan_id=p.id WHERE p.sign_token_hash=?`, await sha256(link))
+  const plan = await one(db, `SELECT p.*,EXISTS(SELECT 1 FROM bm_chart_documents d WHERE d.signed_plan_id=p.id) AS scan_filed
+    FROM bm_plans_of_care p WHERE p.sign_token_hash=?`, await sha256(link))
   insist(plan, 'plan_not_found', 404)
-  if (plan.status === 'sent') insist(Date.parse(plan.sign_token_expires_at as string) > Date.now(), 'plan_not_found', 404)
+  if (plan.status === 'sent' || plan.scan_filed) {
+    insist(Date.parse(plan.sign_token_expires_at as string) > Date.now(), 'plan_not_found', 404)
+  }
   return plan
 }
 
 /** What the physician's link shows; every opening is audited on the patient's file. */
 export async function planView(db: D1Database, link: string) {
   const plan = await byToken(db, link)
+  if (plan.scan_filed) return { status: plan.status, scanFiled: true }
   if (plan.status === 'sent') await commit(db, null, [audit(db, physician(plan), 'plan.opened', plan.client_id as string, plan.id as string)])
   const zone = (await one(db, 'SELECT time_zone FROM bm_settings WHERE id=1'))!.time_zone
-  return { timeZone: zone, status: plan.status, physicianName: plan.physician_name, certifiedAt: plan.certified_at, signedOn: plan.signed_on, certifierName: plan.certifier_name, content: plan.status === 'sent' ? JSON.parse(plan.content as string) : null }
+  return { timeZone: zone, status: plan.status, physicianName: plan.physician_name, certifiedAt: plan.certified_at, certifierName: plan.certifier_name, content: plan.status === 'sent' ? JSON.parse(plan.content as string) : null }
 }
 
 export async function certifyPlan(db: D1Database, link: string, input: Data) {
