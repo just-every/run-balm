@@ -6666,7 +6666,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "fa8234c09371c663a0d6be013c570838d6318da54143832ac1d4515ac473bb50",
+      "sha256": "5f7296492c2d92f528b892574154e1a29375f0cd2c111c71aae926464939f6e9",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {

@@ -701,11 +701,6 @@ test('retail and finance originals, paused entitlements and preparation authorit
       occurredOn:'2026-09-30',amountCents:5012,evidence:'Synthetic bank statement',confirm:true}
     const eftDeposit=await h.cmd('finance.eft.record',eft)
     await h.cmd('finance.eft.record',{...eft,kind:'accounting',reference:'Synthetic accounting original',occurredOn:'2026-10-01'})
-    const eftPath='/api/balm/finance/eft?month=2026-09'
-    const eftBefore=await h.send(eftPath,undefined,h.owner)
-    assert.equal(eftBefore.status,200)
-    assert.deepEqual(eftBefore.value.totals,{recordedDepositCents:5012,matchedDepositCents:0})
-    assert.deepEqual(eftBefore.value.comparisons[0].explanations,['No imported ERA for this payer and trace.'])
     const claimCarryInput=cutoverClaims(payer.id),claimCarryPreview=await h.cmd('movein.prepare',claimCarryInput)
     const moveinClaims=await h.cmd('movein.cutover',{...claimCarryInput,fingerprint:claimCarryPreview.fingerprint,mappingApproval:claimCarryPreview.mappingDigest,cutoverApproval:claimCarryPreview.fingerprint,acceptanceReason:'Original aging exactly matches carried receivables; retain the source records.'})
     const authorizationInput=cutoverAuthorizations(payer.id,priya.id),authorizationPreview=await h.cmd('movein.prepare',authorizationInput)
@@ -720,6 +715,11 @@ test('retail and finance originals, paused entitlements and preparation authorit
     const retailSeller=await h.staff('ArchiveRetailSeller','reception')
     const saleAuthority=await h.cmd('pay.retail.authorize',{staffId:retailSeller.id,expiresAt:new Date(Date.now()+3600_000).toISOString(),reason:'synthetic-balm-archive-sale-authority',confirm:true})
     assert.equal((await h.send('/api/balm/clients/'+patient.id,undefined,retailSeller.cookie)).value.billing.retailSalesAllowed,true)
+    const eftPath='/api/balm/finance/eft?month=2026-09'
+    const eftBefore=await h.send(eftPath,undefined,h.owner)
+    assert.equal(eftBefore.status,200)
+    assert.deepEqual(eftBefore.value.totals,{recordedDepositCents:5012,matchedDepositCents:0})
+    assert.deepEqual(eftBefore.value.comparisons[0].explanations,['No imported ERA for this payer and trace.'])
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
     const archive=join(temporary,'retail.rer')
