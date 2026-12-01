@@ -73,7 +73,7 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     for (const path of (erasureOnly ? [source,erased,refused] : [source,restored,erased,refused])) await checkout(path,{migrate:erasureOnly&&path===erased})
     // Apply fixture SQL and its ledger in the existing Worker; public transfers below still use the CLI.
     const webhookKey='whsec_'+Buffer.from('synthetic-balm-1').toString('base64')
-    const webhookUrl='https://archive.synthetic-balm.com/events'
+    const webhookUrl='https://archive.synthetic-balm.com/payments'
     const modelOutbound=modelEdge().outbound
     h=await harness({root:source,migrate:true,outbound:request=>request.url===webhookUrl ? new Response(null,{status:204}) : modelOutbound(request),auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
     const p=await h.cmd('client.save',{firstName:'Temporary',lastName:'Enquiry',dateOfBirth:'2000-01-01'})
@@ -164,6 +164,7 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const libraryCsv='title,title_es,instructions,instructions_es,discipline,region,position,equipment,sets,reps,hold_seconds,frequency,media\nArchive practice exercise,Ejercicio de archivo,Move as directed.,Muévase según la indicación.,ot,hand,seated,none,1,5,0,Daily,archive.png'
     await h.cmd('exercise.library.import',{csv:libraryCsv,media:{'archive.png':card},rights:true},priya.cookie)
     const tie = signedTie ? await prepareSignedTie(h) : null
+    await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
     return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,payment,webhookDelivery,identity,tie}
@@ -175,7 +176,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
-    const bytes=await readFile(old,'utf8');for(const kept of ['Thanksgiving clinic closure','Temporary','Restored ankle sprain','Restored treatment note','Backup-EFTPOS-1','patients.csv','appointment.booked','client.imported','Attorney Archive','disclosure.recorded','Archive weight-bearing restriction','knee-MRI-report.pdf','chart.document_uploaded',mriReport().toString('base64')])assert.ok(bytes.includes(kept),kept);assert.ok(!bytes.includes('Excluded secret'));assert.ok(!bytes.includes('https://archive.synthetic-balm.com/events'));assert.ok(!bytes.includes(feedToken));assert.ok(!bytes.includes('"token_hash"'))
+    const bytes=await readFile(old,'utf8');for(const kept of ['Thanksgiving clinic closure','Temporary','Restored ankle sprain','Restored treatment note','Backup-EFTPOS-1','patients.csv','appointment.booked','client.imported','Attorney Archive','disclosure.recorded','Archive weight-bearing restriction','knee-MRI-report.pdf','chart.document_uploaded',mriReport().toString('base64')])assert.ok(bytes.includes(kept),kept);assert.ok(!bytes.includes('Excluded secret'));assert.ok(!bytes.includes('https://archive.synthetic-balm.com/events'));assert.ok(!bytes.includes('https://archive.synthetic-balm.com/payments'));assert.ok(!bytes.includes(feedToken));assert.ok(!bytes.includes('"token_hash"'))
     const rows=archiveRows
     assert.ok(rows(bytes).length>0)
     const corrupt=join(temporary,'corrupt.rer');await writeFile(corrupt,bytes.replace('Restored treatment note','Changed treatment note'),{mode:0o600})
@@ -214,7 +215,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.deepEqual(event,{client_id:maya.id,payment_id:payment.id,created_at:'2099-01-01T00:00:00.000Z',delivery_authority:0})
       const attempt=await restoredClinic.db.prepare('SELECT event_id,outcome,response_status FROM bm_integration_deliveries WHERE id=?').bind(webhookDelivery.id).first()
       assert.deepEqual(attempt,{event_id:eventId,outcome:'accepted',response_status:204})
-      const newHook=await restoredClinic.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',eventType:'payment.posted',consent:true},cookie)
+      const newHook=await restoredClinic.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/payments',eventType:'payment.posted',consent:true},cookie)
       await restoredClinic.cmd('integration.hook.deliver',{hookId:newHook.id,eventId,confirm:true},cookie,404)
       const restoredLibrary=await restoredClinic.send('/api/balm/exercises?q=Archive%20practice',undefined,cookie)
       assert.equal(restoredLibrary.value.total,1,'practice library originals travel in CLI archives')
