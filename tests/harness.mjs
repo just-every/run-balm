@@ -14,8 +14,18 @@ import { unstable_splitSqlQuery } from 'wrangler'
 const bundles = new Map()
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
-  if (!bundles.has(entry)) bundles.set(entry, await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' }))
-  const bundle = bundles.get(entry)
+  const key = JSON.stringify([entry, options.brandName])
+  const plugins = options.brandName ? [{
+    name: 'setup-branding',
+    setup(build) {
+      build.onLoad({ filter: /\/src\/branding\.json$/ }, async ({ path }) => {
+        const branding = JSON.parse(await readFile(path, 'utf8'))
+        return { contents: JSON.stringify({ ...branding, name: options.brandName }), loader: 'json' }
+      })
+    },
+  }] : []
+  if (!bundles.has(key)) bundles.set(key, await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', plugins }))
+  const bundle = bundles.get(key)
   const socket = createServer(); await new Promise(r => socket.listen(0, '127.0.0.1', r)); const port = socket.address().port; await new Promise(r => socket.close(r))
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'balm-test-')), origin = options.origin ?? `${options.https === false ? 'http' : 'https'}://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
   const auth = { AUTH_LOCAL: 'false', OWNER_EMAIL: 'owner@clinic.example', SESSION_SECRET: randomBytes(32).toString('hex'), INSTALLATION_KEY: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'synthetic-balm-1', MAIL_FROM: 'auth@clinic.example', ...options.auth, AUTH_ORIGIN: origin }

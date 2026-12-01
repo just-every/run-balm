@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 (1 Dec 2026)
+
+- The clinic and patient shells use the setup name in browser titles. Longer names wrap in the navigation.
+
 ## 0.2.1 (29 Nov 2026)
 
 - **The demo opens on the clinic.** In a platform demo the configured owner's own session carries the staff second step, so Start demo lands on the sample clinic rather than the authenticator screen. Real installations still require an authenticator for every staff session. No migrations.

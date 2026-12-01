@@ -6,9 +6,10 @@ export const shellStyle = `
 .rail{background:var(--rail);border-right:1px solid var(--line)}
 .rail-inner{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:24px 14px 18px;overflow-y:auto}
 .rail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 10px}
-.brand{text-decoration:none;color:var(--ink)}
+.brand{min-width:0;text-decoration:none;color:var(--ink)}
 .lockup{display:inline-flex;align-items:center;gap:12px;font:500 34px/1 var(--rer-font-heading);letter-spacing:-.02em;color:var(--ink);font-variation-settings:'opsz' 48}
-.lockup img{width:36px;height:42px;margin-top:-5px}
+.lockup>span{min-width:0;overflow-wrap:anywhere}
+.lockup img{flex:none;width:36px;height:42px;margin-top:-5px}
 .menu-button,.menu-toggle{display:none}
 .rail-body{display:flex;flex-direction:column;flex:1;min-height:0}
 .rail-nav{display:grid;gap:5px;margin-top:34px}
@@ -46,7 +47,7 @@ body.public-page{background:radial-gradient(50% 36% at 100% 0%,var(--sky-wash),t
 .rail{border-right:0;border-bottom:1px solid var(--line)}.rail-inner{position:static;height:auto;padding:12px 16px}
 .rail-head{padding:0}
 .lockup{font-size:26px}.lockup img{width:26px;height:26px}
-.menu-button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--rer-surface);color:var(--ink);font-size:13.5px;font-weight:600;cursor:pointer}
+.menu-button{display:inline-flex;flex:none;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--rer-surface);color:var(--ink);font-size:13.5px;font-weight:600;cursor:pointer}
 .menu-button .icon{width:18px;height:18px}
 .rail-body{display:none}
 .menu-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
