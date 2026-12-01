@@ -13,6 +13,7 @@ import { documentationAlerts } from '../charting/compliance'
 import { template } from '../charting/templates'
 import { diagnosisGuards } from './notes'
 import { payerBilling, primaryUnitMethod } from '../insurance/unit-method'
+import { mipsSignature } from '../reports/mips'
 import { audit, commit, guard, human, id, insist, now, one, practitionerId, sha256, stmt, text, type Actor, type Data } from './model'
 
 const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -100,6 +101,7 @@ export async function signNote(db: D1Database, who: Actor, input: Data, mode: 'a
     return {id:note.id,status:'awaiting_cosignature',revision:latest.number}
   }
   if (pending) insist(pending.revision===latest.number,'note_changed_reload',409)
+  const quality = await mipsSignature(db, who, note, latest, signedCharges)
   await commit(db, who, [
     catalog.guard,...diagnoses,...independent,
     ...(pending ? [guard(db,licensedSql,practitionerId(who),note.author_id),stmt(db,"INSERT INTO bm_note_reviews(submission_id,decision,reason,reviewed_at,reviewed_by,supervision_given) VALUES(?,'cosigned','',?,?,?)",pending.id,signedAt,who.email,supervision)] : []),
@@ -107,9 +109,10 @@ export async function signNote(db: D1Database, who: Actor, input: Data, mode: 'a
     guard(db, '(SELECT COALESCE(SUM(version),0) FROM bm_payer_documentation)=?', requiredVersion!.total),
     guard(db, '(SELECT COALESCE(SUM(version),0) FROM bm_policies)=?', policyVersion!.total),
     guard(db, 'NOT EXISTS(SELECT 1 FROM bm_note_revisions WHERE note_id=? AND number>?)', note.id, latest.number),
-    ...(visit ? [guard(db, "EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND status!='cancelled')", note.appointment_id)] : []),
+    ...(visit ? [guard(db, "EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND start_at=? AND status!='cancelled')", note.appointment_id, visit.start_at)] : []),
     stmt(db, 'UPDATE bm_notes SET signed_at=?,signed_revision=?,signer_name=?,signer_credentials=?,signed_sha256=? WHERE id=? AND signed_at IS NULL', signedAt, latest.number, by.name, by.credentials, digest, note.id),
     guard(db, 'EXISTS(SELECT 1 FROM bm_notes WHERE id=? AND signed_at=?)', note.id, signedAt),
+    ...quality,
     audit(db, who, 'note.signed', note.client_id as string, note.id as string, `revision ${latest.number}`),
   ])
   return { id: note.id, status: 'signed', signedAt, revision: latest.number, signer: by, sha256: digest }

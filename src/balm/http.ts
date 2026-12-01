@@ -51,6 +51,7 @@ import { acknowledgeBreakGlass, breakGlass, careTeamFor, endBreakGlass, grantCar
 import { financialCsv, financialKinds, financialReports, type FinancialKind } from './reports/financial'
 import { operationalCsv, operationalReports, reportKinds, type ReportKind } from './reports/operational'
 import { outcomeCsv, outcomeReport } from './reports/outcomes'
+import { mipsQpp, mipsReport } from './reports/mips'
 // Every handler below resolves the actor and enforces its role server-side;
 // pages and JSON share the same domain commands. Adapted from Strap's HTTP layer.
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
@@ -103,7 +104,7 @@ import { visitSummary } from './visit-summary'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers })
-const pages = /^\/app(\/clients(\/[\w-]+)?|\/invoices|\/clinic|\/intake|\/import|\/agent|\/waitlist|\/insurance|\/cases|\/reports)?$/
+const pages = /^\/app(\/clients(\/[\w-]+)?|\/invoices|\/clinic|\/intake|\/import|\/agent|\/waitlist|\/insurance|\/cases|\/reports|\/quality)?$/
 const redirect = (location: string) => new Response(null, { status: 303, headers: { ...headers, location } })
 
 async function state(env: Bindings, who: Actor) {
@@ -145,6 +146,7 @@ async function page(env: Bindings, who: Actor, target: string, notice: Parameter
     .catch(async error => { s.reportError = message(error).text; return operationalReports(env.DB, who, {}) })
   if (path === '/app/reports' && (who.role === 'owner' || biller(who))) s.financial = await financialReports(env.DB, who, s.reports ? { from: s.reports.from, to: s.reports.to } : {})
   if (path === '/app/reports' && who.role === 'owner') s.outcomes = await outcomeReport(env.DB,who,{...Object.fromEntries(new URLSearchParams(query)),from:s.reports.from,to:s.reports.to})
+  if (path === '/app/quality') s.mips = await mipsReport(env.DB, who)
   const file = path.match(/^\/app\/clients\/([\w-]+)$/)
   const opened = file ? await fileFor(env, who, file[1], notice.ask?.auditBefore, notice.ask).catch(error => {
     // A practitioner outside this chart may open it in an emergency by giving a reason (CHART-013).
@@ -580,6 +582,11 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       if (path === '/api/balm/commands') return json({ preparations, approvals, rule: 'Agent keys prepare; a signed-in person approves. Approvals keep the digest of the exact approved bytes.' })
       if (path === '/api/balm/reports') return json(await operationalReports(env.DB, who, Object.fromEntries(url.searchParams)))
       if (path === '/api/balm/reports/financial') return json(await financialReports(env.DB, who, Object.fromEntries(url.searchParams)))
+      if (path === '/api/balm/reports/mips/qpp.json') {
+        const report = await mipsQpp(env.DB, who, Object.fromEntries(url.searchParams))
+        return new Response(JSON.stringify(report, null, 2) + '\n', { headers: { ...headers, 'content-type': 'application/json; charset=utf-8',
+          'content-disposition': `attachment; filename="balm-mips-${report.performanceYear}.json"`, 'content-security-policy': "default-src 'none'" } })
+      }
       if (path === '/api/balm/reports/outcomes' || path === '/api/balm/reports/outcomes.csv') {
         const report = await outcomeReport(env.DB,who,Object.fromEntries(url.searchParams))
         if (!path.endsWith('.csv')) return json(report)

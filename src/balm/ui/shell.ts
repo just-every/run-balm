@@ -5,6 +5,7 @@
 import branding from '../../branding.json'
 import { icon, iconSprite } from './icons'
 import { desk, h, owner, rows } from './shared'
+import { canReadMips } from '../reports/mips'
 
 export type Tab = { url: string; label: string; icon: string; count?: number; tone?: 'honey' | 'coral' }
 
@@ -18,6 +19,7 @@ export function tabsFor(s: any): Tab[] {
     { url: '/app', label: 'Schedule', icon: 'calendar' },
     ...(desk(s) || s.actor.staffId ? [{ url: '/app/waitlist', label: 'Waitlist', icon: 'clock', count: (s.waitlist?.entries ?? []).filter((e: any) => e.status === 'waiting').length }] : []),
     { url: '/app/clients', label: 'Clients', icon: 'person' },
+    ...(canReadMips(s.actor) ? [{ url: '/app/quality', label: 'MIPS quality', icon: 'bars' }] : []),
     ...(desk(s) ? [
       { url: '/app/invoices', label: 'Invoices and reminders', icon: 'card', count: waiting, tone: 'honey' as const },
       { url: '/app/insurance', label: 'Insurance', icon: 'claim', count: fixes, tone: 'coral' as const },

@@ -146,12 +146,12 @@ export async function amendNote(db: D1Database, who: Actor, input: Data) {
     insist(!await pendingSubmission(db,note.id),'note_waiting_for_supervisor',409)
     const latest = (await one<{ n: number }>(db, 'SELECT MAX(number) AS n FROM bm_note_revisions WHERE note_id=?', note.id))!.n
     insist(input.revision === undefined || Number(input.revision) === latest, 'note_changed_reload', 409)
-    const previous = await one(db, 'SELECT clinical FROM bm_note_revisions WHERE note_id=? AND number=?', note.id, latest)
+    const previous = await one(db, 'SELECT clinical,documentation FROM bm_note_revisions WHERE note_id=? AND number=?', note.id, latest)
     const definition = latest === 0 && !note.template_snapshot ? await resolveTemplate(db,note.template) : noteTemplate(note)
     const carry = latest === 0 && definition ? await carryForward(db,who,note.client_id,note.appointment_id,definition) : { sections: {}, clinical: emptyClinical(), guards: [] }
     const clinical = clinicalInput(input, previous?.clinical ? JSON.parse(previous.clinical) : { ...carry.clinical, distinctServices:[] }, who)
     const catalog = await noteChargeCatalog(db, note.appointment_id)
-    const content = written({ ...input, clinical }, definition, catalog.items)
+    const content = written({ mips182: parse(previous?.documentation)?.mips182, ...input, clinical }, definition, catalog.items)
     assistantNote(who, definition ? `${definition.discipline}.${definition.kind}` : note.template, content.charges)
     const diagnoses = await diagnosisGuards(db, note.appointment_id, content.charges)
     await commit(db, who, [

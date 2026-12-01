@@ -13,6 +13,139 @@ test('REPORT-003: twenty episode outcomes match independent counts, filters and 
  await assertOutcomeReport(h,fixture)
 }))
 
+test('REPORT-003: signed 2026 Measure 182 rates and individual QPP JSON reconcile with qualifying visits',()=>run(async h=>{
+  await h.finishSetup()
+  const {service,practitioners:[priya,sam]}=await clinic(h,['Priya','Sam'])
+  const reception=await h.staff('Reception','reception')
+  const medicare=await h.cmd('insurance.payer.save',{name:'Synthetic Medicare',payerId:'SYNTH182',medicare:true,unitMethod:'cms'})
+  const importVisits=async (person,patients,visits)=>{
+    const bundle={provider:'cliniko',practitionerId:person.id,serviceId:service.id,dateFormat:'MDY',files:[
+      {kind:'patients',name:'patients.csv',csv:'Patient ID,First Name,Last Name,Date of Birth\n'+patients.join('\n')+'\n'},
+      {kind:'appointments',name:'appointments.csv',csv:'Source ID,Patient ID,Start At,End At,Status\n'+visits.map(([patient,start,status='attended'],i)=>
+        [person.name+i,patient,start,new Date(Date.parse(start)+45*60_000).toISOString(),status].join(',')).join('\n')+'\n'},
+    ]}
+    const preview=await h.cmd('movein.preview',bundle)
+    assert.equal(preview.canApply,true,JSON.stringify(preview.diagnostics))
+    await h.cmd('movein.apply',{...bundle,fingerprint:preview.fingerprint,acceptanceReason:'Reviewed synthetic reporting encounters.'})
+  }
+  const encounters=[
+    ['2026-01-03','G8542'],['2026-01-04','G8942'],['2026-01-05','G8540'],['2026-01-06','G9227'],
+    ['2026-01-07','G8541'],['2026-01-08','G8543'],['2026-01-09',undefined],
+  ]
+  await importVisits(priya,[
+    'py1,Synthetic,Measure patient,2008-01-02','py2,Synthetic,Self-pay patient,1980-01-01','py3,Synthetic,Unknown age,',
+  ],[
+    ['py1','2026-01-01T14:30:00Z'],['py1','2026-01-01T00:00:00Z'], // Same UTC date, different clinic-local ages.
+    ...encounters.map(([date])=>['py2',date+'T00:00:00Z']),
+    ['py3','2026-01-10T00:00:00Z'],['py2','2026-01-11T00:00:00Z'],['py2','2026-01-12T00:00:00Z','no show'],
+    ['py2','2026-01-13T00:00:00Z'],['py2','2025-12-31T13:30:00Z'],
+  ])
+  await importVisits(sam,['sy1,Synthetic,Other patient,1980-01-01'],[['sy1','2026-01-14T00:00:00Z']])
+  const hClinic=await h.state()
+  const client=name=>hClinic.clients.find(c=>c.last_name===name)
+  const birthday=client('Measure patient'),adult=client('Self-pay patient'),noBirthDate=client('Unknown age'),otherPatient=client('Other patient')
+  await h.cmd('insurance.policy.save',{clientId:birthday.id,payerId:medicare.id,memberId:'synthetic-balm-182',relationship:'18',
+    patientSex:'F',address:'100 synthetic-balm-182',city:'Austin',state:'TX',postalCode:'78701',startsOn:'2026-01-01'})
+  const files=new Map(await Promise.all([birthday,adult,noBirthDate,otherPatient].map(async c=>
+    [c.id,(await h.send('/api/balm/clients/'+c.id,undefined,h.owner)).value.appointments])))
+  const appointment=(client,utc)=>files.get(client.id).find(a=>a.start_at.startsWith(utc)).id
+  const onDate=(client,date)=>appointment(client,date+'T00:00:00')
+  const write=(client,person,appointmentId,mips182,code='97161',status=200)=>h.cmd('note.write',{
+    clientId:client.id,appointmentId,body:'Synthetic chart narrative for Measure 182',mips182,
+    charges:[{code,minutes:code==='97110'?15:0}],
+  },person.cookie,status)
+  const sign=(note,person,status=200,revision=1)=>h.cmd('note.sign',{
+    id:note.id,revision,signature:person.name,credentials:'PT',attest:true,
+  },person.cookie,status)
+  const quality=(cookie=h.owner)=>h.send('/app/quality',undefined,cookie)
+  const exportPath=(person,year=2026)=>`/api/balm/reports/mips/qpp.json?year=${year}&practitionerId=${person.id}`
+  const download=(person,cookie=h.owner,year=2026)=>h.send(exportPath(person,year),undefined,cookie)
+  const cells=(page,name)=>{
+    const row=page.text.match(new RegExp(`<th scope="row">${name}</th>([\\s\\S]*?)</tr>`))
+    assert.ok(row,`Missing row for ${name}`)
+    return [...row[1].matchAll(/<td>([^<]*)<\/td>/g)].slice(0,7).map(m=>m[1])
+  }
+
+  assert.match((await quality()).text,/No eligible signed visits/)
+  assert.match((await h.send('/app',undefined,priya.cookie)).text,/href="\/app\/quality"/)
+  const visit=appointment(birthday,'2026-01-01T14:30:00')
+  const chartPath='/app/clients/'+birthday.id
+  const compose=await h.send(chartPath+'?compose='+visit+'&template=',undefined,priya.cookie)
+  assert.match(compose.text,/name="mips182"/)
+  assert.match(compose.text,/value="G8539"/)
+  await write(birthday,priya,visit,'G9999','97161',400)
+  const timed=await write(birthday,priya,visit,'G8543')
+  const edited=await h.form('/app/action?name=note.amend&returnTo='+encodeURIComponent(chartPath),{
+    id:timed.id,revision:'1',body:'Synthetic chart narrative with a standardized assessment and timely care plan',
+    charge_code_0:'97161',mips182:'G8539',
+  },priya.cookie)
+  assert.equal(edited.status,303)
+  assert.match((await h.send(chartPath,undefined,priya.cookie)).text,/value="G8539" selected/)
+  await sign(timed,priya,409)
+  assert.match((await quality()).text,/No eligible signed visits/)
+  await sign(timed,priya,200,2) // The patient turns 18 on the clinic-local date, though it is still Jan 1 UTC.
+  await sign(timed,priya,409,2)
+  await h.cmd('note.addendum',{id:timed.id,body:'Synthetic addendum leaves the signed result fixed'},priya.cookie)
+  await sign(await write(birthday,priya,visit,'G8541'),priya) // Second eligible note for the same visit.
+
+  // More visits for the same self-pay patient still count as separate encounters.
+  for(const [date,code] of encounters) await sign(await write(adult,priya,onDate(adult,date),code),priya)
+  await sign(await write(birthday,priya,onDate(birthday,'2026-01-01'),'G8542'),priya) // Under 18.
+  await sign(await write(noBirthDate,priya,onDate(noBirthDate,'2026-01-10'),'G8542'),priya)
+  await sign(await write(adult,priya,onDate(adult,'2026-01-11'),'G8542','97110'),priya) // Ineligible CPT.
+  await sign(await write(adult,priya,onDate(adult,'2026-01-12'),'G8542'),priya) // No-show.
+  await write(adult,priya,onDate(adult,'2026-01-13'),'G8542') // Never signed.
+  await sign(await write(otherPatient,sam,onDate(otherPatient,'2026-01-14'),'G8540'),sam)
+
+  await h.cmd('codes.cpt.import',{version:'Synthetic 2025 charge catalog',effectiveOn:'2025-01-01',licenseAcknowledged:true,
+    licenseBasis:'synthetic-balm-182 fixture',mapping:{code:'Code',description:'Descriptor',timed:'Timed'},
+    content:'Code\tDescriptor\tTimed\n97161\tSynthetic test-only descriptor\t0'})
+  await sign(await write(adult,priya,appointment(adult,'2025-12-31T13:30:00'),'G8542'),priya)
+
+  const own=await quality(priya.cookie), other=await quality(sam.cookie), clinicReport=await quality()
+  for(const page of [own,other,clinicReport]) assert.equal(page.status,200)
+  assert.deepEqual(cells(own,'Priya'),['8','3','2','2','1','60%','87.5%'])
+  assert.deepEqual(cells(other,'Sam'),['1','0','0','1','0','—','100%'])
+  assert.deepEqual(cells(clinicReport,'Priya'),cells(own,'Priya'))
+  assert.deepEqual(cells(clinicReport,'Sam'),cells(other,'Sam'))
+  assert.doesNotMatch(own.text,/<th scope="row">Sam|Download JSON|Synthetic chart narrative|Measure patient/)
+  assert.doesNotMatch(other.text,/<th scope="row">Priya|Download JSON/)
+  assert.equal((await quality(reception.cookie)).status,403)
+  assert.equal((await download(priya,priya.cookie)).status,403)
+  assert.equal((await download(priya,reception.cookie)).status,403)
+  assert.equal((await download(priya,h.owner,2025)).status,400)
+  assert.equal((await download(priya)).status,409) // No NPI configured yet.
+  assert.match(clinicReport.text,/Add the clinic TIN and clinician NPI in Clinic/)
+
+  await h.cmd('staff.save',{id:priya.id,name:priya.name,email:priya.email,providerNumber:'1234567893'})
+  const ready=await quality()
+  assert.ok(ready.text.includes(exportPath(priya).replace('&','&amp;')))
+  const file=await download(priya)
+  assert.equal(file.status,200)
+  assert.match(file.headers.get('content-type'),/^application\/json/)
+  assert.equal(file.headers.get('cache-control'),'no-store')
+  assert.equal(file.headers.get('content-disposition'),'attachment; filename="balm-mips-2026.json"')
+  const through=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
+  // CMS's submission resource and singlePerformanceRate value shape, checked offline.
+  // https://cmsgov.github.io/qpp-submissions-docs/
+  const qpp=JSON.parse(file.text)
+  assert.deepEqual(qpp,{
+    entityType:'individual',taxpayerIdentificationNumber:'123456789',nationalProviderIdentifier:'1234567893',performanceYear:2026,
+    measurementSets:[{
+      category:'quality',submissionMethod:'registry',programName:'mips',performanceStart:'2026-01-01',
+      performanceEnd:through<'2026-12-31'?through:'2026-12-31',
+      measurements:[{measureId:'182',value:{
+        eligiblePopulation:8,performanceMet:3,performanceNotMet:2,eligiblePopulationException:2,eligiblePopulationExclusion:0,
+        isEndToEndReported:false,
+      }}],
+    }],
+  })
+  const {eligiblePopulation,performanceMet,performanceNotMet,eligiblePopulationException}=qpp.measurementSets[0].measurements[0].value
+  assert.equal(cells(own,'Priya')[5],100*performanceMet/(performanceMet+performanceNotMet)+'%')
+  assert.equal(cells(own,'Priya')[6],100*(performanceMet+performanceNotMet+eligiblePopulationException)/eligiblePopulation+'%')
+  assert.ok(!h.outboundRequests.some(request=>request.origin.endsWith('.cms.gov')))
+}))
+
 // Last month in Brisbane (UTC+10, no daylight saving), so the whole month is history.
 const now=new Date(Date.now()+10*3600_000),first=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1))
 const M=first.toISOString().slice(0,7),days=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate()
