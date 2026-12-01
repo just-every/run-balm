@@ -1,4 +1,5 @@
 import type { FileKind, Provider } from '../formats.ts'
+import { fusionPatientColumns } from './fusion.ts'
 
 type Column = { key: string; names: string[]; required?: boolean }
 const field = (key: string, names: string[], required = false): Column => ({ key, names, required })
@@ -42,6 +43,7 @@ export const authorizationColumns: Column[] = [source, patient, ...authorization
 
 /** The proposal and the importer share the same header decisions. */
 export function columnsFor(provider: Provider, kind: FileKind, headers: string[]) {
+  if (provider === 'fusion' && kind === 'patients') return fusionPatientColumns
   if (kind === 'authorizations' && headers.some(h => headerKey(h) === 'allowance')) return authorizationColumns
   if (kind === 'invoices' && headers.some(h => headerKey(h) === 'billed')) return invoiceColumns
   if (kind === 'claims' && headers.some(h => headerKey(h) === 'billed')) return claimColumns

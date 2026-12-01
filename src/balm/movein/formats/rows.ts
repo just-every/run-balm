@@ -28,6 +28,8 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
     return
   }
   const reportPatients = ['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)')))
+  const fusionPatients = bundle.provider === 'fusion' && file.kind === 'patients'
+  const canDerivePatientId = reportPatients || fusionPatients
   if (reportPatients) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
   const carryAuthorizations = file.kind === 'authorizations' && keys.includes('allowance')
   const carryInvoices = file.kind === 'invoices' && keys.includes('billed')
@@ -56,9 +58,13 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         column = 'Email'; if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Email is malformed.')
         column = 'Phone'; if (phone.length > 40 || /[\u0000-\u001f\u007f]/.test(phone)) throw new Error('Phone must have at most 40 characters and no control characters.')
         let sourceId = get('sourceId')
+        if (fusionPatients && !sourceId && !dateOfBirth) {
+          column = 'Medical Record'
+          throw new Error('A patient needs a Medical Record number or a Patient Birthdate. Check the patient in Fusion and download the report again.')
+        }
         if (!sourceId) {
           column = 'Patient ID'
-          if (!reportPatients || (!email && !dateOfBirth)) throw new Error('This patient needs an email address, date of birth or patient number so Balm can distinguish them from someone with the same name.')
+          if (!canDerivePatientId || (!email && !dateOfBirth)) throw new Error('This patient needs an email address, date of birth or patient number so Balm can distinguish them from someone with the same name.')
           sourceId = `derived:${encodeURIComponent(`${firstName} ${lastName}`.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim())}:${encodeURIComponent(email || dateOfBirth!)}`
         }
         column = 'Patient ID'; if (sourceId.length > 600 || /[\u0000-\u001f\u007f]/.test(sourceId)) throw new Error('Patient ID is malformed or too long.')
@@ -66,7 +72,8 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         if (seen.has(sourceId)) throw new Error('Two rows identify the same patient. Check the duplicate rows in the original report.')
         seen.add(sourceId)
         const payer = get('payer'), memberId = get('memberId')
-        if (payer && !memberId) diagnostic('warning', 'incomplete_insurance', 'Insurance has no member number. The patient can move in, but this policy is left out; check the original insurance record before billing.', row, 'Insurance ID')
+        if (payer && !memberId) diagnostic('warning', 'incomplete_insurance', 'Insurance has no member number. The patient can move in, but this policy is left out; check the original insurance record before billing.', row, fusionPatients ? 'Primary Insured ID' : 'Insurance ID')
+        if (fusionPatients && memberId && !payer) diagnostic('warning', 'incomplete_insurance', 'This policy has no payer and is left out. Check the original insurance record before billing.', row, 'Primary Payer')
         bundle.patients.push({ ...location, sourceId, firstName, lastName, dateOfBirth, email: email || null, phone: phone || null })
         if (payer && memberId) bundle.insurance.push({ ...location, sourceId: `primary:${sourceId}`, patientId: sourceId, payer, memberId, groupNumber: '' })
       } else if (file.kind === 'balances') {

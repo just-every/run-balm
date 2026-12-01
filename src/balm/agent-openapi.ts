@@ -34,7 +34,7 @@ export function agentOpenApi(origin: string) {
                   type: 'object', additionalProperties: false,
                   description: 'invoice.prepare and reminder.prepare take appointmentId (from readClinic). invoice.prepare may also take amountCents (whole cents, for example 9500 for $95.00; leave it out for the service price). intake.prepare takes title and questions.',
                   properties: {
-                    provider: { type: 'string', enum: ['webpt','jane','simplepractice','cliniko'], description: 'For movein.prepare, with the explicit migration.prepare scope.' },
+                    provider: { type: 'string', enum: ['webpt','jane','simplepractice','cliniko','fusion'], description: 'For movein.prepare, with the explicit migration.prepare scope.' },
                     practitionerId: { type: 'string' },
                     serviceId: { type: 'string' },
                     expectedTotals: { type: 'object', description: 'Owner-supplied source control totals for reconciliation.' },

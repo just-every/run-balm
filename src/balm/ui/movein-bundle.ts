@@ -3,7 +3,7 @@ import { dateFormats } from '../movein/csv'
 import { fileField } from '../forms'
 import { dollarsField, empty, entry, field, form, h, hidden, money, panel, practitioners, result, rows, select, services, stamp, textarea, usDate, when, zoneOf } from './shared'
 
-const providers: [string, string][] = [['cliniko', 'Cliniko'], ['webpt', 'WebPT'], ['simplepractice', 'SimplePractice'], ['jane', 'Jane']]
+const providers: [string, string][] = [['cliniko', 'Cliniko'], ['webpt', 'WebPT'], ['simplepractice', 'SimplePractice'], ['jane', 'Jane'], ['fusion', 'Ensora Fusion']]
 const table = (heads: string[], body: string[][], className = '') => `<div class="table"><table class="${h(className)}"><thead><tr>${heads.map(x => `<th>${h(x)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map((v, i) => `<td data-label="${h(heads[i])}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
 const label = (s: any) => providers.find(([id]) => id === s)?.[1] ?? s
 
