@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "89a9ed83d9f2c0c7ba7567d5e1218ce391e55cfa861ba0c3a0142c0b1a0ae82e",
+      "sha256": "00be5522858d797ba1e33f6bb92bb8b8b8077ac380121d72d334069abc88f515",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c050cfbe6c0dc28d4f25ca6f1c3d67dad712fbdd22438b146fceeac25ce5bfc8",
+      "sha256": "c510095ac60a3d328c941313c068e5290b16ee0b9e05299b2f84cfe5a8f9aaa4",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "00e820875e844e272d1900fd7db935d0ad6a7dac11e790762e5db2a293fbc519",
+      "sha256": "1950c96d96ccfd7ad01a5a8985230224191dd237748f0946d9c3fafb3aac579d",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -238,7 +238,7 @@
       "executable": false
     },
     "docs/insurance.md": {
-      "sha256": "ee05f365ab0a569c51482254a9895ba36e9d62bec8555fbef73a01d6e10dd371",
+      "sha256": "2e748d4faf0def4acad86288388c4b998b1d947a7dfc71c3afaf7023522db163",
       "executable": false
     },
     "docs/intake.md": {
@@ -2718,7 +2718,7 @@
       "executable": false
     },
     "src/balm/domain/role-access.ts": {
-      "sha256": "81693cff014e19e568e87c1ad9f810dbbc2be0a8f5e2a205177cf2c23d8c5c7d",
+      "sha256": "f6b7901ef8c859a75857188efcb890571e94c89e6931552798398b78f9e3d538",
       "executable": false
     },
     "src/balm/domain/series.ts": {
@@ -2770,7 +2770,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "20ba7cc6c501108d94e222d572c86e9618357ad5967cad0600eb5e96ab240203",
+      "sha256": "3f82dd48557f6477ac63c53223d2fa3d5653f35bda35b84c22477043a756d123",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -2826,7 +2826,7 @@
       "executable": false
     },
     "src/balm/insurance/cms1500.ts": {
-      "sha256": "5b23a6faf3a281f365b6666fd715708b6702b21275c9e15bcdd4acd1c3ab112c",
+      "sha256": "c75876a2a3f17b5e360e1da3b3204a3b48b9f77c921eddea0ce65067add54537",
       "executable": false
     },
     "src/balm/insurance/cob-manual.ts": {
@@ -2834,7 +2834,7 @@
       "executable": false
     },
     "src/balm/insurance/cob-paper.ts": {
-      "sha256": "c7ae43869eca707ffc9b733bb91fd18d495d6653f558ec07456757aba8f6b872",
+      "sha256": "465c3368d63de060ba590c6c36b40534fea10e07cf3316c9e0ea9211f1747a14",
       "executable": false
     },
     "src/balm/insurance/cob-remittance.ts": {
@@ -2890,7 +2890,7 @@
       "executable": false
     },
     "src/balm/insurance/index.ts": {
-      "sha256": "bf50c396a21d75765ee59785d7617c8dd19c93d8dc686cc63676ecf268865ddd",
+      "sha256": "7fb4d593b9b3518f4bce42b53d6812d5c79e9ec8ec30656057ca74c288834216",
       "executable": false
     },
     "src/balm/insurance/injury.ts": {
@@ -2937,6 +2937,10 @@
       "sha256": "e24ee0ddadff6f32bf625e3426232fd9c8d4a79c574e060813a2b89ce29e413b",
       "executable": false
     },
+    "src/balm/insurance/primary-paper.ts": {
+      "sha256": "e2111ad73cf2d4d9c3bf82f8f5d6ba4f58f6513399c93c1d499714f998c6bf6c",
+      "executable": false
+    },
     "src/balm/insurance/professional.ts": {
       "sha256": "e837c56357799c1f6edadb89b10bbb2ee206613968781437e4a4084f33abc46a",
       "executable": false
@@ -2946,7 +2950,7 @@
       "executable": false
     },
     "src/balm/insurance/remittances.ts": {
-      "sha256": "8ef1c0ca370e42da8a37533679842ec01977dffe3935b3555105ec27db4c8de8",
+      "sha256": "360e80290b4e0cfd919e40d85efab58d4b533351b8ad60b5ea9c8ea5f0a8fac8",
       "executable": false
     },
     "src/balm/insurance/runout.ts": {
@@ -2974,7 +2978,7 @@
       "executable": false
     },
     "src/balm/insurance/views.ts": {
-      "sha256": "226c155c3a5751c39bac29ecea910940f33d1586c2a83139f5b689fac3ebca64",
+      "sha256": "1493c949aba7e7dea55429a42a947fba0ead382d8524d8de302f9a3f5983a6ea",
       "executable": false
     },
     "src/balm/insurance/x12.ts": {
@@ -3474,7 +3478,7 @@
       "executable": false
     },
     "src/balm/retention/eligibility.ts": {
-      "sha256": "7b8ef98616d29c7c81bb6b6bc577cfa063f1afd178bf12062303bba348fe5a75",
+      "sha256": "148df88adae5e8c3a9c6a60ac87e490b2fe1e24e2e589951bb2ce0711d2a401f",
       "executable": false
     },
     "src/balm/retention/index.ts": {
@@ -3826,7 +3830,7 @@
       "executable": false
     },
     "src/balm/ui/insurance.ts": {
-      "sha256": "016882599d706876ab72807dd68fbcdf99bc61c07925674f0adf5dbae1087961",
+      "sha256": "4effad7bd43e2faf9113c4aefe0cb39e60a83da6b25fc2dab4b54a6f50229f1b",
       "executable": false
     },
     "src/balm/ui/intake-chart.ts": {
@@ -3858,7 +3862,7 @@
       "executable": false
     },
     "src/balm/ui/manual-payers.ts": {
-      "sha256": "ff36fbc5a6052ee3427d4e3b983a464f4048191bff44e644cab85a5110809638",
+      "sha256": "7f7811bb2be05c5f45ede11c964444082815c60aa72fd51c59791e29aec07835",
       "executable": false
     },
     "src/balm/ui/measures.ts": {
@@ -6646,7 +6650,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "bec72933433493f8d274dcc3e3d626ce6b69727b96b1b90c0aead88bee5165a6",
+      "sha256": "af5bc4212811d1c76576e829db1b9e9489ec5c093d03b46e879a862da3f03a3c",
       "executable": false
     },
     "tests/account-ledger-journey.mjs": {
@@ -6694,7 +6698,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "5aea16f40ee6c89a8a720dc7abf01d96ce09124c1b6fbe7e8d7695515df3ee5f",
+      "sha256": "aae23ed79c087caef3abf14433ecb317b2ddce27abf3889f8ae8daa212f124fd",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7078,7 +7082,7 @@
       "executable": false
     },
     "tests/insurance.test.mjs": {
-      "sha256": "6a7867084e2d393174d20fc042ecbe8c12f9ee14559767d5fcf218aa19ddf562",
+      "sha256": "b83089f051e581d1582952acd72fce73ae03223d66ebbbc399f9aa44c603b32f",
       "executable": false
     },
     "tests/intake-portal.test.mjs": {

@@ -7,6 +7,7 @@ import {runoutCommand} from './runout'
 import {saveBillingSchedule,saveProviderLicense} from './schedules'
 import {saveClaimRequirements} from './claim-requirements'
 import {cobCommand} from './cob'
+import {recordPrimaryPaperMailing} from './primary-paper'
 import {claimWork,saveFilingRule,recordFilingDate,recordClaimAction} from './claim-work'
 import {biller} from '../domain/role-access'
 import { insist, type Actor, type Data } from '../domain/model'
@@ -37,6 +38,7 @@ export async function insuranceCommand(env:InsuranceEnv,initial:Actor,name:strin
   if(name.startsWith('insurance.injury.'))return injuryCommand(env.DB,initial,name,input)
   if(name.startsWith('insurance.runout.'))return runoutCommand(env.DB,initial,name,input)
   if(name.startsWith('insurance.cob.'))return cobCommand(env.DB,initial,name,input)
+  if(name==='insurance.claim.paper.mail')return recordPrimaryPaperMailing(env.DB,initial,input)
   const clinical=['insurance.claim.necessity','insurance.denial.appeal','insurance.medicare.service.save'].includes(name)
   const who=await insuranceActor(env.DB,initial,!clinical),db=env.DB
   if(/^insurance\.payer_(batch|line|eob)\./.test(name))insist(who.role==='owner'||biller(who),'payer_batches_require_biller_or_owner',403)

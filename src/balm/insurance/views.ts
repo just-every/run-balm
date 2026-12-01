@@ -7,6 +7,7 @@ import {injuryState} from './injury'
 import {runoutState} from './runout'
 import { batchCodeGuards } from './batch-coding'
 import {cobState} from './cob'
+import {supportsPrimaryPaper} from './cms1500'
 import {biller} from '../domain/role-access'
 import {manualPayerState} from './manual-payers'
 import { audit, commit, guard, insist, now, one, practitionerId, rows, stmt, text, type Actor, type Data } from '../domain/model'
@@ -16,12 +17,21 @@ import { adapterStatus } from './adapter'
 import { medicarePosition } from './medicare'
 import type { InsuranceEnv } from './types'
 
+const paperMailingColumn = `(SELECT json_object('reference',json_extract(e.detail,'$.reference'),
+  'control',json_extract(e.detail,'$.control'),'recordedAt',e.created_at)
+  FROM bm_claim_events e WHERE e.claim_id=c.id AND e.kind='primary_paper_mailed') AS primary_paper_mailing`
+
 export function claimView(c:Data,who:Actor) {
   const s=JSON.parse(c.snapshot),clinical=who.role==='owner'||who.staffRole==='practitioner'
   if(!clinical){delete s.distinctServices;if(s.coding){delete s.coding.priorContext;s.coding.proposals=(s.coding.proposals??[]).map((p:Data)=>({code:p.code,modifier:p.modifier,version:p.version}))}delete s.medicalNecessity;for(const service of Object.values(s.medicareServices??{}) as Data[])delete service.assistantBasis}
+  const paperReady = c.status === 'ready' && supportsPrimaryPaper(s)
   if(who.role!=='owner')delete s.injury
   const errors=JSON.parse(c.errors)
   const result:Data={...c,snapshot:s,errors,reason:errors.map((e:Data)=>e.message).join(' '),codes:errors.map((e:Data)=>e.code),nextStep:['denied','partial'].includes(c.status)?'Review payer reasons, then correct and resubmit or draft an appeal.':c.status==='rejected'?'Correct the rejected fields and resubmit.':c.status==='draft'?'Fix scrubber errors before batching.':null}
+  if(who.role==='owner'||biller(who)){
+    result.primary_paper_ready = paperReady
+    result.primary_paper_mailing = c.primary_paper_mailing ? JSON.parse(c.primary_paper_mailing) : null
+  } else delete result.primary_paper_mailing
   if(!clinical){delete result.medical_necessity;delete result.appeal}
   return result
 }
@@ -32,7 +42,7 @@ export async function insuranceFile(db:D1Database,initial:Actor,clientId:string)
     rows(db,'SELECT p.*,y.name AS payer_name,y.medicare,y.unit_method,y.fixed_unit_minutes FROM bm_policies p JOIN bm_payers y ON y.id=p.payer_id WHERE p.client_id=? ORDER BY p.priority,p.starts_on DESC',client.id),
     authorizationsFor(db,client.id),
     rows(db,'SELECT e.id,e.policy_id,e.service_date,e.status,e.benefits,e.created_at,e.checked_at FROM bm_eligibility e JOIN bm_policies p ON p.id=e.policy_id WHERE p.client_id=? ORDER BY e.created_at DESC',client.id),
-    rows(db,`SELECT c.*,a.practitioner_id,(SELECT recognized_cents FROM bm_medicare_expenses WHERE claim_id=c.id) AS recognized_cents,(SELECT source FROM bm_medicare_expenses WHERE claim_id=c.id) AS expense_source,(COALESCE((SELECT r.paid_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(CASE l.kind WHEN 'recoupment' THEN -l.amount_cents ELSE l.paid_cents END) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS payer_paid_cents,(COALESCE((SELECT r.pr_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(l.pr_cents) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS patient_responsibility_cents FROM bm_claims c JOIN bm_appointments a ON a.id=c.appointment_id WHERE c.client_id=? AND (? OR a.practitioner_id=?) ORDER BY c.created_at DESC`,client.id,who.role==='owner'||who.staffRole==='reception'?1:0,own??''),
+    rows(db,`SELECT c.*,a.practitioner_id,${paperMailingColumn},(SELECT recognized_cents FROM bm_medicare_expenses WHERE claim_id=c.id) AS recognized_cents,(SELECT source FROM bm_medicare_expenses WHERE claim_id=c.id) AS expense_source,(COALESCE((SELECT r.paid_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(CASE l.kind WHEN 'recoupment' THEN -l.amount_cents ELSE l.paid_cents END) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS payer_paid_cents,(COALESCE((SELECT r.pr_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(l.pr_cents) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS patient_responsibility_cents FROM bm_claims c JOIN bm_appointments a ON a.id=c.appointment_id WHERE c.client_id=? AND (? OR a.practitioner_id=?) ORDER BY c.created_at DESC`,client.id,who.role==='owner'||who.staffRole==='reception'?1:0,own??''),
     rows(db,'SELECT * FROM bm_medicare_years WHERE client_id=? ORDER BY year DESC,therapy_group',client.id),
     rows(db,"SELECT a.id,a.start_at,a.practitioner_id FROM bm_appointments a WHERE a.client_id=? AND a.status='booked' AND (? OR a.practitioner_id=?) ORDER BY a.start_at",client.id,who.role==='owner'||who.staffRole==='reception'?1:0,own??'')
   ])
@@ -58,7 +68,7 @@ export async function insuranceState(env:InsuranceEnv,initial:Actor) {
     rows(db,'SELECT * FROM bm_payers ORDER BY name'),rows(db,'SELECT * FROM bm_payer_fees ORDER BY payer_id,code'),rows(db,'SELECT * FROM bm_payer_enrollments'),
     rows(db,"SELECT id,name,npi,profession FROM bm_staff WHERE role='practitioner' AND erased_at IS NULL"),
     desk?rows(db,`SELECT b.format,b.id,b.payer_id,b.status,b.reference,b.sha256,b.created_at,NOT EXISTS(SELECT 1 FROM bm_claim_batch_items x JOIN bm_claims c ON c.id=x.claim_id WHERE x.batch_id=b.id AND c.status NOT IN ('batched','exported')) AS can_submit FROM bm_claim_batches b ORDER BY b.created_at DESC LIMIT 100`):Promise.resolve([]),
-    rows(db,`SELECT c.*,a.practitioner_id,(SELECT recognized_cents FROM bm_medicare_expenses WHERE claim_id=c.id) AS recognized_cents,(SELECT source FROM bm_medicare_expenses WHERE claim_id=c.id) AS expense_source,(COALESCE((SELECT r.paid_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(CASE l.kind WHEN 'recoupment' THEN -l.amount_cents ELSE l.paid_cents END) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS payer_paid_cents,(COALESCE((SELECT r.pr_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(l.pr_cents) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS patient_responsibility_cents FROM bm_claims c JOIN bm_appointments a ON a.id=c.appointment_id JOIN bm_clients p ON p.id=c.client_id WHERE p.erased_at IS NULL AND (? OR a.practitioner_id=?) AND c.status<>'corrected' ORDER BY c.updated_at DESC LIMIT 200`,desk?1:0,practitionerId(who)??''),
+    rows(db,`SELECT c.*,a.practitioner_id,${paperMailingColumn},(SELECT recognized_cents FROM bm_medicare_expenses WHERE claim_id=c.id) AS recognized_cents,(SELECT source FROM bm_medicare_expenses WHERE claim_id=c.id) AS expense_source,(COALESCE((SELECT r.paid_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(CASE l.kind WHEN 'recoupment' THEN -l.amount_cents ELSE l.paid_cents END) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS payer_paid_cents,(COALESCE((SELECT r.pr_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(l.pr_cents) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS patient_responsibility_cents FROM bm_claims c JOIN bm_appointments a ON a.id=c.appointment_id JOIN bm_clients p ON p.id=c.client_id WHERE p.erased_at IS NULL AND (? OR a.practitioner_id=?) AND c.status<>'corrected' ORDER BY c.updated_at DESC LIMIT 200`,desk?1:0,practitionerId(who)??''),
     rows(db,`SELECT a.id,a.client_id,a.practitioner_id,a.start_at FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id WHERE c.erased_at IS NULL AND a.status='booked' AND (? OR a.practitioner_id=?) AND a.start_at>=? AND a.start_at<? ORDER BY a.start_at`,desk?1:0,practitionerId(who)??'',now(),new Date(Date.now()+8*86400000).toISOString()),
     rows(db,'SELECT * FROM bm_medicare_settings ORDER BY year DESC,therapy_group'),
     who.role==='owner'?rows(db,'SELECT * FROM bm_payer_claim_requirements'):Promise.resolve([])

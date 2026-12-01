@@ -3,7 +3,7 @@ import { attachment, attachmentResponse } from '../messages/attachments'
 import { claimFor, insuranceActor, yes } from './access'
 import { biller } from '../domain/role-access'
 import { payerAuthority } from './manual-payers'
-import { cms1500 } from './cms1500'
+import { cms1500, cms1500Response } from './cms1500'
 import type { ClaimSnapshot } from './types'
 import { scrubClaim } from './scrub'
 import { refreshClaimFacts } from './claims'
@@ -31,5 +31,5 @@ export async function cobPaperDownload(db:D1Database,initial:Actor,key:string,eo
  const claim=await claimFor(db,who,packet.claim_id)
  await commit(db,who,[payerAuthority(db,who),audit(db,who,eob?'insurance.paper_EOB_downloaded':'insurance.paper_downloaded',claim.client_id,claim.id)])
  if(eob)return attachmentResponse({filename:'primary-eob'+(packet.eob_mime==='application/pdf'?'.pdf':'.image'),mime:packet.eob_mime,content:packet.eob_base64,digest:packet.eob_sha256})
- return new Response(packet.body,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'",'x-content-type-options':'nosniff','content-disposition':'inline; filename="CMS1500.html"','etag':'"'+packet.sha256+'"'}})
+ return cms1500Response(packet.body,packet.sha256)
 }
