@@ -1,10 +1,11 @@
 import type { Bindings } from '../../auth.server'
-import { audit, commit, guard, one, rows, type Actor } from '../domain/model.ts'
+import { audit, commit, guard, one, rows, sha256, type Actor } from '../domain/model.ts'
 import { ImportError, requiredText } from './errors.ts'
 import { planBundle, isError } from './bundle-plan.ts'
 import { applyBundle, undoBundle } from './bundle-storage.ts'
 import { agentMappingReport } from './mapping-report.ts'
 import { requireScope } from '../portal/integrations.ts'
+import type { BundleFile } from './formats.ts'
 
 async function owner(db: D1Database, who: Actor) {
   if (who.role !== 'owner') throw new ImportError('owner_required', 403)
@@ -28,6 +29,27 @@ async function journal(db: D1Database, jobId: string) {
   const job = await one(db, 'SELECT * FROM bm_movein_jobs WHERE id=?', jobId)
   if (!job) throw new ImportError('movein_job_not_found', 404)
   return { job: await jobValue(db, job), records: await rows(db, 'SELECT kind,source_id,target_table,target_id FROM bm_movein_records WHERE job_id=? ORDER BY kind,source_id', jobId) }
+}
+
+export async function fusionOriginal(db: D1Database, who: Actor, jobId: string, fileIndex: number) {
+  await owner(db, who)
+  const unavailable = () => new ImportError('movein_original_not_found', 404)
+  const job = await one(db, "SELECT source_json FROM bm_movein_jobs WHERE id=? AND provider='fusion'", jobId)
+  if (!job) throw unavailable()
+  const stored = JSON.parse(job.source_json)
+  let source = stored
+  if (stored.version === 2) {
+    const payload = (await rows(db, "SELECT data FROM bm_movein_payloads WHERE job_id=? AND kind='source' ORDER BY part", jobId)).map(p => p.data).join('')
+    if (await sha256(payload) !== stored.sha256) throw unavailable()
+    source = JSON.parse(payload)
+  }
+  const file: BundleFile | undefined = source.bundle?.files?.[fileIndex]
+  if (file?.kind !== 'patients' || !/\.csv$/i.test(file.name)) throw unavailable()
+  await commit(db, who, [
+    guard(db, 'EXISTS(SELECT 1 FROM bm_movein_jobs WHERE id=? AND source_json=?)', jobId, job.source_json),
+    audit(db, who, 'movein.original_downloaded', null, jobId),
+  ])
+  return file.csv
 }
 
 /** All writes use one guarded D1 batch; no partial apply/resume state exists. */

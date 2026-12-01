@@ -21,7 +21,10 @@ function totals(bundle: ReturnType<typeof normalizeBundle>, appointments = bundl
   for (const [patient, cents] of claimBalances) if (!source || !agingPatients.has(patient)) balancesByPatient[patient] = cents
   const patientFiles = new Set(bundle.files.filter(f => f.kind === 'patients').map(f => f.name))
   const rejectedPatients = source ? bundle.unmappedRows.filter(r => patientFiles.has(r.file)).length : 0
-  return { patients: bundle.patients.length + rejectedPatients, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance: bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
+  const omittedFusionInsurance = source && bundle.provider === 'fusion'
+    ? bundle.diagnostics.filter(d => d.code === 'incomplete_insurance').length : 0
+  const insurance = bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size + omittedFusionInsurance
+  return { patients: bundle.patients.length + rejectedPatients, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
 }
 
 function compare(source: Totals, planned: Totals) {

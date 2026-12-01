@@ -1,5 +1,11 @@
 export function exportGuide() {
   return `<h3>Which file to download</h3>
+<details><summary>Ensora Fusion — Patients</summary><ol>
+<li>With Insights permission, go to <strong>Insights → New → All My Reports → + Report → Patients → Patients</strong>.</li>
+<li>Select <strong>Patient First Name, Patient Last Name, Patient Birthdate</strong> and <strong>Medical Record</strong>. For historical insurance references, also select <strong>Primary Payer</strong> and <strong>Primary Insured ID</strong>.</li>
+<li>Select <strong>Create Report</strong>, check the filters for the patients you want to move, and select <strong>Download</strong> at the lower left. Choose <strong>Ensora Fusion</strong> above and upload the CSV unchanged.</li>
+</ol><p>Review the names, birth dates and source count. If Medical Record is blank, Balm uses the name and birth date. Primary contacts may be someone other than the patient, so their email and phone are left out. The insurance fields are historical references. Keep the original charts and billing records.</p>
+<p><a href="https://experience.ensorahealth.com/insights-102/patient-report-7097">Fusion’s report fields and download instructions</a></p></details>
 <details><summary>WebPT — Patient Lists and Scheduled Visits</summary><ol>
 <li>Open <strong>Analytics → Management → Patient Lists</strong>. Set <strong>View Data by</strong> to <strong>All</strong> and include all clinics and patient statuses you need.</li>
 <li>Select the <strong>Download</strong> icon under the filters, then <strong>CSV</strong>. Upload that file as your patient list.</li>

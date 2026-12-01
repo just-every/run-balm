@@ -62,6 +62,18 @@ As a Cliniko administrator, open **Settings → Data & docs → Data exports →
 
 Balm reads the patient number, first and last name, birth date, email and mobile. The patient file does not contain appointments, charts or billing records. [Cliniko’s patient export instructions](https://help.cliniko.com/en/articles/1780957-exporting-patients).
 
+## Ensora Fusion
+
+1. With Insights permission, open **Insights → New → All My Reports → + Report → Patients → Patients**.
+2. Select **Patient First Name**, **Patient Last Name**, **Patient Birthdate** and **Medical Record**. To keep historical insurance references, add **Primary Payer** and **Primary Insured ID**. Choose **Create Report**, check the filters for the roster you want to move, then select **Download** at the lower left.
+3. In Balm, open **Move in**, choose **Ensora Fusion**, upload the CSV unchanged, and select **Preview move-in**. Compare the patient count with Fusion, review the fields and omissions, then approve the mapping and apply.
+
+Balm uses the medical record number, or the name and birth date when that number is blank. Dates default to US month/day/year. Repeated identities, numbers already assigned to a Balm patient from Fusion, and rows missing both the number and birth date stop the import and name the affected row. Complete payer and member-number pairs go into the patient's moved-in history for reference. Partial pairs appear as differences in the insurance totals, with an explanation on each affected row.
+
+The preview lists omitted columns, including patient status and primary-contact details if present. Primary contacts can be someone other than the patient. The owner can download the reviewed CSV from **Move-in history → View reconciliation**. Keep your separate charts, appointment and billing exports.
+
+[Fusion’s report fields and download instructions](https://experience.ensorahealth.com/insights-102/patient-report-7097).
+
 ## Check before you switch
 
 - Check every patient’s name and birth date. Select the date order used in the file; dates that could be read two ways are flagged.

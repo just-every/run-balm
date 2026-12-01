@@ -30,8 +30,9 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
     for (const row of rows.slice(1).filter(r => r.cells.some(c => c.trim()))) bundle.unmappedRows.push({ file: file.name, row: row.row, reason: 'invalid_headers' })
     return
   }
-  const reportPatients = ['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)')))
-  if (reportPatients) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
+  const fusionPatients = bundle.provider === 'fusion' && file.kind === 'patients'
+  const reportPatients = fusionPatients || (['simplepractice', 'jane', 'webpt'].includes(bundle.provider) && file.kind === 'patients' && ((at.get('fullName') ?? -1) >= 0 || (bundle.provider === 'webpt' && keys.includes('name (first)'))))
+  if (reportPatients && !fusionPatients) diagnostic('warning', 'report_identity_review', 'Check the first and last names in the preview. If the report has no patient number, Balm uses the name and email or birth date to recognize an unchanged upload. Other report columns are listed below.')
   const carryAuthorizations = file.kind === 'authorizations' && keys.includes('allowance')
   const carryInvoices = file.kind === 'invoices' && keys.includes('billed')
   const carryClaims = file.kind === 'claims' && keys.includes('billed')
@@ -56,6 +57,10 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         }
         column = 'First Name'; if (!firstName || firstName.length > 80 || /[\u0000-\u001f\u007f]/.test(firstName)) throw new Error('A first name of at most 80 characters is required.')
         column = 'Last Name'; if (!lastName || lastName.length > 80 || /[\u0000-\u001f\u007f]/.test(lastName)) throw new Error('A last name of at most 80 characters is required.')
+        if (fusionPatients && !dateOfBirth && !get('sourceId')) {
+          column = 'Medical Record'
+          throw new Error('A patient needs a Medical Record number or a Patient Birthdate. Check the patient in Fusion and download the report again.')
+        }
         column = 'Email'; if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Email is malformed.')
         column = janePatientList ? 'Mobile Phone' : 'Phone'; if (phone.length > 40 || /[\u0000-\u001f\u007f]/.test(phone)) throw new Error(`${column} must have at most 40 characters and no control characters.`)
         const sourceIdColumn = janePatientList ? 'Patient Number' : 'Patient ID'
@@ -71,7 +76,8 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         if (seen.has(sourceId)) throw new Error('Two rows identify the same patient. Check the duplicate rows in the original report.')
         seen.add(sourceId)
         const payer = get('payer'), memberId = get('memberId')
-        if (payer && !memberId) diagnostic('warning', 'incomplete_insurance', 'Insurance has no member number. The patient can move in, but this policy is left out; check the original insurance record before billing.', row, 'Insurance ID')
+        if (payer && !memberId) diagnostic('warning', 'incomplete_insurance', 'Insurance has no member number. The patient can move in, but this policy is left out; check the original insurance record before billing.', row, fusionPatients ? 'Primary Insured ID' : 'Insurance ID')
+        if (fusionPatients && memberId && !payer) diagnostic('warning', 'incomplete_insurance', 'This policy has no payer and is left out. Check the original insurance record before billing.', row, 'Primary Payer')
         bundle.patients.push({ ...location, sourceId, firstName, lastName, dateOfBirth, email: email || null, phone: phone || null })
         if (payer && memberId) bundle.insurance.push({ ...location, sourceId: `primary:${sourceId}`, patientId: sourceId, payer, memberId, groupNumber: '' })
       } else if (file.kind === 'balances') {

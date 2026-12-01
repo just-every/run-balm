@@ -2,7 +2,7 @@ import { normalizeWebptAppointments } from './webpt.ts'
 import { readCsv } from './formats/reader.ts'
 import { normalizeRows } from './formats/rows.ts'
 
-export type Provider = 'cliniko' | 'webpt' | 'simplepractice' | 'jane'
+export type Provider = 'cliniko' | 'webpt' | 'simplepractice' | 'jane' | 'fusion'
 export type FileKind = 'patients' | 'appointments' | 'notes' | 'balances' | 'insurance' | 'invoices' | 'authorizations' | 'claims'
 export type DateFormat = 'MDY' | 'DMY' | 'YMD'
 export type BundleFile = { kind: FileKind; name: string; csv: string }
@@ -31,7 +31,7 @@ export function normalizeBundle(value: unknown, timeZone = ''): Bundle {
   const input = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
   const bundle: Bundle = { provider: String(input.provider ?? '') as Provider, files: [], patients: [], appointments: [], notes: [], balances: [], insurance: [], carriedInvoices: [], carriedClaims: [], carriedAuthorizations: [], inventory: [], diagnostics: [], unmappedColumns: [], unmappedRows: [] }
   const issue = (code: string, message: string, file = '') => bundle.diagnostics.push({ severity: 'error', code, message, file })
-  if (!['cliniko', 'webpt', 'simplepractice', 'jane'].includes(bundle.provider)) issue('unsupported_provider', 'Choose Cliniko, WebPT, SimplePractice or Jane.')
+  if (!['cliniko', 'webpt', 'simplepractice', 'jane', 'fusion'].includes(bundle.provider)) issue('unsupported_provider', 'Choose Cliniko, WebPT, SimplePractice, Jane or Ensora Fusion.')
   if (input.dateFormat !== undefined && !['MDY', 'DMY', 'YMD'].includes(String(input.dateFormat))) issue('invalid_date_format', 'Date format must be MDY, DMY or YMD.')
   if (!Array.isArray(input.files) || !input.files.length) { issue('missing_files', 'Upload at least one CSV file.'); return bundle }
   if (input.files.length > 25) { issue('too_many_files', 'Upload at most 25 files per bundle.'); return bundle }
