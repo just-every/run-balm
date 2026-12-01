@@ -4,10 +4,24 @@ import { clientAuthority, messageActor, messageClient } from './access'
 import { attachment, attachmentWrites } from './attachments'
 import { linkWrites, newLink, notifyPatient, patientActor, patientGuard, patientLink, revokeLinks } from './links'
 import { savePatientMessage } from './patient'
-import { destination, destinationFields, destinationGuard, messageDestination } from './routing'
+import { destination, destinationFields, destinationGuard, messageDestination, type Destination } from './routing'
 
 export { messageFile, patientMessages } from './thread'
 export type { MessageFile, SecureMessage, MessageAccess } from './thread'
+
+/** Add the message and its audit entry to the caller's guarded batch. */
+export async function clinicMessageWrites(db: D1Database, who: Actor, message: {
+  id: string; clientId: string; target: Destination; body: string; sentAt: string
+  notification: 'shown' | 'pending' | 'no_email'; replyTo: string | null
+}) {
+  const author = who.staffId ? await one(db, 'SELECT name FROM bm_staff WHERE id=?', who.staffId) : null
+  return [
+    stmt(db, `INSERT INTO bm_messages(id,client_id,sender,author_name,body,sent_at,notification_state,route,practitioner_id,reply_to)
+      VALUES(?,?,'clinic',?,?,?,?,?,?,?)`, message.id, message.clientId, author?.name ?? 'Clinic', message.body, message.sentAt,
+      message.notification, ...destinationFields(message.target), message.replyTo),
+    audit(db, who, 'message.sent', message.clientId, message.id),
+  ]
+}
 
 /** Native humans only; clinic commands cannot be prepared through agent keys. */
 export async function messageCommand(env: Bindings, who: Actor, name: string, input: Data) {
@@ -21,15 +35,18 @@ export async function messageCommand(env: Bindings, who: Actor, name: string, in
   const link = await newLink(client.id as string, live, input.delivery, target)
   if (link.delivery === 'email') insist(client.email, 'the_patient_has_no_email_address', 409)
   const messageId = body ? id() : null
-  const author = live.staffId ? await one(db, 'SELECT name FROM bm_staff WHERE id=?', live.staffId) : null
+  const messageWrites = messageId && body ? await clinicMessageWrites(db, live, {
+    id: messageId, clientId: client.id, target, body, sentAt: link.createdAt,
+    notification: link.delivery === 'shown' ? 'shown' : 'pending', replyTo: input.replyTo ? text(input.replyTo, 'message', 100) : null,
+  }) : []
   await commit(db, live, [clientAuthority(db, live, client.id as string), destinationGuard(db, client.id as string, target),
     guard(db, 'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND version=?)', client.id, client.version),
     ...linkWrites(db, link),
-    ...(messageId ? [stmt(db, 'INSERT INTO bm_messages(id,client_id,sender,author_name,body,sent_at,notification_state,route,practitioner_id,reply_to) VALUES(?,?,?,?,?,?,?,?,?,?)',
-      messageId, client.id, 'clinic', author?.name ?? 'Clinic', body, link.createdAt, link.delivery === 'shown' ? 'shown' : 'pending', ...destinationFields(target), input.replyTo ? text(input.replyTo, 'message', 100) : null),
-    ...attachmentWrites(db, messageId, upload),
-    audit(db, live, 'message.sent', client.id as string, messageId),
-    ...(upload ? [audit(db, live, 'message.attachment_added', client.id as string, upload.id)] : [])] : []),
+    ...messageWrites,
+    ...(messageId ? [
+      ...attachmentWrites(db, messageId, upload),
+      ...(upload ? [audit(db, live, 'message.attachment_added', client.id as string, upload.id)] : []),
+    ] : []),
     audit(db, live, 'message.link_rotated', client.id as string, link.id, link.delivery),
   ])
   return { clientId: client.id, messageId, ...await notifyPatient(env, client.email as string | null, link, messageId) }
