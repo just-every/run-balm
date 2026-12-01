@@ -1478,7 +1478,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "6bfaf024eb615496b781c89eac1eec9affd6bb6c5344148e4b801e1126055fd8",
+      "sha256": "a27c9462e782ef116d4db341a3e844217fedead82753ec04b6e2fd82704bea72",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2626,7 +2626,7 @@
       "executable": false
     },
     "src/balm/domain/booking.ts": {
-      "sha256": "2779ff20a294371137414774af189e0909dc851fa6d1ca2b65da54c83059faa5",
+      "sha256": "2ff262663faf611bd5b2201b32833bb536bce2c1030d6dd75fa9cf1ab831b770",
       "executable": false
     },
     "src/balm/domain/calendar-feed.ts": {
@@ -2710,7 +2710,7 @@
       "executable": false
     },
     "src/balm/domain/role-access.ts": {
-      "sha256": "c7afb3bd2e4baf7059be374a9a93b12b060dd1af1d7a8c7f4451e75af18d0d5e",
+      "sha256": "81693cff014e19e568e87c1ad9f810dbbc2be0a8f5e2a205177cf2c23d8c5c7d",
       "executable": false
     },
     "src/balm/domain/series.ts": {
@@ -3974,7 +3974,7 @@
       "executable": false
     },
     "src/balm/ui/schedule.ts": {
-      "sha256": "494f67cf92b04e0a78cd4c9d88a8645e3190dd9c76c319abdb572319e30eab17",
+      "sha256": "1c436cae099e8b98a0a74de43b472231501e7792a3c06f152ff2a6774419f55d",
       "executable": false
     },
     "src/balm/ui/scribe.ts": {
@@ -4042,7 +4042,7 @@
       "executable": false
     },
     "src/balm/video/rooms.ts": {
-      "sha256": "4d153e2bdfe6bb452a2d9fd8237c03e393a2511bea0a6bb3aad988cb00ca8d0f",
+      "sha256": "ef806b981cfd7acdddb74eb423d97b05b410cf9590014d26234da771e0b225ea",
       "executable": false
     },
     "src/balm/visit-summary.ts": {
@@ -7226,7 +7226,7 @@
       "executable": false
     },
     "tests/video-browser.mjs": {
-      "sha256": "200d4abaf5d3ef25698b99130dc6fe6a1fc6160aba72d2fdded1f0abb9c5d16e",
+      "sha256": "2c76d26a4f72717229f7a6f3576c15bb29fc9adfa36aa65810686c663df3d267",
       "executable": false
     },
     "tests/video-journey.mjs": {

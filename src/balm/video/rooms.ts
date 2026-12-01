@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { audit, commit, DomainError, guard, insist, now, one, practitionerId, sha256, stmt, type Actor, type Data } from '../domain/model'
 import { requireBaa } from '../domain/readiness'
+import { canLeadVideo, videoClinicianWhere } from '../domain/role-access'
 import { usStates } from '../domain/us-clinic'
 import { patientActor, portalGuard, portalToken, type Patient } from '../portal/auth'
 import { guardianActor } from '../portal/guardians'
@@ -13,8 +14,7 @@ const providerIsLive = `EXISTS(SELECT 1 FROM oa_sessions s
   JOIN oa_operators o ON o.id=s.operator_id JOIN bm_staff p ON p.id=a.practitioner_id AND lower(p.email)=lower(o.email)
   JOIN bm_staff_session_proofs proof ON proof.session_id=s.id JOIN bm_staff_security_policy policy ON policy.id=1
   WHERE s.id=r.clinician_session AND s.revoked_at IS NULL AND s.expires_at>unixepoch('subsec')*1000
-    AND o.status='active' AND o.version=s.operator_version AND p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'
-    AND COALESCE((SELECT j.kind FROM bm_staff_access j WHERE j.staff_id=p.id),'practitioner') IN ('practitioner','supervisor')
+    AND o.status='active' AND o.version=s.operator_version AND ${videoClinicianWhere}
     AND proof.last_seen_at+policy.idle_minutes*60000>unixepoch('subsec')*1000)`
 const liveRoom = `r.expires_at>? AND r.clinician_seen_at>? AND (r.patient_seen_at IS NULL OR r.patient_seen_at>?)
   AND ${providerIsLive}`
@@ -22,8 +22,7 @@ const visitColumns = 'a.id,a.client_id,a.practitioner_id,a.start_at,a.end_at,c.e
 const visitFrom = `FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id
   JOIN bm_staff p ON p.id=a.practitioner_id`
 const visitWhere = `WHERE a.visit_mode='video' AND a.status='booked' AND a.video_ended_at IS NULL AND c.erased_at IS NULL
-    AND p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'
-    AND COALESCE((SELECT j.kind FROM bm_staff_access j WHERE j.staff_id=p.id),'practitioner') IN ('practitioner','supervisor')`
+    AND ${videoClinicianWhere}`
 const visitQuery = `SELECT ${visitColumns} ${visitFrom} ${visitWhere}`
 const roomQuery = `${visitFrom} JOIN bm_video_rooms r ON r.appointment_id=a.id ${visitWhere}`
 const visitIsLive = `a.start_at<=? AND a.end_at>?`
@@ -36,7 +35,7 @@ export const videoConsentText = 'I agree to receive care by video for this visit
 
 export async function clinicianVisit(db: D1Database, who: Actor, id: string) {
   const visit = await one<Visit>(db, `${visitQuery} AND a.id=? AND a.practitioner_id=?`, id, practitionerId(who) ?? '')
-  insist(visit && who.sessionId && (who.staffKind === 'practitioner' || who.staffKind === 'supervisor'), 'Video visit unavailable.', 404)
+  insist(visit && who.sessionId && canLeadVideo(who.staffKind), 'Video visit unavailable.', 404)
   return visit
 }
 

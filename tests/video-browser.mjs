@@ -39,6 +39,7 @@ test('TELE-001: a calendar booking connects two browsers after private consent a
   try {
     await h.finishSetup()
     const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])
+    const trainee = await h.staff('Trainee', 'student', { supervisorId: priya.id, discipline: 'pt' })
     await h.cmd('staff.save', { id: priya.id, name: 'Priya Shah', email: priya.email, role: 'practitioner', credentials: 'PT', active: true })
     await h.cmd('pay.npi.save', { staffId: priya.id, npi: '1234567893' })
     const patient = await h.cmd('client.save', { firstName: 'Maya', lastName: 'Lee', dateOfBirth: '1988-04-02', email: 'maya@patient.example' })
@@ -78,6 +79,10 @@ test('TELE-001: a calendar booking connects two browsers after private consent a
     const conflicting = { clientId: other.id, practitionerId: sam.id, serviceId: service.id, date, time, visitMode: 'video' }
     await h.cmd('appointment.book', { ...conflicting, roomId: room.id }, h.owner, 409)
     await h.cmd('appointment.book', { ...conflicting, equipmentId: equipment.id }, h.owner, 409)
+    const refusedAssignment = await h.cmd('appointment.book', { ...conflicting, practitionerId: trainee.id }, h.owner, 409)
+    assert.match(refusedAssignment.error, /practitioner or supervisor/)
+    const refusedMove = await h.cmd('appointment.move', { id: appointmentId, practitionerId: trainee.id, date, time }, h.owner, 409)
+    assert.match(refusedMove.error, /practitioner or supervisor/)
 
     const staffPath = '/api/balm/video/' + appointmentId, portalPath = '/portal/video/appointment/' + appointmentId
     assert.equal((await h.send(staffPath)).status, 401)

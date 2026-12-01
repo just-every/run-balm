@@ -1,3 +1,4 @@
+import { canLeadVideo } from '../domain/role-access'
 import { coverageFields, pendingEstimatePanel } from './estimates'
 import { controlLink } from './control-tooltip'
 import { visitFeePanel } from './visit-policy'
@@ -101,7 +102,7 @@ function selectedPanel(s: any, c: any, notice: any) {
   const visit = `<div class="visit-line">${conflicts(c, notice)}<p><strong>${h(span(a.start_at, a.end_at, c.zone))}</strong> · ${h(a.service)} with ${h(a.practitioner)}${a.room ? ` · ${h(a.room)}` : ''}${a.equipment ? ` · ${h(a.equipment)}` : ''}</p><p class="chips">${status(statusLabel[a.status] ?? a.status)} ${a.patient_response && a.patient_response !== 'awaiting' ? status(a.patient_response) : ''} ${a.booked_via === 'online' ? status(a.offer_id ? 'From the waitlist' : 'Booked online') : ''} ${a.visit_mode === 'video' ? status('Video visit') : ''} ${noteChip(a)} ${planChip(s, a)}</p>${series}</div>`
   // The visit's next action: check in at the desk, mark it, or start its note for the treating practitioner.
   let primary = checkInActions(s, a, back)
-  if (a.visit_mode === 'video' && a.status === 'booked' && !a.video_ended_at && a.practitioner_id === s.actor.staffId && ['practitioner', 'supervisor'].includes(s.actor.staffKind))
+  if (a.visit_mode === 'video' && a.status === 'booked' && !a.video_ended_at && a.practitioner_id === s.actor.staffId && canLeadVideo(s.actor.staffKind))
     primary += `<p><a class="button" href="/api/balm/video/${h(a.id)}">Open video visit</a></p>`
   if (a.video_consent_at && (a.practitioner_id === s.actor.staffId || owner(s)))
     primary += `<p>Video consent recorded ${stamp(s, a.video_consent_at)} · Patient ${a.video_location === 'home' ? 'at home' : 'away from home'} in ${h(a.video_state)}</p>`
@@ -156,4 +157,3 @@ export function schedule(s: any, notice: any = {}) {
   return `<div class="today${side ? '' : ' single'}${c.view === 'week' ? ' week' : ''}"><div class="today-main">${heading(s, c)}${offered}${owner(s) ? setupChecklist(s) : ''}${calendarGrid(s, c)}${calendarAgenda(s, c)}${moveForm(c)}${how}${intro}</div>${side ? `<aside class="today-side">${side}</aside>` : ''}</div>`
     + `<div class="grid today-more">${pendingEstimatePanel(s)}${breakGlassNoticePanel(s)}${dailyClosePanel(s)}${notesToSign(s)}${documentationDailyClose(s)}${listPanel(s, c)}${calendarFeedPanel(s, notice)}</div>`
 }
-

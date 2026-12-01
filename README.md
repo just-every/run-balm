@@ -50,7 +50,7 @@ In the client file, clinicians assign their own home exercises with sets, reps, 
 
 ## Video visits
 
-Choose **Video visit** as the visit type when booking from the schedule. The treating clinician selects the appointment and opens the video room up to 30 minutes before the start. Once they start the room, the patient can join without an account using the private link from their reminder or the link the clinician copies. Patients can also join from **Your next visits** in the portal. The patient enters their current state or territory, confirms whether they are at home, and consents before joining.
+Choose **Video visit** when booking from the schedule and assign a practitioner or supervisor. The treating clinician selects the appointment and opens the video room up to 30 minutes before the start. Once they start the room, the patient can join without an account using the private link from their reminder or the link the clinician copies. Patients can also join from **Your next visits** in the portal. The patient enters their current state or territory, confirms whether they are at home, and consents before joining.
 
 Both browsers need a camera, microphone and HTTPS (localhost also works). Balm handles signaling and the browsers exchange encrypted media. On networks that block direct connections, the clinic can run a coturn relay with shared-secret authentication. Provide `BALM_VIDEO_TURN_URL` and `BALM_VIDEO_TURN_SECRET` as private Worker settings and record the active video BAA for the relay's hosting or service account in **Clinic readiness**. Each participant's relay credential expires at the scheduled room cutoff. Browsers that restrict UDP may need TURN over TCP or TLS.
 
