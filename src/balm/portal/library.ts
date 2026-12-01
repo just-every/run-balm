@@ -6,7 +6,10 @@ import {clientAuthority} from '../messages/access'
 function clinical(who:Actor){human(who);insist(who.role==='owner'||practitionerId(who),'clinical_access_required',403)}
 const practice=(r:Data):LibraryExercise=>({id:r.id,title:r.title,titleEs:r.title_es,instructions:r.instructions,instructionsEs:r.instructions_es,discipline:r.discipline,region:r.region,position:r.position,equipment:r.equipment,sets:r.sets,reps:r.reps,holdSeconds:r.hold_seconds,frequency:r.frequency,image:r.image,source:r.source,license:r.license})
 const PAGE_SIZE=100
-type ExerciseSearchFields=Pick<LibraryExercise,'id'|'title'|'titleEs'|'instructions'|'instructionsEs'|'discipline'|'region'|'equipment'>
+// Images are embedded in JSON and chart HTML, so cap their combined encoded size.
+const MAX_PAGE_IMAGE_BYTES=4*1024*1024
+type ExerciseSearchFields=Pick<LibraryExercise,'id'|'title'|'titleEs'|'instructions'|'instructionsEs'|'discipline'|'region'|'equipment'>&{imageBytes:number}
+const shippedIndex=shippedExercises.map(e=>({...e,imageBytes:e.image.length}))
 
 async function exercisesById(db:D1Database,ids:string[]){
  const found=new Map(shippedExercises.map(e=>[e.id,e]))
@@ -24,15 +27,25 @@ export async function exerciseLibrary(db:D1Database,who:Actor,input:Data={}){
  const query={q:String(input.q??''),discipline:String(input.discipline??''),region:String(input.region??''),equipment:String(input.equipment??'')}
  const words=query.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
  // Search the full catalog without loading images from other pages.
- const practiceIndex=await rows<ExerciseSearchFields>(db,'SELECT id,title,title_es AS titleEs,instructions,instructions_es AS instructionsEs,discipline,region,equipment FROM bm_practice_exercises ORDER BY title,id')
- const all=[...shippedExercises,...practiceIndex]
+ const practiceIndex=await rows<ExerciseSearchFields>(db,'SELECT id,title,title_es AS titleEs,instructions,instructions_es AS instructionsEs,discipline,region,equipment,octet_length(image) AS imageBytes FROM bm_practice_exercises ORDER BY title,id')
+ const all=[...shippedIndex,...practiceIndex]
  const filtered=all.filter(e=>(!query.discipline||e.discipline===query.discipline)&&(!query.region||e.region===query.region)&&(!query.equipment||e.equipment===query.equipment)&&words.every(w=>[e.title,e.titleEs,e.instructions,e.instructionsEs,e.equipment].join(' ').toLowerCase().includes(w)))
- const totalPages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE))
+ const pageStarts=[0]
+ let pageImageBytes=0
+ for(const [index,exercise] of filtered.entries()){
+  if(index-pageStarts[pageStarts.length-1]===PAGE_SIZE||pageImageBytes+exercise.imageBytes>MAX_PAGE_IMAGE_BYTES){
+   pageStarts.push(index)
+   pageImageBytes=0
+  }
+  pageImageBytes+=exercise.imageBytes
+ }
+ const totalPages=pageStarts.length
  const page=Math.min(requestedPage,totalPages)
- const ids=filtered.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(e=>e.id)
+ const offset=pageStarts[page-1]
+ const ids=filtered.slice(offset,pageStarts[page]).map(e=>e.id)
  const found=await exercisesById(db,ids)
  await commit(db,who,[audit(db,who,'exercise.library_searched',null)])
- return {query,exercises:ids.map(id=>found.get(id)!),page,pageSize:PAGE_SIZE,totalPages,total:filtered.length,shippedCount:shippedExercises.length,counts:Object.fromEntries(['pt','ot','slp'].map(d=>[d,shippedExercises.filter(e=>e.discipline===d).length])),regions:[...new Set(all.map(e=>e.region))].sort(),equipment:[...new Set(all.map(e=>e.equipment))].sort()}
+ return {query,exercises:ids.map(id=>found.get(id)!),page,pageSize:PAGE_SIZE,offset,totalPages,total:filtered.length,shippedCount:shippedExercises.length,counts:Object.fromEntries(['pt','ot','slp'].map(d=>[d,shippedExercises.filter(e=>e.discipline===d).length])),regions:[...new Set(all.map(e=>e.region))].sort(),equipment:[...new Set(all.map(e=>e.equipment))].sort()}
 }
 /** Bounded RFC 4180 CSV parser: quotes and embedded commas and newlines are kept. */
 function csv(source:string){

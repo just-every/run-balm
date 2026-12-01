@@ -146,7 +146,8 @@ async function page(env: Bindings, who: Actor, target: string, notice: Parameter
   if (path === '/app/reports' && (who.role === 'owner' || biller(who))) s.financial = await financialReports(env.DB, who, s.reports ? { from: s.reports.from, to: s.reports.to } : {})
   if (path === '/app/reports' && who.role === 'owner') s.outcomes = await outcomeReport(env.DB,who,{...Object.fromEntries(new URLSearchParams(query)),from:s.reports.from,to:s.reports.to})
   const file = path.match(/^\/app\/clients\/([\w-]+)$/)
-  const opened = file ? await fileFor(env, who, file[1], notice.ask?.auditBefore, notice.ask).catch(error => {
+  const chartQuery = notice.ask ?? (file ? Object.fromEntries(new URLSearchParams(query)) : {})
+  const opened = file ? await fileFor(env, who, file[1], chartQuery.auditBefore, chartQuery).catch(error => {
     // A practitioner outside this chart may open it in an emergency by giving a reason (CHART-013).
     if (who.staffRole === 'practitioner' && error instanceof DomainError && error.status === 404 && status === 200) return { breakGlassOnly: file[1] }
     if (status === 200) throw error
@@ -155,10 +156,11 @@ async function page(env: Bindings, who: Actor, target: string, notice: Parameter
   if (opened && who.role === 'owner') (opened as any).careTeam = await careTeamFor(env.DB, who, file![1])
   return renderApp(s, target, notice, opened, status)
 }
-/** A same-app page to return to, keeping only a plain calendar query. */
+/** A same-app page to return to, with chart filters or a plain calendar query. */
 function returnTarget(requested: string) {
   const [path, query] = requested.split('?')
   if (!pages.test(path)) return '/app'
+  if (query && path.startsWith('/app/clients/')) return path + '?' + new URLSearchParams(query)
   return query && /^[\w=&%.:-]{1,300}$/.test(query) ? `${path}?${query}` : path
 }
 
@@ -692,6 +694,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         if (name.startsWith('finance.')) return redirect(back+'#finance-reconciliation')
         if (name.startsWith('letter.')) return redirect(back+'#clinical-letters')
         if (name === 'chart.document.upload') return redirect('/app/clients/' + encodeURIComponent(String((result as any).clientId)) + '#chart-history')
+        if (name === 'exercise.program.assign') return redirect(back+'#exercise-library')
         if (name === 'consent.request') return await page(env, who, back, { message: (result as any).mail === 'sent' ? 'Documents emailed. The private link expires in seven days.' : 'Email could not be sent. Check the patient’s email and the clinic’s mail settings.' })
         // A refresh must read the result, never repeat the change. Results shown
         // once (an import review or journal, a new key, a booking's intake link) render directly.
