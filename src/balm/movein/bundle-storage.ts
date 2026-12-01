@@ -26,7 +26,7 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
   const invoices = await Promise.all(bundle.carriedInvoices.map(async i => ({ ...i, id: await targetId(bundle.provider, 'invoice', i.sourceId), clientId: clients.get(i.patientId)! })))
   const report = JSON.stringify(reportFor(plan))
   const body = [
-    await patientCreationFence(db,env),
+    await patientCreationFence(db,env,true),
     guard(db, 'EXISTS(SELECT 1 FROM bm_settings WHERE id=1 AND version=?)', plan.settingsVersion),
     guard(db, 'NOT EXISTS(SELECT 1 FROM bm_movein_jobs WHERE source_json=?)', plan.sourceJson),
     stmt(db, `INSERT INTO bm_movein_jobs(id,provider,fingerprint,state,created_at,created_by,acceptance_reason,source_json,report_json) VALUES(?,?,?,'applied',?,?,?,?,?)`, jobId, bundle.provider, plan.fingerprint, at, who.id, acceptanceReason, plan.sourceJson, report.length > 200_000 ? JSON.stringify({ chunked: true }) : report),

@@ -17,13 +17,15 @@
   "publicSettings": [
     "MAIL_PROVIDER",
     "MAIL_FROM",
-    "MAIL_RELAY_URL"
+    "MAIL_RELAY_URL",
+    "BALM_INSTALL_PATIENT_MODE"
   ],
   "vars": {
     "AUTH_LOCAL": "false",
     "MAIL_PROVIDER": "",
     "MAIL_FROM": "",
-    "MAIL_RELAY_URL": ""
+    "MAIL_RELAY_URL": "",
+    "BALM_INSTALL_PATIENT_MODE": ""
   },
   "secrets": [
     {
@@ -106,6 +108,11 @@
     {
       "binding": "BALM_SENDGRID_EVENT_NAMESPACE",
       "environment": "BALM_SENDGRID_EVENT_NAMESPACE",
+      "optional": true
+    },
+    {
+      "binding": "BALM_INSTALL_PATIENT_MODE",
+      "environment": "BALM_INSTALL_PATIENT_MODE",
       "optional": true
     }
   ]
