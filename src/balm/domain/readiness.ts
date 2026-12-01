@@ -1,6 +1,7 @@
 import { hostingState } from './hosting'
 import type { Bindings } from '../../auth.server'
-import { audit, commit, day, human, id, insist, need, now, one, rows, stmt, text, type Actor, type Data } from './model'
+import { managedInstall } from '../payments/stripe-api'
+import { audit, commit, day, human, id, insist, need, now, one, rows, sha256, stmt, text, type Actor, type Data } from './model'
 
 export const processors = [
   ['mail', 'Mail', 'A signed BAA covering the configured mail service and its HIPAA-eligible plan.'],
@@ -23,6 +24,18 @@ export async function requireBaa(db: D1Database, processor: Processor) {
   insist(!await baaBlock(db, processor), `record_${processor}_baa_first`, 409)
 }
 
+// An agreement travels as evidence in an archive. A different Managed relay
+// still needs its own owner attestation. Credential rotation keeps the same scope.
+async function managedMailScope(env: Bindings) {
+  if (!managedInstall(env) || env.MAIL_PROVIDER !== 'rer') return null
+  return sha256(JSON.stringify([env.RER_MANAGEMENT_ORIGIN, env.RER_INSTALLATION_ID, env.MAIL_RELAY_URL, env.MAIL_FROM]))
+}
+
+export async function mailBaaBlock(env: Bindings) {
+  return await one(env.DB, `SELECT 1 FROM bm_baa_records WHERE processor='mail' AND revoked_at IS NULL AND managed_mail_scope IS ? LIMIT 1`, await managedMailScope(env))
+    ? null : 'Record the signed mail BAA for the configured mail account in Clinic readiness before sending patient email.'
+}
+
 export async function readinessState(env: Bindings, who: Actor) {
   need(who, 'owner'); human(who)
   const record = await one(env.DB, 'SELECT * FROM bm_readiness WHERE id=1')
@@ -38,15 +51,17 @@ export async function readinessState(env: Bindings, who: Actor) {
     scribe: !!scribe,
     backups: !!backups,
   }
-  const subprocessors = processors.map(([key, name, requirement]) => ({ key, name, requirement, provider:providers[key] ?? 'Not connected', configured: !!configured[key], baaOnFile: baas.some(b => b.processor === key && !b.revoked_at) }))
+  const mailBaaOnFile = !await mailBaaBlock(env)
+  const subprocessors = processors.map(([key, name, requirement]) => ({ key, name, requirement, provider:providers[key] ?? 'Not connected', configured: !!configured[key], baaOnFile: key === 'mail' ? mailBaaOnFile : baas.some(b => b.processor === key && !b.revoked_at) }))
   const missing = ['privacy_officer','security_officer','risk_analysis','risk_reviewed_on','encryption_at_rest','encryption_in_transit'].filter(key => !record?.[key])
   for (const p of subprocessors) if (p.configured && !p.baaOnFile) missing.push(p.key + '_baa')
   return { hosting: await hostingState(env), record, baas, subprocessors, missing, ready: missing.length === 0,
     boundary: 'This checks owner-recorded integration readiness only. It does not verify legal documents, hosting eligibility or HIPAA compliance. HIPAA-005 and the practice privacy review still gate real patient use.' }
 }
 
-export async function readinessCommand(db: D1Database, who: Actor, name: string, input: Data) {
+export async function readinessCommand(env: Bindings, who: Actor, name: string, input: Data) {
   need(who, 'owner'); human(who)
+  const db = env.DB
   if (name === 'readiness.save') {
     insist(input.attest === true || input.attest === 'on', 'confirm_readiness_facts')
     const values = [text(input.privacyOfficer,'privacy_officer',160), text(input.securityOfficer,'security_officer',160), text(input.riskAnalysis,'risk_analysis',4000), day(input.riskReviewedOn,'risk_reviewed_on'), text(input.encryptionAtRest,'encryption_at_rest',1000), text(input.encryptionInTransit,'encryption_in_transit',1000), now(), who.email]
@@ -60,7 +75,8 @@ export async function readinessCommand(db: D1Database, who: Actor, name: string,
     const plan = text(input.plan,'baa_plan',300)
     if (processor === 'sms') insist(/\b(?:security|enterprise)\b/i.test(plan),'record_twilio_security_or_enterprise_plan')
     const key = id()
-    await commit(db,who,[stmt(db,'INSERT INTO bm_baa_records(id,processor,provider,plan,reference,signed_on,recorded_at,recorded_by) VALUES(?,?,?,?,?,?,?,?)',key,processor,text(input.provider,'provider',200),plan,text(input.reference,'baa_reference',1000),day(input.signedOn,'signed_on'),now(),who.email),audit(db,who,'readiness.baa_recorded',null,key,processor)])
+    const scope = processor === 'mail' ? await managedMailScope(env) : null
+    await commit(db,who,[stmt(db,'INSERT INTO bm_baa_records(id,processor,provider,plan,reference,signed_on,recorded_at,recorded_by,managed_mail_scope) VALUES(?,?,?,?,?,?,?,?,?)',key,processor,text(input.provider,'provider',200),plan,text(input.reference,'baa_reference',1000),day(input.signedOn,'signed_on'),now(),who.email,scope),audit(db,who,'readiness.baa_recorded',null,key,processor)])
     return { id: key }
   }
   insist(name === 'readiness.baa.revoke','unknown_command',404)

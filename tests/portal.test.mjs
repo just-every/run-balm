@@ -17,6 +17,7 @@ const managedMail = {
 
 test('PORTAL-001: Managed relay links sign in only the patient or verified guardian once, with live clinic mail readiness', { timeout: 120_000 }, async () => {
   const relayMail = [], apiKey = randomUUID()
+  let relayStatus = 202
   const h = await harness({
     auth: { ...managedMail, MAIL_API_KEY: apiKey },
     readiness: false,
@@ -26,7 +27,7 @@ test('PORTAL-001: Managed relay links sign in only the patient or verified guard
       assert.equal(request.method, 'POST')
       assert.ok(request.headers.get('authorization') === 'Bearer ' + apiKey)
       relayMail.push(await request.json())
-      return Response.json({ messageId: '<portal-test@mail.managed.example>' }, { status: 202 })
+      return Response.json({ messageId: '<portal-test@mail.managed.example>' }, { status: relayStatus })
     },
   })
   try {
@@ -59,7 +60,7 @@ test('PORTAL-001: Managed relay links sign in only the patient or verified guard
     }
     assert.equal(h.outboundRequests.length, egressBefore)
 
-    async function openLink(email, table) {
+    async function deliveredToken(email, table) {
       const sent = relayMail.length
       assert.equal(await requestLink(email.toUpperCase()), notice)
       assert.equal(relayMail.length, sent + 1)
@@ -71,9 +72,14 @@ test('PORTAL-001: Managed relay links sign in only the patient or verified guard
       assert.equal(url.origin, h.origin)
       assert.ok(message.html.includes(`href="${url.href}"`))
       const token = url.searchParams.get('token')
-      const stored = await h.db.prepare(`SELECT token_hash,created_at,expires_at FROM ${table} WHERE email=?`).bind(email).first()
+      const stored = await h.db.prepare(`SELECT token_hash,created_at,expires_at FROM ${table} WHERE token_hash=?`).bind(createHash('sha256').update(token).digest('hex')).first()
       assert.ok(stored.token_hash === createHash('sha256').update(token).digest('hex'))
       assert.equal(Date.parse(stored.expires_at) - Date.parse(stored.created_at), 15 * 60_000)
+      return { url, token, hash: stored.token_hash }
+    }
+
+    async function openLink(email, table) {
+      const { url, token } = await deliveredToken(email, table)
       const preview = await h.send(url.pathname + url.search)
       assert.equal(preview.status, 200)
       assert.equal(preview.cookie, undefined)
@@ -114,13 +120,62 @@ test('PORTAL-001: Managed relay links sign in only the patient or verified guard
       assert.equal((await h.form('/portal/action', { name: 'guardian.select', id: outsider.id }, guardianCookie)).status, 404)
     }
 
+    relayStatus = 503
+    const rejected = await deliveredToken(patientEmail, 'bm_portal_links')
+    assert.equal((await h.form('/portal/confirm', { token: rejected.token })).status, 410)
+    relayStatus = 202
+    const expired = await deliveredToken(guardianEmail, 'bm_guardian_links')
+    await h.db.prepare('UPDATE bm_guardian_links SET expires_at=? WHERE token_hash=?').bind('2000-01-01T00:00:00.000Z', expired.hash).run()
+    assert.equal((await h.form('/portal/confirm', { token: expired.token })).status, 410)
+
     await h.cmd('readiness.baa.revoke', { id: baa.id })
     assert.equal(await requestLink(patientEmail), notice)
     assert.equal(await requestLink(guardianEmail), notice)
-    assert.equal(h.outboundRequests.length, egressBefore + 2)
-    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_portal_links').first()).n, 1)
-    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_guardian_links').first()).n, 1)
+    assert.equal(h.outboundRequests.length, egressBefore + 4)
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_portal_links').first()).n, 2)
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_guardian_links').first()).n, 2)
   } finally { await h.close() }
+})
+
+test('PORTAL-001: a Managed mail agreement covers only the installation and relay recorded by the owner', { timeout: 120_000 }, async () => {
+  const h = await harness({ auth: managedMail, readiness: false, codeSets: false })
+  let other
+  try {
+    const baa = await recordTestBaa(h, 'mail')
+    const agreement = await h.db.prepare('SELECT * FROM bm_baa_records WHERE id=?').bind(baa.id).first()
+    assert.equal((await h.state()).readiness.subprocessors.find(p => p.key === 'mail').baaOnFile, true)
+
+    const relayMail = []
+    other = await harness({
+      auth: { ...managedMail, RER_INSTALLATION_ID: 'other-balm-portal-test' },
+      readiness: false,
+      codeSets: false,
+      outbound: async request => {
+        assert.equal(request.url, managedMail.MAIL_RELAY_URL)
+        relayMail.push(await request.json())
+        return new Response(null, { status: 202 })
+      },
+    })
+    await other.finishSetup()
+    const email = 'same@patient.example'
+    await other.cmd('client.save', { firstName: 'Parker', lastName: 'Second Clinic', email })
+    // The archive retains the original agreement, including its recorded scope.
+    await other.db.prepare(`INSERT INTO bm_baa_records(id,processor,provider,plan,reference,signed_on,recorded_at,recorded_by,revoked_at,managed_mail_scope)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(agreement.id, agreement.processor, agreement.provider, agreement.plan, agreement.reference,
+      agreement.signed_on, agreement.recorded_at, agreement.recorded_by, agreement.revoked_at, agreement.managed_mail_scope).run()
+    assert.equal((await other.state()).readiness.subprocessors.find(p => p.key === 'mail').baaOnFile, false)
+    const egressBefore = other.outboundRequests.length
+    assert.equal((await other.form('/portal', { email })).status, 200)
+    assert.equal(other.outboundRequests.length, egressBefore)
+
+    await recordTestBaa(other, 'mail')
+    assert.equal((await other.form('/portal', { email })).status, 200)
+    assert.equal(relayMail.length, 1)
+    assert.equal(relayMail[0].to, email)
+  } finally {
+    await other?.close()
+    await h.close()
+  }
 })
 
 test('PORTAL-001: Managed mail disabled sends no patient or guardian links even with a recorded mail agreement', { timeout: 120_000 }, async () => {

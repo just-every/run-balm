@@ -1,4 +1,4 @@
-import { baaBlock } from './domain/readiness'
+import { mailBaaBlock } from './domain/readiness'
 // Mail Balm sends to clients through the clinic's own mail provider: the
 // intake link, waitlist offers, "that time is taken" notices, the
 // confirmation of an accepted offer, pay links and receipts (payments/notify.ts),
@@ -16,7 +16,7 @@ const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;'
 const mailSuppressed = (env: Bindings) => env.AUTH_LOCAL === 'true' || env.RER_DEMO === '1'
 
 async function clinicMailSender(env: Bindings) {
-  if (!env.MAIL_FROM || env.MAIL_PROVIDER === 'none' || await baaBlock(env.DB, 'mail')) return
+  if (!env.MAIL_FROM || env.MAIL_PROVIDER === 'none' || await mailBaaBlock(env)) return
   const sender = operatorMail(env)
   if (sender) return { sender, from: env.MAIL_FROM }
 }
