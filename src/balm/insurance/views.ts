@@ -3,7 +3,7 @@ import { functionalBatchClaims, functionalGuards } from './functional-acknowledg
 
 import {institutionalSettings} from './institutional-facts'
 import {authorizationPreparationFor,authorizationRequestsFor, authorizationRequestPdf} from './authorization-requests'
-import {injuryError, injuryFile, injuryHoldSql, injuryState} from './injury'
+import {injuryBatchAvailable, injuryError, injuryFile, injuryHoldSql, injuryState, staleInjuryBatchSql} from './injury'
 import {runoutState} from './runout'
 import { batchCodeGuards } from './batch-coding'
 import {cobState} from './cob'
@@ -60,8 +60,9 @@ export async function insuranceState(env:InsuranceEnv,initial:Actor,includeInjur
     who.role==='owner'?one(db,'SELECT * FROM bm_insurance_settings WHERE id=1'):Promise.resolve(null),
     rows(db,'SELECT * FROM bm_payers ORDER BY name'),rows(db,'SELECT * FROM bm_payer_fees ORDER BY payer_id,code'),rows(db,'SELECT * FROM bm_payer_enrollments'),
     rows(db,"SELECT id,name,npi,profession FROM bm_staff WHERE role='practitioner' AND erased_at IS NULL"),
-    desk?rows(db,`SELECT b.format,b.id,b.payer_id,b.status,b.reference,b.sha256,b.created_at,
+    desk?rows(db,`SELECT b.format,b.id,b.payer_id,b.status,b.reference,b.sha256,b.created_at,b.withdrawn_at,
       EXISTS(SELECT 1 FROM bm_claim_batch_items x JOIN bm_claims c ON c.id=x.claim_id WHERE x.batch_id=b.id AND json_type(c.snapshot,'$.injury') IS NOT NULL) AS injury_batch,
+      CASE WHEN b.status IN ('prepared','exported') AND b.withdrawn_at IS NULL THEN ${staleInjuryBatchSql('b')} ELSE 0 END AS stale_injury,
       NOT EXISTS(SELECT 1 FROM bm_claim_batch_items x JOIN bm_claims c ON c.id=x.claim_id WHERE x.batch_id=b.id AND c.status NOT IN ('batched','exported')) AS can_submit FROM bm_claim_batches b ORDER BY b.created_at DESC LIMIT 100`):Promise.resolve([]),
     rows(db,`SELECT c.*,a.practitioner_id,CASE WHEN c.status IN ('draft','ready') THEN ${injuryHoldSql('c')} END AS live_injury_hold,(SELECT recognized_cents FROM bm_medicare_expenses WHERE claim_id=c.id) AS recognized_cents,(SELECT source FROM bm_medicare_expenses WHERE claim_id=c.id) AS expense_source,(COALESCE((SELECT r.paid_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(CASE l.kind WHEN 'recoupment' THEN -l.amount_cents ELSE l.paid_cents END) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS payer_paid_cents,(COALESCE((SELECT r.pr_cents FROM bm_remittance_claims r WHERE r.claim_id=c.id),0)+COALESCE((SELECT SUM(l.pr_cents) FROM bm_payer_payment_lines l JOIN bm_payer_payment_batches b ON b.id=l.batch_id WHERE l.claim_id=c.id AND b.status='closed'),0)) AS patient_responsibility_cents FROM bm_claims c JOIN bm_appointments a ON a.id=c.appointment_id JOIN bm_clients p ON p.id=c.client_id WHERE p.erased_at IS NULL AND (? OR a.practitioner_id=?) AND c.status<>'corrected' ORDER BY c.updated_at DESC LIMIT 200`,desk?1:0,practitionerId(who)??''),
     rows(db,`SELECT a.id,a.client_id,a.practitioner_id,a.start_at FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id WHERE c.erased_at IS NULL AND a.status='booked' AND (? OR a.practitioner_id=?) AND a.start_at>=? AND a.start_at<? ORDER BY a.start_at`,desk?1:0,practitionerId(who)??'',now(),new Date(Date.now()+8*86400000).toISOString()),
@@ -110,12 +111,13 @@ export async function insuranceDownload(env:InsuranceEnv,initial:Actor,kind:stri
     return {filename:`eligibility-${id}.270.x12`,contentType:'application/EDI-X12',body:e.request as string}
   }
   insist(kind==='837P'||kind==='837I','insurance_download_kind_invalid',404)
-  const batch=await one(db,'SELECT * FROM bm_claim_batches WHERE id=?',id);insist(batch,'insurance_batch_not_found',404)
-  insist(batch.body,'claim_original_withdrawn',410)
+  const batch=await one(db,`SELECT b.*,CASE WHEN b.status IN ('prepared','exported') THEN ${staleInjuryBatchSql('b')} END AS stale_injury FROM bm_claim_batches b WHERE id=?`,id);insist(batch,'insurance_batch_not_found',404)
+  insist(batch.body&&!batch.withdrawn_at,'claim_original_withdrawn',410)
   insist(kind===batch.format,'claim_format_does_not_match_download',404)
   const claims=await rows(db,'SELECT c.id,c.client_id,c.snapshot FROM bm_claims c JOIN bm_claim_batch_items b ON b.claim_id=c.id WHERE b.batch_id=?',id)
   insist(who.role==='owner'||!claims.some(c=>JSON.parse(c.snapshot).injury),'injury_case_requires_owner',403)
+  insist(!batch.stale_injury,'injury_claim_file_needs_rebuilding',409)
   const coding=await batchCodeGuards(db,id)
-  await commit(db,who,[...coding,...claims.map(c=>guard(db,'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL)',c.client_id)),stmt(db,"UPDATE bm_claim_batches SET status='exported',version=version+1 WHERE id=? AND status='prepared'",id),...claims.flatMap(c=>[stmt(db,"UPDATE bm_claims SET status='exported',version=version+1,updated_at=? WHERE id=? AND status='batched'",now(),c.id),audit(db,who,'insurance.837_exported',c.client_id,c.id)])])
+  await commit(db,who,[injuryBatchAvailable(db,batch),...coding,...claims.map(c=>guard(db,'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL)',c.client_id)),stmt(db,"UPDATE bm_claim_batches SET status='exported',version=version+1 WHERE id=? AND status='prepared'",id),...claims.flatMap(c=>[stmt(db,"UPDATE bm_claims SET status='exported',version=version+1,updated_at=? WHERE id=? AND status='batched'",now(),c.id),audit(db,who,'insurance.837_exported',c.client_id,c.id)])])
   return {filename:`claims-${id}.${kind.toLowerCase()}.x12`,contentType:'application/EDI-X12',body:batch.body as string}
 }

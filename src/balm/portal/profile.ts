@@ -1,5 +1,5 @@
 import {audit,commit,email,guard,human,id,insist,now,one,rows,sha256,stmt,type Actor,type Data} from '../domain/model'
-import {policyRecord,policyStatement} from '../insurance/policy'
+import {carrierPolicyGuards,policyRecord,policyStatement} from '../insurance/policy'
 import {phoneNumber} from '../domain/us-clinic'
 import {insuranceFields} from '../intake/records'
 import {guardianActor} from './guardians'
@@ -48,7 +48,7 @@ export async function reviewProfile(db:D1Database,who:Actor,input:Data){
   const record=policyRecord(client,{...input,memberId:payload.memberId,groupNumber:payload.group},policyId)
   statements.push(guard(db,'EXISTS(SELECT 1 FROM bm_payers WHERE id=?)',record.payer_id))
   if(previous)statements.push(guard(db,'EXISTS(SELECT 1 FROM bm_policies WHERE id=? AND version=?)',policyId,previous.version))
-  statements.push(policyStatement(db,record),audit(db,who,'insurance.policy_saved',client.id,policyId))
+  statements.push(...await carrierPolicyGuards(db,previous,record.payer_id),policyStatement(db,record),audit(db,who,'insurance.policy_saved',client.id,policyId))
  }
  await commit(db,who,[guard(db,'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND version=? AND erased_at IS NULL)',client.id,change.base_version),guard(db,'EXISTS(SELECT 1 FROM bm_portal_profile_changes WHERE id=? AND reviewed_at IS NULL AND payload=?)',change.id,change.payload),
   ...statements,stmt(db,'UPDATE bm_portal_profile_changes SET reviewed_at=?,reviewed_by=? WHERE id=? AND reviewed_at IS NULL',now(),who.email,change.id),guard(db,'changes()=1'),audit(db,who,'portal.'+change.kind+'_update_applied',client.id,change.id)])

@@ -42,6 +42,21 @@ export const injuryHoldSql = (claim: string) => `CASE
  WHEN EXISTS(SELECT 1 FROM bm_injury_visits v WHERE v.appointment_id=${claim}.appointment_id) THEN 'case_policy_mismatch'
  END`
 
+// A local original cannot be sent or downloaded again after a carrier case or
+// visit link changes the injury facts represented in its bytes.
+export const staleInjuryBatchSql = (batch: string) => `EXISTS(
+ SELECT 1 FROM bm_claim_batch_items item JOIN bm_claims q ON q.id=item.claim_id
+ WHERE item.batch_id=${batch}.id AND (
+  ${injuryHoldSql('q')} IS NOT NULL OR (
+   json_extract(q.snapshot,'$.injury') IS NULL AND EXISTS(SELECT 1 ${approvedReport('q')})
+  )
+ ))`
+
+export function injuryBatchAvailable(db:D1Database,batch:Data) {
+ return guard(db, `EXISTS(SELECT 1 FROM bm_claim_batches b WHERE b.id=? AND b.version=? AND b.withdrawn_at IS NULL
+  AND (b.status NOT IN ('prepared','exported') OR NOT ${staleInjuryBatchSql('b')}))`,batch.id,batch.version)
+}
+
 const claimScope = '(SELECT ? AS appointment_id, ? AS policy_id, ? AS client_id) q'
 
 export async function injuryFacts(db:D1Database,appointmentId:string,policyId:string,clientId:string) {
@@ -60,7 +75,7 @@ export function injuryError(hold: InjuryHold | undefined): ScrubError | undefine
  if (hold === 'case_policy_mismatch') return {code:'injury_case_carrier_does_not_match_policy',field:'injury.report',message:'The approved injury report belongs to a case for a different policy. Review the visit’s claim policy with the owner.'}
 }
 
-export function injuryGuard(db:D1Database,claim:Data,snapshot:ClaimSnapshot) {
+export function injuryGuard(db:D1Database,claim:Data,snapshot:Pick<ClaimSnapshot,'injury'|'injuryHold'>) {
  const scope = [claim.appointment_id, claim.policy_id, claim.client_id]
  const report = snapshot.injury
  return report

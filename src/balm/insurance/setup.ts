@@ -3,7 +3,7 @@ import { validNpi } from '../payments/codes'
 import { episodeChoice } from '../episodes'
 import { insuranceClient, policyFor, yes } from './access'
 
-import { policyRecord, policyStatement, postal, stateCode } from './policy'
+import { carrierPolicyGuards, policyRecord, policyStatement, postal, stateCode } from './policy'
 
 export async function saveInsuranceSettings(db: D1Database, who: Actor, input: Data) {
   insist(who.role === 'owner', 'only_the_owner_can_change_insurance_settings', 403)
@@ -54,6 +54,7 @@ export async function savePolicy(db: D1Database, who: Actor, input: Data) {
   const policy = policyRecord(client, input, key)
   await commit(db,who,[guard(db,'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL)',client.id),
     ...(previous ? [guard(db,'EXISTS(SELECT 1 FROM bm_policies WHERE id=? AND version=?)',key,previous.version)] : []),
+    ...await carrierPolicyGuards(db,previous,policy.payer_id),
     policyStatement(db,policy),audit(db,who,'insurance.policy_saved',client.id,key)])
   return { id:key,clientId:client.id }
 }

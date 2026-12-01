@@ -160,6 +160,8 @@ The run-out report retains imported, paid, adjusted and remaining amounts by pay
 
 On **Insurance → Workers’ comp, auto and injury cases**, the owner chooses **Record a carrier’s report requirement**, selects the patient’s carrier policy, and records the carrier claim number, instructions and their source. Use the case’s own policy. Balm holds a claim under that policy until the owner links an approved report to the billed visit.
 
+If Balm already built a file, the owner can choose **Withdraw file and reopen claims** after confirming that the file was never sent. Balm keeps the original in the archive and opens a draft for each claim in the file. Review the drafts in the patient files before building a replacement. Record a new policy when the patient changes carriers.
+
 File the progress report PDF in the patient’s **Chart history**. In **Injury progress reports**, choose the case, attended visit and reviewed PDF, enter the attachment reference and select **Approve and link report**. Then select **Check the claim again** under the claim in the patient file. The owner can build a local 837P with the carrier claim number (`REF*Y4`) and attachment reference (`PWK*OZ*AA`, available on request). The original PDF stays in the chart.
 
 The equivalent commands are `insurance.injury.save` with `policyId`, `kind` (`workers_comp`, `auto_no_fault`, `personal_injury`), `claimNumber`, `adjuster`, `adjusterEmail`, `employerAttorney`, `billingRequirements`, `authorizationRequirements`, `reportRequirements` and the written instruction `source`, and `insurance.injury.attach` with the case `id`, `appointmentId`, `documentId`, `attachmentControl` and `attest: true` after review.

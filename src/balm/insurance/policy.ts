@@ -1,4 +1,4 @@
-import { day, id, insist, integer, optional, stmt, text, type Data } from '../domain/model'
+import { day, guard, id, insist, integer, one, optional, stmt, text, type Data } from '../domain/model'
 
 export const stateCode = (v: unknown) => { const s = text(v, 'state', 2).toUpperCase(); insist(/^[A-Z]{2}$/.test(s), 'invalid_state'); return s }
 export const postal = (v: unknown) => { const s = text(v, 'postal_code', 10).replace(/-/g, ''); insist(/^\d{5}(\d{4})?$/.test(s), 'invalid_postal_code'); return s }
@@ -25,4 +25,11 @@ export function policyStatement(db: D1Database, policy: Data) {
   const mutable = columns.filter(c => c !== 'id' && c !== 'client_id')
   return stmt(db, `INSERT INTO bm_policies(${columns.join(',')}) VALUES(${columns.map(() => '?').join(',')})
     ON CONFLICT(id) DO UPDATE SET ${mutable.map(c => `${c}=excluded.${c}`).join(',')},eligibility_status='unknown',eligibility_checked_at=NULL,copay_cents=NULL,deductible_cents=NULL,version=bm_policies.version+1`, ...columns.map(c => policy[c]))
+}
+
+export async function carrierPolicyGuards(db:D1Database,previous:Data|null|undefined,payerId:string) {
+  if (!previous || previous.payer_id===payerId) return []
+  const hasCase = 'SELECT 1 FROM bm_injury_cases WHERE policy_id=?'
+  insist(!await one(db,hasCase,previous.id),'add_a_new_policy_to_change_the_carrier_on_an_injury_policy',409)
+  return [guard(db,`NOT EXISTS(${hasCase})`,previous.id)]
 }

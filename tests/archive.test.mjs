@@ -137,7 +137,14 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const chartDocument=await h.cmd('chart.document.upload',mriUpload(maya.id,'2026-10-01'))
     const injuryPatient=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Carrier archive',dateOfBirth:'1980-01-01'})
     const injuryPolicy=await h.cmd('insurance.policy.save',{clientId:injuryPatient.id,payerId:payer.id,memberId:'synthetic-balm-260',relationship:'18',patientSex:'F',address:'100 Synthetic St',city:'Austin',state:'TX',postalCode:'78701',startsOn:'2026-01-01'})
-    await h.cmd('insurance.injury.save',{policyId:injuryPolicy.id,kind:'workers_comp',claimNumber:'synthetic-balm-261',adjuster:'Synthetic Adjuster',adjusterEmail:'adjuster@example.test',employerAttorney:'Synthetic Employer',billingRequirements:'Carrier claim number',authorizationRequirements:'Carrier authorization',reportRequirements:'Progress report',source:'synthetic-balm-262 original carrier instructions'})
+    const injury=await h.cmd('insurance.injury.save',{policyId:injuryPolicy.id,kind:'workers_comp',claimNumber:'synthetic-balm-261',adjuster:'Synthetic Adjuster',adjusterEmail:'adjuster@example.test',employerAttorney:'Synthetic Employer',billingRequirements:'Carrier claim number',authorizationRequirements:'Carrier authorization',reportRequirements:'Progress report',source:'synthetic-balm-262 original carrier instructions'})
+    const injuryVisit=await pastVisit(h,injuryPatient.id,priya,service.id,h.owner,4)
+    await h.cmd('appointment.attend',{id:injuryVisit})
+    const injuryReport=await h.cmd('chart.document.upload',mriUpload(injuryPatient.id,'2026-10-01'))
+    await h.cmd('insurance.injury.attach',{id:injury.id,appointmentId:injuryVisit,documentId:injuryReport.id,attachmentControl:'synthetic-balm-263',attest:true})
+    const caseOriginal=await h.db.prepare('SELECT * FROM bm_injury_cases WHERE id=?').bind(injury.id).first()
+    const linkOriginal=await h.db.prepare('SELECT * FROM bm_injury_visits WHERE appointment_id=?').bind(injuryVisit).first()
+    const injuryOriginal={caseOriginal,linkOriginal}
 
     await h.cmd('agent.create',{label:'Excluded secret'})
     const feed=await h.cmd('calendar.feed.create',{},priya.cookie)
@@ -159,12 +166,12 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,injuryOriginal,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,injuryOriginal,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -215,6 +222,12 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal(setupState.insurance.licenses[0].number,'synthetic-balm-115')
       assert.equal(setupState.insurance.injuryCases[0].claim_number,'synthetic-balm-261')
       assert.equal(setupState.insurance.injuryCases[0].source,'synthetic-balm-262 original carrier instructions')
+      const {caseOriginal,linkOriginal}=injuryOriginal
+      assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_injury_cases WHERE id=?').bind(caseOriginal.id).first(),caseOriginal)
+      assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_injury_visits WHERE appointment_id=?').bind(linkOriginal.appointment_id).first(),linkOriginal)
+      const restoredReport=await restoredClinic.mf.dispatchFetch(restoredClinic.origin+'/api/balm/chart-documents/'+linkOriginal.document_id,{headers:{cookie}})
+      assert.equal(restoredReport.status,200)
+      assert.deepEqual(Buffer.from(await restoredReport.arrayBuffer()),mriReport())
       const runout=await restoredClinic.cmd('insurance.runout.read',{},cookie)
       assert.equal(runout.claims[0].source_claim,'synthetic-balm-221')
       assert.equal(runout.totals.importedCents,1000);assert.equal(runout.totals.remainingCents,0)
