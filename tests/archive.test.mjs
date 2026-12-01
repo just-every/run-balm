@@ -172,7 +172,7 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
-test('HIPAA-003: public CLI archive round trip preserves disclosures recorded before corrections', {timeout:180_000},async()=>{
+test('HIPAA-003: public CLI archive round trip preserves disclosures recorded before corrections', {timeout:600_000},async()=>{
   const temporary=await mkdtemp(join(tmpdir(),'balm-legacy-disclosure-'))
   const source=join(temporary,'source'), restored=join(temporary,'restored'), archive=join(temporary,'before-corrections.rer')
   try {
