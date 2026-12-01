@@ -7,7 +7,8 @@ import { balmResponse } from '../src/balm/http'
 import { sendDueReminders } from '../src/balm/reminders/scheduler'
 import { runDueBackup } from '../src/balm/backup'
 import { progressWaitlistOffers } from '../src/balm/scheduling/patient-effects'
-export default { async scheduled(controller: ScheduledController, env: Bindings) { await progressWaitlistOffers(env); await sendDueReminders(env, controller.scheduledTime); await runDueBackup(env, controller.scheduledTime) }, async fetch(request: Request, env: Bindings) {
+import { queueDueEligibilityCohorts } from '../src/balm/insurance/eligibility-batches'
+export default { async scheduled(controller: ScheduledController, env: Bindings) { await progressWaitlistOffers(env); await sendDueReminders(env, controller.scheduledTime); await runDueBackup(env, controller.scheduledTime); await queueDueEligibilityCohorts(env.DB, controller.scheduledTime) }, async fetch(request: Request, env: Bindings) {
   return await authResponse(request, env) ?? await balmResponse(request, env)
     ?? await setupStateResponse(request, runtimeBindings(env))
     ?? await lobbyResponse(request, runtimeBindings(env), identity)

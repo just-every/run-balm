@@ -172,7 +172,15 @@ The owner submits the packet through Availity or the payer’s portal outside Ba
 
 The referral shows the submission and decision. The new authorization feeds the existing visit counts, reservations, booking warnings and daily close. Requests and fixed originals travel with the clinic archive and follow the clinic’s approved retention policy. Balm does not submit these requests or retrieve decisions automatically. No live payer connection is established by recording external work.
 
-## Prepare eligibility cohorts
+## Review eligibility cohorts
+
+After the owner sets the clinic time zone and insurance billing details, Balm
+automatically queues pending inquiries in **Claims & reimbursement → Eligibility
+cohorts**. It prepares every policy for the next business day’s booked visits
+and checks active policy dates on the first business day of each month. The
+clinic time zone and recorded holidays determine the dates. A later booking can
+join the same queue while its visit is still on the next business day. For
+dependent coverage, add the patient’s date of birth so Balm can prepare the inquiry.
 
 The owner can open **Claims & reimbursement → Eligibility cohorts → Prepare a cohort**.
 Choose the next business day’s schedule or the monthly active-policy cohort and
@@ -191,8 +199,7 @@ affected booked visits and the owner’s daily close. A response never selects a
 replacement payer or plan for you. Review and update those recorded facts yourself.
 
 Clearinghouse enrollment, provider credentials, an applicable signed BAA and live
-sandbox qualification are still required for provider use. These manual cohorts
-do not enable unattended checking or prove live payer acceptance.
+sandbox qualification are still required for provider use.
 
 Native 999 originals are retained by the append-only
 `migrations/core/0134_balm_functional_acknowledgments.sql` migration.

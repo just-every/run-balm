@@ -15,6 +15,7 @@ import { localLinkResponse } from './balm/local-link'
 import { sendDueReminders } from './balm/reminders/scheduler'
 import { runDueBackup } from './balm/backup'
 import { progressWaitlistOffers } from './balm/scheduling/patient-effects'
+import { queueDueEligibilityCohorts } from './balm/insurance/eligibility-batches'
 import { seedDemo } from './demo'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -34,6 +35,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     execution.waitUntil(progressWaitlistOffers(runtimeBindings(env)))
     execution.waitUntil(sendDueReminders(runtimeBindings(env), controller.scheduledTime))
     execution.waitUntil(runDueBackup(runtimeBindings(env), controller.scheduledTime).catch(error => console.error('scheduled backup', error)))
+    execution.waitUntil(queueDueEligibilityCohorts(runtimeBindings(env).DB, controller.scheduledTime))
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
