@@ -46,7 +46,7 @@ Patients open `/portal` and request a sign-in link using the email on their pati
 
 Intake accepts a drawn or typed treatment acknowledgment signature and front/back insurance card photos. The chart keeps the signed PDF with the signer, time, IP and form/policy version. Staff check the insurance fields before verifying them; **Read card with AI** uses the install’s key configured under **Clinic → Scribe**, and keeps its suggestions separate from the submitted fields.
 
-In the client file, clinicians assign their own home exercises with sets, reps, instructions and an uploaded image. The patient sees the program beside visits, intake forms, statements and secure messages, and marks exercises done; the chart shows the completed days. The shipped exercise library, program PDF, pain log, message attachments and separate policy consents remain incomplete.
+In the client file, clinicians assign their own home exercises with sets, reps, instructions and an uploaded image. They can also filter the [starter exercise library](docs/exercise-library.md) by body region, browse the results and assign illustrated English and Spanish exercises from a saved daily note. The patient sees the program beside visits, intake forms, statements and secure messages, and marks exercises done. The chart shows the completed days. The full exercise library, program PDF, pain log, message attachments and separate policy consents remain incomplete.
 
 ## Back up and restore
 

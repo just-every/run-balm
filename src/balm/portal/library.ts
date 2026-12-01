@@ -5,13 +5,34 @@ import {clientAuthority} from '../messages/access'
 
 function clinical(who:Actor){human(who);insist(who.role==='owner'||practitionerId(who),'clinical_access_required',403)}
 const practice=(r:Data):LibraryExercise=>({id:r.id,title:r.title,titleEs:r.title_es,instructions:r.instructions,instructionsEs:r.instructions_es,discipline:r.discipline,region:r.region,position:r.position,equipment:r.equipment,sets:r.sets,reps:r.reps,holdSeconds:r.hold_seconds,frequency:r.frequency,image:r.image,source:r.source,license:r.license})
+const PAGE_SIZE=100
+type ExerciseSearchFields=Pick<LibraryExercise,'id'|'title'|'titleEs'|'instructions'|'instructionsEs'|'discipline'|'region'|'equipment'>
+
+async function exercisesById(db:D1Database,ids:string[]){
+ const found=new Map(shippedExercises.map(e=>[e.id,e]))
+ const practiceIds=ids.filter(id=>!found.has(id))
+ if(practiceIds.length){
+  const records=await rows(db,'SELECT * FROM bm_practice_exercises WHERE id IN (SELECT value FROM json_each(?))',JSON.stringify(practiceIds))
+  for(const record of records)found.set(record.id,practice(record))
+ }
+ return found
+}
+
 export async function exerciseLibrary(db:D1Database,who:Actor,input:Data={}){
  clinical(who)
- const all=[...shippedExercises,...(await rows(db,'SELECT * FROM bm_practice_exercises ORDER BY title,id')).map(practice)]
- const words=String(input.q??'').trim().toLowerCase().split(/\s+/).filter(Boolean)
- const filtered=all.filter(e=>(!input.discipline||e.discipline===input.discipline)&&(!input.region||e.region===input.region)&&(!input.equipment||e.equipment===input.equipment)&&words.every(w=>[e.title,e.titleEs,e.instructions,e.instructionsEs,e.equipment].join(' ').toLowerCase().includes(w)))
+ const requestedPage=integer(input.page??1,'exercise_page',1,Number.MAX_SAFE_INTEGER)
+ const query={q:String(input.q??''),discipline:String(input.discipline??''),region:String(input.region??''),equipment:String(input.equipment??'')}
+ const words=query.q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+ // Search the full catalog without loading images from other pages.
+ const practiceIndex=await rows<ExerciseSearchFields>(db,'SELECT id,title,title_es AS titleEs,instructions,instructions_es AS instructionsEs,discipline,region,equipment FROM bm_practice_exercises ORDER BY title,id')
+ const all=[...shippedExercises,...practiceIndex]
+ const filtered=all.filter(e=>(!query.discipline||e.discipline===query.discipline)&&(!query.region||e.region===query.region)&&(!query.equipment||e.equipment===query.equipment)&&words.every(w=>[e.title,e.titleEs,e.instructions,e.instructionsEs,e.equipment].join(' ').toLowerCase().includes(w)))
+ const totalPages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE))
+ const page=Math.min(requestedPage,totalPages)
+ const ids=filtered.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(e=>e.id)
+ const found=await exercisesById(db,ids)
  await commit(db,who,[audit(db,who,'exercise.library_searched',null)])
- return {query:{q:String(input.q??''),discipline:String(input.discipline??''),region:String(input.region??''),equipment:String(input.equipment??'')},exercises:filtered.slice(0,100),total:filtered.length,shippedCount:shippedExercises.length,counts:Object.fromEntries(['pt','ot','slp'].map(d=>[d,shippedExercises.filter(e=>e.discipline===d).length])),regions:[...new Set(all.map(e=>e.region))].sort(),equipment:[...new Set(all.map(e=>e.equipment))].sort()}
+ return {query,exercises:ids.map(id=>found.get(id)!),page,pageSize:PAGE_SIZE,totalPages,total:filtered.length,shippedCount:shippedExercises.length,counts:Object.fromEntries(['pt','ot','slp'].map(d=>[d,shippedExercises.filter(e=>e.discipline===d).length])),regions:[...new Set(all.map(e=>e.region))].sort(),equipment:[...new Set(all.map(e=>e.equipment))].sort()}
 }
 /** Bounded RFC 4180 CSV parser: quotes and embedded commas and newlines are kept. */
 function csv(source:string){
@@ -58,8 +79,8 @@ export async function assignLibraryProgram(db:D1Database,who:Actor,input:Data){
  insist(note,'source_note_not_found',404)
  const ids=Array.isArray(input.exerciseIds)?input.exerciseIds:typeof input.exerciseIds==='string'?input.exerciseIds.split(/[ ,]+/).filter(Boolean):[]
  insist(ids.length>=1&&ids.length<=20&&new Set(ids).size===ids.length,'choose_1_to_20_distinct_exercises')
- const all=[...shippedExercises,...(await rows(db,'SELECT * FROM bm_practice_exercises')).map(practice)]
- const chosen=ids.map(key=>{const item=all.find(e=>e.id===key);insist(item,'library_exercise_not_found',404);const dose=input.dosages?.[key]??{};return {...item,sets:integer(dose.sets??item.sets,'sets',1,100),reps:text(String(dose.reps??item.reps),'reps',100),holdSeconds:integer(dose.holdSeconds??item.holdSeconds,'hold_seconds',0,600),frequency:text(dose.frequency??item.frequency,'frequency',100)}})
+ const found=await exercisesById(db,ids.filter((key):key is string=>typeof key==='string'))
+ const chosen=ids.map(key=>{const item=found.get(key);insist(item,'library_exercise_not_found',404);const dose=input.dosages?.[key]??{};return {...item,sets:integer(dose.sets??item.sets,'sets',1,100),reps:text(String(dose.reps??item.reps),'reps',100),holdSeconds:integer(dose.holdSeconds??item.holdSeconds,'hold_seconds',0,600),frequency:text(dose.frequency??item.frequency,'frequency',100)}})
  const at=now(),assigned=chosen.map(item=>({item,key:id()}))
  await commit(db,who,[clientAuthority(db,who,client.id),guard(db,"EXISTS(SELECT 1 FROM bm_notes WHERE id=? AND client_id=? AND (?='owner' OR author_id=?))",noteId,client.id,who.role,practitionerId(who)??''),
  ...assigned.map(({item:e,key})=>stmt(db,`INSERT INTO bm_home_exercises(id,client_id,title,sets,reps,frequency,instructions,image,assigned_by,assigned_at,source_note_id,hold_seconds,library_id,instructions_es,title_es,exercise_license,exercise_source)

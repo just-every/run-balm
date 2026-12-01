@@ -448,18 +448,43 @@ test('a fresh licensed exercise library supports filtered search, atomic media C
   const {service,practitioners:[priya]}=await clinic(h)
   const patient=await h.cmd('client.save',{firstName:'Marisol',lastName:'Diaz',email:'library@patient.example'})
   const visit=await pastVisit(h,patient.id,priya,service.id)
-  const note=await h.cmd('note.write',{clientId:patient.id,appointmentId:visit,template:'pt.daily',body:'Daily note selects home program.'},priya.cookie)
+  const chartPath='/app/clients/'+patient.id
   const library=await h.send('/api/balm/exercises',undefined,priya.cookie)
   assert.equal(library.status,200,library.text)
-  assert.equal(library.value.shippedCount,23);assert.deepEqual(library.value.counts,{pt:13,ot:5,slp:5})
-  assert.ok(library.value.exercises.every(e=>e.image.startsWith('data:image/svg+xml;base64,')&&e.license==='CC0-1.0'&&e.source&&e.instructionsEs&&e.titleEs))
+  assert.equal(library.value.shippedCount,28);assert.deepEqual(library.value.counts,{pt:18,ot:5,slp:5})
+  assert.ok(library.value.exercises.every(e=>e.image.startsWith('data:image/svg+xml;base64,')&&e.license==='CC0-1.0'&&e.source&&e.instructions&&e.instructionsEs&&e.titleEs))
   const search=await h.send('/api/balm/exercises?q=resistance%20band&discipline=pt&region=shoulder',undefined,priya.cookie)
   assert.equal(search.value.total,2)
   assert.ok(search.value.exercises.every(e=>e.region==='shoulder'&&e.equipment==='resistance band'))
-  const selected=library.value.exercises.filter(e=>e.discipline==='pt').slice(0,5)
-  const assigned=await h.cmd('exercise.program.assign',{clientId:patient.id,noteId:note.id,exerciseIds:selected.map(e=>e.id),dosages:{[selected[0].id]:{sets:2,reps:'8',holdSeconds:3,frequency:'Twice daily'}}},priya.cookie)
-  assert.equal(assigned.ids.length,5)
+  const kneeQuery='discipline=pt&region=knee'
+  const knee=await h.send('/api/balm/exercises?'+kneeQuery,undefined,priya.cookie)
+  const titles=['Quadriceps set','Straight-leg raise','Prone knee bend','Supported mini squat','Low step-up']
+  assert.equal(knee.status,200,knee.text)
+  assert.equal(knee.value.total,6)
+  assert.ok(knee.value.exercises.every(e=>e.region==='knee'&&e.discipline==='pt'))
+  assert.ok(knee.value.exercises.some(e=>e.id==='balm-cc0-010'&&e.title==='Seated knee extension'))
+  const selected=knee.value.exercises.filter(e=>titles.includes(e.title))
+  assert.deepEqual(selected.map(e=>e.title),titles)
+  const drawings=selected.map(e=>Buffer.from(e.image.split(',')[1],'base64').toString().match(/<path d="([^"]+)"/)?.[1])
+  assert.ok(drawings.every(Boolean))
+  assert.equal(new Set(drawings).size,5)
+  const browse=(await h.send(chartPath+'?'+kneeQuery,undefined,priya.cookie)).text
+  assert.match(browse,/Save your daily note before assigning a program/)
+  for(const e of selected){assert.ok(browse.includes(e.image)&&browse.includes(e.instructionsEs)&&browse.includes(e.source))}
+
+  const note=await h.cmd('note.write',{clientId:patient.id,appointmentId:visit,template:'pt.daily',body:'Daily note selects home program.'},priya.cookie)
+  const chart=(await h.send(chartPath+'?'+kneeQuery,undefined,priya.cookie)).text
+  const assignPath=chart.match(/action="([^"]*name=exercise\.program\.assign[^"]*)"/)?.[1].replaceAll('&amp;','&')
+  assert.ok(assignPath)
+  assert.match(chart,new RegExp(`<option value="${note.id}"\\s*>`))
+  for(const e of selected)assert.ok(chart.includes(`name="exercise_${e.id}"`))
+  const doseId=selected[0].id
+  const assigned=await h.form(assignPath,{clientId:patient.id,noteId:note.id,...Object.fromEntries(selected.map(e=>['exercise_'+e.id,'on'])),
+   ['sets_'+doseId]:'2',['reps_'+doseId]:'8',['hold_'+doseId]:'3',['frequency_'+doseId]:'Twice daily'},priya.cookie)
+  assert.equal(assigned.status,303,assigned.text)
   const fixedProgram=(await h.send('/api/balm/clients/'+patient.id,undefined,priya.cookie)).value.homeExercises
+  assert.deepEqual(fixedProgram.map(e=>e.libraryId).sort(),selected.map(e=>e.id).sort())
+  assert.ok(fixedProgram.every(e=>e.sourceNoteId===note.id))
   const custom=fixedProgram.find(e=>e.libraryId===selected[0].id)
   assert.deepEqual([custom.sets,custom.reps,custom.holdSeconds,custom.frequency],[2,'8',3,'Twice daily'])
   await h.cmd('exercise.program.assign',{clientId:patient.id,noteId:note.id,exerciseIds:[selected[0].id],dosages:{[selected[0].id]:{sets:0}}},priya.cookie,400)
@@ -469,7 +494,7 @@ test('a fresh licensed exercise library supports filtered search, atomic media C
   for(const e of selected){assert.ok(portal.includes(e.title));assert.ok(portal.includes(e.image))}
   assert.match(portal,/CC0-1.0/)
   const dayNow=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
-  for(let offset=2;offset>=0;offset--){const day=new Date(Date.parse(dayNow+'T00:00:00Z')-offset*86400_000).toISOString().slice(0,10);assert.equal((await h.form('/portal/action',{name:'exercise.done',id:assigned.ids[0],day,pain:'2'},cookie)).status,303)}
+  for(let offset=2;offset>=0;offset--){const day=new Date(Date.parse(dayNow+'T00:00:00Z')-offset*86400_000).toISOString().slice(0,10);assert.equal((await h.form('/portal/action',{name:'exercise.done',id:custom.id,day,pain:'2'},cookie)).status,303)}
   const nextNote=await h.cmd('note.write',{clientId:patient.id,appointmentId:visit,template:'pt.daily',body:'Next daily note reviews the assigned library program.'},priya.cookie)
   const adherence=(await h.send('/app/clients/'+patient.id,undefined,priya.cookie)).text
   assert.match(adherence,/3 sessions/);assert.ok(adherence.includes('note-'+nextNote.id))
@@ -498,7 +523,56 @@ test('a fresh licensed exercise library supports filtered search, atomic media C
   assert.equal(imported.value.total,3);assert.ok(imported.value.exercises.every(e=>e.license.startsWith('Practice-owned')))
   await h.cmd('exercise.library.import',{csv,media,rights:true},priya.cookie)
   assert.equal((await h.send('/api/balm/exercises?q=Practice%20task',undefined,priya.cookie)).value.total,3,'repeat import keeps the original three exercises')
+
+  const drillTitles=Array.from({length:105},(_,i)=>'Step drill '+String(i+1).padStart(3,'0'))
+  const drills=drillTitles.map(title=>`${title},Ejercicio de escalón,Step up slowly.,Suba despacio.,pt,knee,standing,foam pad,1,5,0,Daily,drill.png`)
+  const distractors=['ot,knee,standing,foam pad','pt,hip,standing,foam pad','pt,knee,standing,counter'].map((filters,i)=>`Step drill other ${i},Otro ejercicio,Step up slowly.,Suba despacio.,${filters},1,5,0,Daily,drill.png`)
+  for(const batch of [drills.slice(0,100),[...drills.slice(100),...distractors]]){
+   await h.cmd('exercise.library.import',{csv:[columns,...batch].join('\n'),media:{'drill.png':png},rights:true},priya.cookie)
+  }
+  const drillQuery='q=Step+drill&discipline=pt&region=knee&equipment=foam+pad'
+  const apiPath='/api/balm/exercises?'+drillQuery
+  const first=await h.send(apiPath,undefined,priya.cookie)
+  const second=await h.send(apiPath+'&page=2',undefined,priya.cookie)
+  for(const [response,page] of [[first,1],[second,2]]){
+   assert.equal(response.status,200,response.text)
+   assert.deepEqual([response.value.page,response.value.pageSize,response.value.totalPages,response.value.total],[page,100,2,105])
+  }
+  assert.deepEqual([...first.value.exercises,...second.value.exercises].map(e=>e.title),drillTitles)
+  assert.ok(second.value.exercises.every(e=>e.image===png))
+  assert.equal((await h.send(apiPath+'&page=999',undefined,priya.cookie)).value.page,2)
+  assert.equal((await h.send(apiPath+'&page=0',undefined,priya.cookie)).status,400)
+  const noMatches=await h.send('/api/balm/exercises?q=missing-drill&page=2',undefined,priya.cookie)
+  assert.deepEqual([noMatches.value.page,noMatches.value.total,noMatches.value.exercises],[1,0,[]])
+  const reception=await h.staff('Rosa','reception')
+  assert.equal((await h.send(apiPath+'&page=2',undefined,reception.cookie)).status,403)
+
+  const firstChart=await h.send(chartPath+'?'+drillQuery,undefined,priya.cookie)
+  assert.equal(firstChart.status,200,firstChart.text)
+  assert.match(firstChart.text,/Showing 1–100 of 105 matching exercises/)
+  assert.doesNotMatch(firstChart.text,/>Previous page<|Step drill 101/)
+  const nextLink=firstChart.text.match(/href="([^"]+)">Next page<\/a>/)?.[1].replaceAll('&amp;','&')
+  assert.equal(nextLink,chartPath+'?'+drillQuery+'&page=2#exercise-library')
+  const secondChart=await h.send(nextLink,undefined,priya.cookie)
+  assert.equal(secondChart.status,200,secondChart.text)
+  assert.match(secondChart.text,/Showing 101–105 of 105 matching exercises/)
+  assert.doesNotMatch(secondChart.text,/>Next page<|Step drill 100/)
+  assert.match(secondChart.text,new RegExp(`name="exercise_${second.value.exercises[0].id}"`))
+  const previousLink=secondChart.text.match(/href="([^"]+)">Previous page<\/a>/)?.[1].replaceAll('&amp;','&')
+  assert.equal(previousLink,chartPath+'?'+drillQuery+'&page=1#exercise-library')
+  const practiceAssignment=await h.form(assignPath,{clientId:patient.id,noteId:note.id,['exercise_'+second.value.exercises[0].id]:'on'},priya.cookie)
+  assert.equal(practiceAssignment.status,303,practiceAssignment.text)
+  const practiceProgram=(await h.send('/api/balm/clients/'+patient.id,undefined,priya.cookie)).value.homeExercises
+  assert.ok(practiceProgram.some(e=>e.libraryId===second.value.exercises[0].id&&e.sourceNoteId===note.id&&e.image===png))
   await viewportProof(h,[{name:'library-search-and-assignment',path:'/app/clients/'+patient.id+'?q=resistance%20band&discipline=pt&region=shoulder',cookie:priya.cookie,selector:'#exercise-library'},
+   {name:'library-second-page',path:nextLink,cookie:priya.cookie,selector:'#exercise-library'},
+   {name:'library-region-only-search',path:chartPath+'?page=2',cookie:priya.cookie,selector:'#exercise-library',interact:async({page})=>{
+    const library=page.locator('#exercise-library')
+    await library.getByLabel('Body region').selectOption('knee')
+    await library.getByRole('button',{name:'Search exercises'}).click()
+    await page.waitForURL(url=>url.searchParams.get('region')==='knee'&&!url.searchParams.has('page'))
+    assert.match(await library.innerText(),/Showing 1–100 of 113 matching exercises/)
+   }},
    {name:'library-csv-media-import',path:'/app/clients/'+patient.id,cookie:priya.cookie,open:'Import practice exercises with images',selector:'form[action*="exercise.library.import"]'},
    {name:'library-patient-spanish',path:'/portal/home',cookie,selector:'#program'}])
  }finally{await h.close()}
