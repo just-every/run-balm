@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
+import { chartFixture } from './chart-template-journey.mjs'
 import { clinic, pastVisit } from './clinic.mjs'
 import { portalLogin } from './portal-billing.mjs'
 import { viewportProof } from './viewport-proof.mjs'
+
+async function bytes(h, path, cookie) {
+ const response = await h.mf.dispatchFetch(h.origin + path, { headers: { cookie } })
+ assert.equal(response.status, 200)
+ return Buffer.from(await response.arrayBuffer())
+}
 
 export async function letterFixture(h) {
  await h.finishSetup()
@@ -14,7 +21,6 @@ export async function letterFixture(h) {
  return {priya,other,patient,episode,note}
 }
 export async function letterJourney(h) {
- const bytes=async(path,cookie)=>{const r=await h.mf.dispatchFetch(h.origin+path,{headers:{cookie}});assert.equal(r.status,200);return Buffer.from(await r.arrayBuffer())}
  const {priya,other,patient,episode,note}=await letterFixture(h)
  const desk=await h.staff('Letterdesk','reception')
  const biller=await h.staff('Letterbiller','biller')
@@ -23,6 +29,7 @@ export async function letterJourney(h) {
  assert.equal((await h.send('/api/balm/agent/command',{name:'letter.prepare',input:{noteId:note.id}},'',{authorization:'Bearer '+agent.token})).status,403)
  await h.cmd('letter.prepare',{noteId:note.id},desk.cookie,403)
  await h.cmd('letter.prepare',{noteId:note.id},other.cookie,404)
+ await h.cmd('letter.prepare',{noteId:note.id,kind:'discharge'},priya.cookie,400)
  const unsigned=await h.cmd('note.write',{clientId:patient.id,body:'Unreviewed private draft.'},priya.cookie)
  await h.cmd('letter.prepare',{noteId:unsigned.id},priya.cookie,404)
  const pageBefore=await h.send('/app/clients/'+patient.id,undefined,priya.cookie)
@@ -43,7 +50,7 @@ export async function letterJourney(h) {
  await h.cmd('letter.deliver',{...letter,attest:true},priya.cookie,409)
  const reviewed=await h.send('/api/balm/letters/'+letter.id+'.pdf',undefined,priya.cookie)
  assert.equal(reviewed.status,200);assert.match(reviewed.text,/walking tolerance/)
- const reviewedBytes=await bytes('/api/balm/letters/'+letter.id+'.pdf',priya.cookie)
+ const reviewedBytes=await bytes(h,'/api/balm/letters/'+letter.id+'.pdf',priya.cookie)
  await viewportProof(h,[{name:'CHART-011-review',path:'/app/clients/'+patient.id,cookie:priya.cookie,selector:'#clinical-letters',open:'Review and edit letter'}])
  const reviewPage=await h.send('/app/clients/'+patient.id,undefined,priya.cookie)
  const deliverAction=reviewPage.text.match(/action="([^"]*name=letter.deliver[^"]*)"/)[1].replaceAll('&amp;','&')
@@ -55,12 +62,12 @@ export async function letterJourney(h) {
  assert.ok(deliveryAudit.some(a=>a.action==='letter.portal_delivered'&&a.subject_id===letter.id))
  const original=await h.send('/api/balm/chart-documents/'+sent.documentId,undefined,priya.cookie)
  assert.equal(original.text,reviewed.text)
- assert.deepEqual(await bytes('/api/balm/chart-documents/'+sent.documentId,priya.cookie),reviewedBytes)
+ assert.deepEqual(await bytes(h,'/api/balm/chart-documents/'+sent.documentId,priya.cookie),reviewedBytes)
  await h.cmd('letter.edit',{...changed,body:'Replace the original'},priya.cookie,409)
  await h.cmd('letter.deliver',{...changed,attest:true},priya.cookie,409)
  await h.cmd('note.addendum',{id:note.id,body:'Later chart change: flexion is now 120 degrees.'},priya.cookie)
  assert.equal((await h.send('/api/balm/chart-documents/'+sent.documentId,undefined,priya.cookie)).text,original.text)
- assert.deepEqual(await bytes('/api/balm/chart-documents/'+sent.documentId,priya.cookie),reviewedBytes)
+ assert.deepEqual(await bytes(h,'/api/balm/chart-documents/'+sent.documentId,priya.cookie),reviewedBytes)
  const history=await h.send('/api/balm/clients/'+patient.id+'/history?historyType=progress_letter&historyEpisode='+episode.id+'&historyText=walking',undefined,priya.cookie)
  assert.deepEqual(history.value.entries.map(e=>e.id),[sent.documentId]);assert.equal(history.value.entries[0].episodeId,episode.id)
  const another=await h.cmd('episode.open',{clientId:patient.id,title:'Unrelated shoulder',start:'direct_access'})
@@ -78,7 +85,7 @@ export async function letterJourney(h) {
  assert.equal((await h.send('/api/balm/chart-documents/'+sent.documentId,undefined,other.cookie)).status,404)
  const download='/portal/letters/'+sent.documentId+'.pdf'
  assert.equal((await h.send(download,undefined,cookie)).text,original.text)
- assert.deepEqual(await bytes(download,cookie),reviewedBytes)
+ assert.deepEqual(await bytes(h,download,cookie),reviewedBytes)
  const foreign=await h.cmd('client.save',{firstName:'Other',lastName:'Patient',email:'foreign-letter@patient.example'})
  const foreignCookie=await portalLogin(h,'foreign-letter@patient.example')
  assert.equal((await h.send(download,undefined,foreignCookie)).status,404)
@@ -102,4 +109,108 @@ export async function letterJourney(h) {
  await h.cmd('letter.deliver',{...pending,attest:true},priya.cookie,403)
  assert.equal((await h.send('/api/balm/letters/'+pending.id+'.pdf',undefined,priya.cookie)).status,403)
  return {patient,letter,sent,original:original.text}
+}
+
+export async function dischargeFixture(h, priya, service) {
+ const patient = await h.cmd('client.save', { firstName: 'Discharge', lastName: 'Patient', email: 'discharge@patient.example' })
+ const referral = await h.cmd('case.open', {
+  clientId: patient.id, receivedOn: '2026-01-01', source: 'physician', referringFirst: 'Avery', referringLast: 'Reed',
+  referringNpi: '1609000009', episodeTitle: 'Right knee rehabilitation',
+ })
+ const visit = await pastVisit(h, patient.id, priya, service.id, h.owner, 3, { episodeId: referral.episodeId })
+ await h.cmd('appointment.attend', { id: visit }, priya.cookie)
+ const clinical = chartFixture('discharge')
+ clinical.sections.final_measures = 'Climbs stairs independently and without a rail.'
+ clinical.clinical.goals[0].status = 'met'
+ const note = await h.cmd('note.write', { clientId: patient.id, appointmentId: visit, template: 'pt.discharge', ...clinical }, priya.cookie)
+ await h.cmd('note.measure', { noteId: note.id, kind: 'score', name: 'LEFS', value: '74', unit: 'points' }, priya.cookie)
+ await h.cmd('note.sign', { id: note.id, revision: 1, signature: 'Priya', credentials: 'PT', attest: true }, priya.cookie)
+ await h.cmd('episode.close', { id: referral.episodeId, reason: 'Goals met' }, priya.cookie)
+ return { patient, referral, note }
+}
+
+export async function dischargeJourney(h) {
+ await h.finishSetup()
+ const { service, practitioners: [priya, other] } = await clinic(h, ['Priya', 'Other'])
+ const desk = await h.staff('Dischargedesk', 'reception')
+ const { patient, referral, note } = await dischargeFixture(h, priya, service)
+ const decoy = await h.cmd('case.open', {
+  clientId: patient.id, receivedOn: '2026-02-01', source: 'other_provider', referringFirst: 'Decoy', referringLast: 'Provider',
+  episodeTitle: 'Unrelated open episode',
+ })
+ const pagePath = '/app/clients/' + patient.id
+ const filePath = '/api/balm/clients/' + patient.id
+ const prepare = { noteId: note.id, kind: 'discharge' }
+ await h.cmd('letter.prepare', prepare, desk.cookie, 403)
+ await h.cmd('letter.prepare', prepare, other.cookie, 404)
+ const action = (html, name) => html.match(new RegExp('action="([^"]*name=' + name.replace('.', '\\.') + '[^"]*)"'))[1].replaceAll('&amp;', '&')
+ const before = await h.send(pagePath, undefined, priya.cookie)
+ const dischargeForm = before.text.match(/<summary>Prepare discharge summary<\/summary>(.*?)<\/details>/)[1]
+ assert.match(dischargeForm, /name="kind" value="discharge"/)
+ assert.ok(dischargeForm.includes(note.id))
+ assert.equal((await h.form(action(dischargeForm, 'letter.prepare'), prepare, priya.cookie)).status, 303)
+ const file = async (cookie = priya.cookie) => (await h.send(filePath, undefined, cookie)).value
+ const [draft] = (await file()).letters
+ const letter = { id: draft.id, sha256: draft.sha256 }
+ const preview = '/api/balm/letters/' + letter.id + '.pdf'
+ const recipient = 'Avery Reed (NPI 1609000009)'
+ assert.equal(JSON.parse(draft.snapshot).recipient, recipient)
+ assert.equal(draft.episode_id, referral.episodeId)
+ assert.equal(draft.document_id, null)
+ const review = await h.send(preview, undefined, priya.cookie)
+ assert.equal(review.status, 200)
+ assert.equal(review.headers.get('content-type'), 'application/pdf')
+ assert.match(review.text, /Discharge summary/)
+ assert.match(review.text, /Avery Reed.*1609000009/)
+ assert.match(review.text, /Climbs stairs independently/)
+ assert.match(review.text, /LEFS: 74 points/)
+ assert.match(review.text, /Goal status/)
+ assert.doesNotMatch(review.text, /Decoy Provider/)
+ const attest = { ...letter, attest: true }
+ assert.equal((await h.send(preview, undefined, desk.cookie)).status, 403)
+ await h.cmd('letter.handoff', attest, desk.cookie, 403)
+ await h.cmd('letter.handoff', attest, other.cookie, 404)
+ await h.cmd('letter.handoff', letter, priya.cookie, 400)
+ await h.cmd('letter.deliver', attest, priya.cookie, 400)
+ const revised = await h.cmd('letter.edit', { ...letter, body: draft.body + '\nHome program reviewed at discharge.' }, priya.cookie)
+ await h.cmd('letter.handoff', attest, priya.cookie, 409)
+ const reviewedBytes = await bytes(h, preview, priya.cookie)
+ assert.match(reviewedBytes.toString(), /Home program reviewed at discharge/)
+ const handoffPage = await h.send(pagePath, undefined, priya.cookie)
+ assert.ok(handoffPage.text.includes('Download PDF to review and print'))
+ assert.ok(handoffPage.text.includes('handed a printed copy to ' + recipient))
+ assert.equal((await h.form(action(handoffPage.text, 'letter.handoff'), { ...revised, attest: 'on' }, priya.cookie)).status, 303)
+ const [handed] = (await file()).letters
+ assert.equal(handed.channel, 'print')
+ assert.equal(handed.delivered_by, priya.email)
+ assert.ok(Number.isFinite(Date.parse(handed.delivered_at)))
+ assert.equal(handed.sha256, revised.sha256)
+ const receipt = (await h.send(pagePath, undefined, priya.cookie)).text
+ assert.ok(receipt.includes('Print handoff recorded') && receipt.includes(recipient) && receipt.includes(priya.email))
+ assert.ok((await file(h.owner)).audit.some(a => a.action === 'letter.print_handoff' && a.subject_id === draft.id && a.actor_email === priya.email))
+ await h.cmd('letter.handoff', { ...revised, attest: true }, priya.cookie, 409)
+ await h.cmd('letter.edit', { ...revised, body: 'Replace the reviewed original' }, priya.cookie, 409)
+ const historyPath = filePath + '/history?historyType=discharge_summary'
+ const history = await h.send(historyPath + '&historyEpisode=' + referral.episodeId + '&historyText=Avery+Reed', undefined, priya.cookie)
+ assert.equal(history.status, 200)
+ assert.equal(history.value.total, 1)
+ const [entry] = history.value.entries
+ assert.deepEqual([entry.id, entry.title, entry.episodeId], [handed.document_id, 'Discharge summary', referral.episodeId])
+ assert.equal((await h.send(historyPath + '&historyEpisode=' + decoy.episodeId, undefined, priya.cookie)).value.total, 0)
+ assert.deepEqual(await bytes(h, entry.url, priya.cookie), reviewedBytes)
+ await h.cmd('note.addendum', { id: note.id, body: 'Later chart update: reviewed the home program by phone.' }, priya.cookie)
+ assert.deepEqual(await bytes(h, entry.url, priya.cookie), reviewedBytes)
+ assert.deepEqual(await bytes(h, entry.url, h.owner), reviewedBytes)
+ assert.equal((await h.send(historyPath, undefined, desk.cookie)).status, 403)
+ assert.equal((await h.send(entry.url, undefined, desk.cookie)).status, 403)
+ assert.ok(!(await h.send(pagePath, undefined, desk.cookie)).text.includes('Record print handoff'))
+ const portal = await portalLogin(h, 'discharge@patient.example')
+ const portalCopy = '/portal/letters/' + handed.document_id + '.pdf'
+ assert.ok(!(await h.send('/portal/home', undefined, portal)).text.includes(portalCopy))
+ assert.equal((await h.send(portalCopy, undefined, portal)).status, 404)
+ const reason = 'Urgent review of prior discharge during coverage'
+ await h.cmd('chart.break_glass', { clientId: patient.id, reason }, other.cookie)
+ assert.deepEqual(await bytes(h, entry.url, other.cookie), reviewedBytes)
+ assert.ok((await file(h.owner)).audit.some(a => a.action === 'chart.document_downloaded' && a.subject_id === entry.id && a.detail.includes(reason)))
+ await viewportProof(h, [{ name: 'CHART-011-discharge-handoff', path: pagePath, cookie: priya.cookie, selector: '#clinical-letters' }])
 }

@@ -4,7 +4,7 @@ import { inboxCommand, inboxFor } from './cases/inbox'
 import { saveClient } from './domain/clients'
 import { hostingCommand } from './domain/hosting'
 import { previewRetailDestruction, destroyRetailRecords } from './retention/retail'
-import { prepareLetter, editLetter, deliverLetter, lettersFor, previewLetter } from './charting/letters'
+import { prepareLetter, editLetter, deliverLetter, recordPrintHandoff, lettersFor, previewLetter } from './charting/letters'
 import { readinessCommand, readinessState } from './domain/readiness'
 import { bookingPaymentResponse } from './payments/booking-prepayment'
 import { accountingCommand, accountingView } from './payments/accounting'
@@ -193,6 +193,7 @@ async function execute(request: Request, env: Bindings, who: Actor, name: string
   if (name === 'letter.prepare') return prepareLetter(env.DB,who,input)
   if (name === 'letter.edit') return editLetter(env.DB,who,input)
   if (name === 'letter.deliver') return deliverLetter(env.DB,who,input)
+  if (name === 'letter.handoff') return recordPrintHandoff(env.DB,who,input)
   if (name === 'chart.document.upload') return uploadDocument(env.DB, who, input)
   if (name.startsWith('episode.')) return episodeCommand(env.DB, who, name, input)
   if (name.startsWith('referral.')) return referralCommand(env.DB, who, name, input)

@@ -909,3 +909,8 @@ test('CHART-011: clinician reviews and delivers a fixed progress original with e
  const {letterJourney}=await import('./clinical-letter-journey.mjs')
  await letterJourney(h)
 }, {browserHttps:!!process.env.BALM_UI_SCREENSHOTS}))
+
+test('CHART-011: clinician records a referring-provider print handoff and retrieves the fixed discharge summary from its episode', () => run(async h => {
+ const {dischargeJourney} = await import('./clinical-letter-journey.mjs')
+ await dischargeJourney(h)
+}, {browserHttps:!!process.env.BALM_UI_SCREENSHOTS}))
