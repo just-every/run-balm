@@ -156,19 +156,15 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const libraryCsv='title,title_es,instructions,instructions_es,discipline,region,position,equipment,sets,reps,hold_seconds,frequency,media\nArchive practice exercise,Ejercicio de archivo,Move as directed.,Muévase según la indicación.,ot,hand,seated,none,1,5,0,Daily,archive.png'
     await h.cmd('exercise.library.import',{csv:libraryCsv,media:{'archive.png':card},rights:true},priya.cookie)
     const tie = signedTie ? await prepareSignedTie(h) : null
-    const faxBytes = mriReport('Synthetic archived referral', 'File the original with the referred episode.')
-    const fax = await h.cmd('case.open', { clientId: maya.id, receivedOn: '2026-10-01', referringFirst: 'Archive', referringLast: 'Provider',
-      episodeTitle: 'Archived referral episode', faxConfirmed: true, attachmentName: 'archived-referral.pdf',
-      attachment: 'data:application/pdf;base64,' + faxBytes.toString('base64') })
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,fax,faxBytes,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,fax,faxBytes,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -250,15 +246,45 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       }
       const original=await restoredClinic.mf.dispatchFetch(restoredClinic.origin+search.value.entries[0].url,{headers:{cookie}})
       assert.deepEqual(Buffer.from(await original.arrayBuffer()),mriReport())
-      const faxCase = (await restoredClinic.send('/api/balm/cases', undefined, cookie)).value.cases.find(c => c.referral.id === fax.id)
-      const faxHistory = await restoredClinic.send('/api/balm/clients/' + maya.id + '/history?historyType=referral&historyEpisode=' + fax.episodeId, undefined, clinicianCookie)
-      assert.ok(faxCase?.referralFaxUrl)
-      assert.deepEqual(faxHistory.value.entries.map(d => d.url), [faxCase.referralFaxUrl])
-      const restoredFax = await restoredClinic.mf.dispatchFetch(restoredClinic.origin + faxCase.referralFaxUrl, { headers: { cookie: clinicianCookie } })
-      assert.equal(restoredFax.status, 200)
-      assert.deepEqual(Buffer.from(await restoredFax.arrayBuffer()), faxBytes)
     }finally{await restoredClinic.close()}
   }finally{await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
+})
+
+test('REF-002: public CLI archive round trip preserves the referral fax and its episode history', { timeout: 240_000 }, async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'balm-fax-'))
+  const source = join(temporary, 'source'), restored = join(temporary, 'restored'), archive = join(temporary, 'fax.rer')
+  let h
+  try {
+    await checkout(source)
+    await checkout(restored, { migrate: true })
+    h = await harness({ root: source, migrate: true, codeSets: false })
+    const patient = await h.cmd('client.save', { firstName: 'Synthetic', lastName: 'Archived referral' })
+    const original = mriReport('Synthetic archived referral', 'File the original with the referred episode.')
+    const referral = await h.cmd('case.open', { clientId: patient.id, receivedOn: '2026-10-01', referringFirst: 'Archive', referringLast: 'Provider',
+      episodeTitle: 'Archived referral episode', faxConfirmed: true, attachmentName: 'archived-referral.pdf',
+      attachment: 'data:application/pdf;base64,' + original.toString('base64') })
+    const auth = h.auth
+    await h.close()
+    h = null
+
+    await command(source, ['export', '--output', archive, '--no-queue'])
+    await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
+    h = await harness({ root: restored, auth, codeSets: false })
+    const cookie = await h.signIn(h.auth.OWNER_EMAIL)
+    const cases = await h.send('/api/balm/cases', undefined, cookie)
+    assert.equal(cases.status, 200, cases.text)
+    const faxCase = cases.value.cases.find(c => c.referral.id === referral.id)
+    assert.ok(faxCase?.referralFaxUrl)
+    const history = await h.send('/api/balm/clients/' + patient.id + '/history?historyType=referral&historyEpisode=' + referral.episodeId, undefined, cookie)
+    assert.equal(history.status, 200, history.text)
+    assert.deepEqual(history.value.entries.map(d => d.url), [faxCase.referralFaxUrl])
+    const download = await h.mf.dispatchFetch(h.origin + faxCase.referralFaxUrl, { headers: { cookie } })
+    assert.equal(download.status, 200)
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), original)
+  } finally {
+    if (h) await h.close()
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  }
 })
 
 test('HIPAA-002 ERASE-001: public CLI erasure journals refuse both ordinary erasure and later destruction resurrection', {timeout:600_000},async()=>{

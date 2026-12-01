@@ -653,7 +653,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       if (path === '/app/action') {
         const name = url.searchParams.get('name') ?? ''
         const referralUpload = name === 'case.open' && request.headers.get('content-type')?.startsWith('multipart/form-data')
-        let input = (name.startsWith('message.') || name === 'chart.document.upload' || name === 'estimate.aeob.prepare' || referralUpload) ? await parseMessageInput(request) : await inputBody(request)
+        let input = (name.startsWith('message.') || name === 'chart.document.upload' || name === 'estimate.aeob.prepare' || referralUpload) ? await parseMessageInput(request, referralUpload ? 'application/pdf' : undefined) : await inputBody(request)
         if (name === 'session.signout') {
           const response = await operatorAuth(env).signOut(request)
           return new Response(null, { status: 303, headers: { ...headers, 'set-cookie': response.cookie, location: '/signin' } })

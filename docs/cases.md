@@ -4,6 +4,8 @@ The case agent follows each referral from authorization to paid claim. Open **Ca
 
 A case starts from a referral. In **Cases**, open **New referral** and choose the patient, the insurance policy the case bills (or self-pay), the date the referral arrived, the referring provider and their NPI, the diagnosis and what was ordered. Add the address this payer takes authorization requests at: Balm sends a request there only after a person approves it.
 
+If you’re the clinic owner, you can attach a fax PDF you already received (up to 1 MB). Confirm it matches the patient and referral before opening the case. Download the original from the case or find it under **Chart history** in the patient’s file. The fax follows the referral’s episode of care, even if you start the episode later. Treating clinicians can read it in chart history.
+
 The case covers the patient’s visits from the referral date until their next referral.
 
 ## Where each case stands

@@ -33,11 +33,11 @@ export function attachmentWrites(db: D1Database, messageId: string, upload: Uplo
     upload.id, messageId, upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest)] : []
 }
 
-export async function uploadField(file: File) {
+export async function uploadField(file: File, mime = file.type) {
   insist(file.size <= 1_000_000, 'attachment_too_large', 413)
   let binary = ''; const bytes = new Uint8Array(await file.arrayBuffer())
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return { attachment: `data:${file.type};base64,${btoa(binary)}`, attachmentName: file.name }
+  return { attachment: `data:${mime};base64,${btoa(binary)}`, attachmentName: file.name }
 }
 
 export async function attachmentRecord(db: D1Database, key: string) {

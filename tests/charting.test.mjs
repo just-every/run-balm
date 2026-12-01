@@ -535,17 +535,20 @@ test('REF-002: an owner files a received fax from Cases and clinical readers reo
   assert.match(action[2], /name="attachment".*application\/pdf/)
   assert.match(action[2], /name="faxConfirmed"/)
   const uploadPath = action[1].replaceAll('&amp;', '&')
-  const upload = async (cookie, fields, bytes = original, type = 'application/pdf') => {
+  const upload = async (cookie, fields, bytes = original, type = 'application/pdf', name = filename) => {
     const body = new FormData()
     for (const [key, value] of Object.entries({ ...referral, ...fields })) body.set(key, value)
-    body.set('attachment', new File([bytes], filename, { type }))
+    body.set('attachment', new File([bytes], name, { type }))
     const encoded = new Request(h.origin + uploadPath, { method: 'POST', body })
     return h.mf.dispatchFetch(h.origin + uploadPath, { method: 'POST', redirect: 'manual',
       headers: { origin: h.origin, cookie, 'content-type': encoded.headers.get('content-type') }, body: new Uint8Array(await encoded.arrayBuffer()) })
   }
 
+  const optional = await upload(h.owner, { referringLast: 'No fax' }, Buffer.alloc(0), 'application/octet-stream', '')
+  assert.equal(optional.status, 303, await optional.text())
   const before = (await cases()).length
   assert.equal((await upload(h.owner, { episodeTitle: 'Missing confirmation' })).status, 400)
+  assert.equal((await upload(h.owner, { faxConfirmed: 'on' }, Buffer.alloc(0))).status, 400)
   assert.equal((await upload(h.owner, { faxConfirmed: 'on', episodeTitle: 'Invalid file' }, Buffer.from('Invalid synthetic fax.'))).status, 400)
   assert.equal((await upload(h.owner, { faxConfirmed: 'on' }, Buffer.from(chartPhoto.split(',')[1], 'base64'), 'image/png')).status, 400)
   assert.equal((await upload(reception.cookie, { faxConfirmed: 'on' })).status, 403)
@@ -554,7 +557,7 @@ test('REF-002: an owner files a received fax from Cases and clinical readers reo
   assert.equal((await search({}, h.owner)).value.total, 0)
   assert.ok(!(await view(h, patient.id, h.owner)).episodes.some(e => ['Missing confirmation', 'Invalid file'].includes(e.title)))
 
-  const saved = await upload(h.owner, { faxConfirmed: 'on', episodeTitle: 'Referred knee treatment' })
+  const saved = await upload(h.owner, { faxConfirmed: 'on', episodeTitle: 'Referred knee treatment' }, original, 'application/octet-stream')
   assert.equal(saved.status, 303, await saved.text())
   assert.equal(saved.headers.get('location'), '/app/cases')
   const filed = (await cases()).find(c => c.referralFaxUrl)
