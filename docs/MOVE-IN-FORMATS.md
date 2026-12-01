@@ -44,11 +44,13 @@ Appointments, balances, charts and restricted clients’ separated records are n
 
 Sources: [Client details fields](https://support.simplepractice.com/hc/en-us/articles/13218379819661-Understanding-your-clients-and-appointments-reports), [report downloads](https://support.simplepractice.com/hc/en-us/articles/46494400564237-Exporting-your-reports), [complete export and separated data](https://support.simplepractice.com/hc/en-us/articles/207625506-Exporting-client-information-through-data-exports).
 
-## Jane: direct import is not available yet
+## Jane Patient List CSV
 
-Jane documents **Reports → Patient List → ⋯ → Export to Excel or CSV → Download CSV File**, but its public guides do not show the complete columns of the downloaded file. We could not verify those columns or obtain a native sample. Balm cannot yet promise a safe import. Keep your download unchanged; do not spend time reshaping it for Balm.
+With Full Access in Jane, open **Reports → Patient List → ⋯ → Export to Excel or CSV → Download CSV File**. In Balm, open **Move in**, choose **Jane**, and upload the CSV as downloaded. Choose the column for each field you want to bring over, including first and last names or a full name. Each patient needs a Jane patient number, a birth date or an email address. Select the format used for birth dates in the file.
 
-A patient-list sample with fictional details, preserving Jane’s original headers, is needed before direct import can be supported. Appointment, insurance, balance and chart downloads are also unsupported. Jane’s accounts-receivable report does not subtract account credits, so its total cannot safely become each patient’s opening balance.
+Review the mapped names and contact details, possible matches in Balm, omitted columns and patient totals before approving. Possible matches and ambiguous identities block the import. An unchanged repeat leaves the clinic and its original import journal intact.
+
+Keep the original export for other fields, including referral sources and assigned practitioners. Appointment, insurance, balance and chart downloads still need separate handling. The mapping workflow has been tested with a synthetic patient list. A current Jane account export has yet to be tested.
 
 Sources: [Jane’s patient reports](https://jane.app/guide/patients-reports), [CSV download instructions](https://jane.app/guide/send-an-email-to-all-patients), [Excel download instructions](https://jane.app/guide/exporting-reports-and-customizing-them-in-excel), [accounts receivable](https://jane.app/guide/accounts-receivable-report).
 
