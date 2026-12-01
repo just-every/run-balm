@@ -32,7 +32,7 @@ checks, and all four portability partitions stay in push coverage. The
 `owned-clean-start` browser journey stays in nightly coverage. No commands or
 assertions are removed by this workflow adoption.
 
-Push coverage uses eight shards. Source runs typecheck, then the Balm,
+Push coverage uses ten shards. Source runs typecheck, then the Balm,
 schedule, reminders, move-in and retention test files before its source and
 generated-contract checks. Those five whole files move from domain; their
 351.8 seconds in Verify 41718952920 balance its previously idle source runner.
@@ -40,7 +40,10 @@ Tests precede generated-view checks so stale lander-owned views cannot prevent
 product journeys from running. Portability core owns the general round trip and
 erasure journals; authorizations also owns the continuity and institutional
 originals round trips. Backups includes readiness and booking-prepayment
-archives; roles retains both jobs-preservation cases and the retail case.
+archives. Roles retains both jobs-preservation cases and the retail case.
+Portability chart runs the signed-plan scan, referral fax and Measure 182
+round trips. Portability operations runs the video visit, held remittance and
+Northwind client category round trips.
 Every archive case runs in exactly one partition with every existing assertion,
 test timeout retained. The job limit is 13 minutes for the measured reason
 below.

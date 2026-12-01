@@ -61,7 +61,23 @@
       "browser": false,
       "hosted": false,
       "commands": [
-        "node --test --test-concurrency=1 --test-name-pattern=\"^(?!(?:prior authorization|booking prepayments|retail and finance originals|denial appeal originals|COMM-003 SCHED-005:|institutional claim originals)).*public CLI (archive round trip|erasure journals)\" tests/archive.test.mjs"
+        "node --test --test-concurrency=1 --test-name-pattern=\"^(?!(?:prior authorization|booking prepayments|retail and finance originals|denial appeal originals|COMM-003 SCHED-005:|institutional claim originals|CHART-003:|REF-002:|REPORT-003:|TELE-001:|INS-007:|Northwind Freight:)).*public CLI (archive round trip|erasure journals)\" tests/archive.test.mjs"
+      ]
+    },
+    {
+      "name": "portability-chart",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "node --test --test-concurrency=1 --test-name-pattern=\"^(?:CHART-003:|REF-002:|REPORT-003:)\" tests/archive.test.mjs"
+      ]
+    },
+    {
+      "name": "portability-operations",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "node --test --test-concurrency=1 --test-name-pattern=\"^(?:TELE-001:|INS-007:|Northwind Freight:)\" tests/archive.test.mjs"
       ]
     },
     {

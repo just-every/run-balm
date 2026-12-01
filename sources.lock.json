@@ -7402,11 +7402,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "eaf41a7c7485c1f40bd187bc7d3ad056d2b2b891bd94bd3598ea2c6c3a29b856",
+      "sha256": "5cc725fb8e3ac7b536bb305cfdb240ce2b8867254475272030f01281563b1f77",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "41d1db8ffd3a9bf3a563b3f187b1d9fbb4df1ef0a691ee3a3ff39c2858bc31f0",
+      "sha256": "fb3cc688cb4e399260b0c56388b1f66ab11b830f3596b20fc2a2639a0afe25c3",
       "executable": false
     },
     "vite.config.ts": {
