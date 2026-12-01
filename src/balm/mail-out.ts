@@ -35,6 +35,10 @@ export async function sendIntake(env: Bindings, clientId: string, token: string,
   const row = await env.DB.prepare('SELECT c.email,c.first_name,s.clinic_name,s.time_zone FROM bm_clients c, bm_settings s WHERE c.id=?').bind(clientId).first<any>()
   if (!row) return 'no_email'
   const path = '/intake/' + token + (language ? '?lang=' + language : '')
+  if (language === 'es') {
+    return submissionDelivery(await dispatchPatientMail(env, to ?? row.email, `Su cita en ${row.clinic_name}: formulario de admisión`,
+      `Hola, ${row.first_name}:\n\nSu cita está reservada para el ${localTime(startAt, row.time_zone, 'es-US')}.\n\nComplete su formulario de admisión antes de la visita:\n${link(env, path)}\n\nEste enlace es privado.\n`, { clientId, appointmentIds, kind: 'intake' }))
+  }
   return submissionDelivery(await dispatchPatientMail(env, to ?? row.email, `Your appointment at ${row.clinic_name}: intake form`,
     `Hello ${row.first_name},\n\n${opening} for ${localTime(startAt, row.time_zone)}.\n\nPlease complete your intake form before your visit:\n${link(env, path)}\n\nThis link is private to you.\n`, { clientId, appointmentIds, kind: 'intake' }))
 }

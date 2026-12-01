@@ -8,18 +8,20 @@ import { customerFor } from './cards'
 import { stripeCall } from './stripe-api'
 import { receiptPdf } from './documents'
 import { h, money } from '../ui/shared'
+import { publicText } from '../ui/public-language'
+import { patientLanguageChoice, type PatientLanguage } from '../patient-language'
 
 const actor={email:'booking payment',role:'patient'}
 const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}
 const redirect=(location:string)=>new Response(null,{status:303,headers:{...headers,location}})
-const html=async(body:string,status=200)=>(await import('../ui')).renderPublic('booking-payment',{body},status)
+const intakeLanguage = (booking: Data) => patientLanguageChoice(JSON.parse(booking.visit_json).intakeLanguage)
 
 /** Attempted sessions keep holding the slot until Stripe confirms expiration or payment. */
 export function bookingHoldGuard(db:D1Database,v:Data){
  return guard(db,`NOT EXISTS(SELECT 1 FROM bm_booking_payments WHERE state='reserved' AND (expires_at>? OR attempted_at IS NOT NULL) AND id<>? AND start_at<? AND end_at>? AND (practitioner_id=? OR (? IS NOT NULL AND room_id=?)))`,now(),v.reservationId??'',v.endAt,v.startAt,v.practitionerId,v.roomId??null,v.roomId??null)
 }
 
-export async function reserveBooking(env:Bindings,db:D1Database,service:Data,visit:Data,input:Data,visitor:Data,writes:D1PreparedStatement[]){
+export async function reserveBooking(env:Bindings,db:D1Database,service:Data,visit:Data,input:Data,visitor:Data,writes:D1PreparedStatement[],language?:PatientLanguage){
  const connected=await stripeReady(env,db)
  const amount=Number(service.prepay_mode==='full'?service.price_cents:service.deposit_cents)
  insist(input.confirmPayment===true||input.confirmPayment==='on','confirm_the_booking_payment_amount')
@@ -33,7 +35,7 @@ export async function reserveBooking(env:Bindings,db:D1Database,service:Data,vis
   guard(db,'EXISTS(SELECT 1 FROM bm_services WHERE id=? AND version=? AND active=1)',service.id,service.version),
   guard(db,`EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND lower(email)=? AND erased_at IS NULL) AND (SELECT COUNT(*) FROM bm_clients WHERE lower(email)=? AND erased_at IS NULL)=1 AND NOT EXISTS(SELECT 1 FROM bm_guardian_grants WHERE email=? AND revoked_at IS NULL)`,visit.clientId,visitor.email,visitor.email,visitor.email),
   stmt(db,`INSERT INTO bm_card_payments(id,client_id,kind,amount_cents,status,created_by,created_at,updated_at) VALUES(?,?,'charge',?,'open',?,?,?)`,paymentId,visit.clientId,amount,visitor.email,at,at),
-  stmt(db,`INSERT INTO bm_booking_payments(id,client_id,payment_id,appointment_id,practitioner_id,service_id,room_id,start_at,end_at,price_cents,amount_cents,mode,visit_json,receipt_facts,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,reservationId,visit.clientId,paymentId,visit.id,visit.practitionerId,visit.serviceId,visit.roomId,visit.startAt,visit.endAt,service.price_cents,amount,service.prepay_mode,JSON.stringify(frozenVisit),JSON.stringify({clinic,patient:patientName}),at,expires),
+  stmt(db,`INSERT INTO bm_booking_payments(id,client_id,payment_id,appointment_id,practitioner_id,service_id,room_id,start_at,end_at,price_cents,amount_cents,mode,visit_json,receipt_facts,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,reservationId,visit.clientId,paymentId,visit.id,visit.practitionerId,visit.serviceId,visit.roomId,visit.startAt,visit.endAt,service.price_cents,amount,service.prepay_mode,JSON.stringify({...frozenVisit,intakeLanguage:language}),JSON.stringify({clinic,patient:patientName}),at,expires),
   stmt(db,'INSERT INTO bm_booking_payment_tokens(id,token_hash) VALUES(?,?)',reservationId,await sha256(token)),
   audit(db,visitor as any,'booking.payment_reserved',visit.clientId,reservationId,`${amount} cents explicitly confirmed; ${service.prepay_mode}`),
  ])
@@ -59,12 +61,16 @@ async function startCheckout(env:Bindings,db:D1Database,b:Data,authority:D1Prepa
   stmt(db,'UPDATE bm_booking_payments SET attempted_at=COALESCE(attempted_at,?),checkout_expires_at=COALESCE(checkout_expires_at,?) WHERE id=?',now(),new Date(Date.now()+31*60_000).toISOString(),b.id),
  ])
  const frozen=(await one(db,'SELECT checkout_expires_at FROM bm_booking_payments WHERE id=?',b.id))!
+ // Both entry points use the reserved language, so retries keep the same Stripe payload.
+ const spanish = intakeLanguage(b) === 'es'
+ const returnPath = spanish ? '/portal?lang=es' : '/portal/home'
  const session=await stripeCall(key,'POST','/checkout/sessions',{
   mode:'payment',customer,allowed_payment_method_types:['card'],client_reference_id:p.id,
+  ...(spanish ? {locale:'es'} : {}),
   expires_at:Math.floor(Date.parse(frozen.checkout_expires_at)/1000),
-  line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:b.amount_cents,product_data:{name:'Clinic booking payment'}}}],
+  line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:b.amount_cents,product_data:{name:spanish?'Pago de la cita':'Clinic booking payment'}}}],
   metadata:{balm_payment:p.id,balm_client:b.client_id},payment_intent_data:{metadata:{balm_payment:p.id,balm_client:b.client_id}},
-  success_url:env.AUTH_ORIGIN+'/portal/home',cancel_url:env.AUTH_ORIGIN+'/portal/home',
+  success_url:env.AUTH_ORIGIN+returnPath,cancel_url:env.AUTH_ORIGIN+returnPath,
  },`balm-booking-${p.id}`)
  insist(typeof session.url==='string'&&session.url.startsWith('https://checkout.stripe.com/'),'invalid_checkout_url',409)
  await commit(db,null,[stmt(db,'UPDATE bm_card_payments SET checkout_session=? WHERE id=? AND checkout_session IS NULL',session.id,p.id),stmt(db,'UPDATE bm_booking_payments SET checkout_url=? WHERE id=?',session.url,b.id)])
@@ -133,26 +139,35 @@ export async function recordBookingSucceeded(env:Bindings,db:D1Database,p:Data,i
 export async function bookingPaymentResponse(request:Request,env:Bindings):Promise<Response>{
  const {takeAddressRate,takePatientRate}=await import('../public-rates')
  const url=new URL(request.url),token=url.pathname.slice('/book/payment/'.length),db=env.DB
- if(request.method==='POST'&&request.headers.get('origin')!==env.AUTH_ORIGIN)return html('<h1>Cross-site request refused</h1>',403)
- if(!await takeAddressRate(env,request,'payment'))return html('<h1>Too many requests</h1>',429)
+ let language: PatientLanguage = 'en'
+ const t = (en:string, es:string) => publicText(language)(en, es)
+ const html = async (body:string,status=200) => (await import('../ui')).renderPublic('booking-payment',{body,language},status)
+ const missing = () => html(`<h1>${t('This booking link is unavailable','Este enlace de reserva no está disponible')}</h1>`,404)
+ const limited = () => html(`<h1>${t('Too many requests','Demasiadas solicitudes')}</h1>`,429)
+ if(request.method==='POST'&&request.headers.get('origin')!==env.AUTH_ORIGIN)return html(`<h1>${t('Cross-site request refused','Abra el formulario en el sitio de la clínica')}</h1>`,403)
+ if(!await takeAddressRate(env,request,'payment'))return limited()
  const b=/^[A-Za-z0-9_-]{32}$/.test(token)?await one(db,'SELECT b.* FROM bm_booking_payments b JOIN bm_booking_payment_tokens t ON t.id=b.id WHERE t.token_hash=?',await sha256(token)):null
- if(!b)return html('<h1>This booking link is unavailable</h1>',404)
+ if(!b)return missing()
+ language = intakeLanguage(b) ?? 'en'
+ const query = language === 'es' ? '?lang=es' : ''
+ const portal = `<a href="/portal${query}">${t('Open patient portal','Abrir el portal del paciente')}</a>`
  const tokenExpiry=b.attempted_at?Date.parse(b.attempted_at)+24*3600_000:Date.parse(b.expires_at)
- if(Date.now()>=tokenExpiry)return html('<h1>This booking link has expired</h1><p>Open your signed-in patient portal or contact the clinic to check the original payment.</p><a href="/portal">Open patient portal</a>',410)
+ if(Date.now()>=tokenExpiry)return html(`<h1>${t('This booking link has expired','Este enlace de reserva caducó')}</h1><p>${t('Open your signed-in patient portal or contact the clinic to check the original payment.','Inicie sesión en el portal del paciente o comuníquese con la clínica para consultar el pago original.')}</p>${portal}`,410)
  const client=await one(db,'SELECT id,email FROM bm_clients WHERE id=? AND erased_at IS NULL',b.client_id)
- if(!client)return html('<h1>This booking link is unavailable</h1>',404)
- if(!await takePatientRate(env,'payment',client as any))return html('<h1>Too many requests</h1>',429)
+ if(!client)return missing()
+ if(!await takePatientRate(env,'payment',client as any))return limited()
  let error=''
  try{
   const p=await one(db,'SELECT * FROM bm_card_payments WHERE id=?',b.payment_id)
   if(p?.checkout_session)await syncBookingCheckout(env,db,b.payment_id)
   const current=(await one(db,'SELECT * FROM bm_booking_payments WHERE id=?',b.id))!
-  if(current.state==='booked')return html('<h1>Your appointment is booked</h1><p>Your payment was confirmed once. Open your patient portal for the visit, intake and fixed payment receipt.</p><a href="/portal">Open patient portal</a>')
-  if(current.state==='review')return html('<h1>Your payment needs clinic review</h1><p>Payment was received, but your appointment could not be confirmed. Contact the clinic. No refund is sent automatically.</p><a href="/portal">Open patient portal</a>')
-  if(current.state==='closed'||(!b.attempted_at&&Date.parse(b.expires_at)<=Date.now()))return html('<h1>This reservation has expired</h1><p>No booking is confirmed. <a href="/book">Choose another time</a>.</p>')
+  if(current.state==='booked')return html(`<h1>${t('Your appointment is booked','Su cita está reservada')}</h1><p>${t('Your payment was confirmed once. Open your patient portal for the visit, intake and fixed payment receipt.','Se confirmó un solo pago. Abra el portal del paciente para ver la cita, el formulario de admisión y el recibo de pago.')}</p>${portal}`)
+  if(current.state==='review')return html(`<h1>${t('Your payment needs clinic review','La clínica debe revisar su pago')}</h1><p>${t('Payment was received, but your appointment could not be confirmed. Contact the clinic. No refund is sent automatically.','Recibimos el pago, pero no pudimos confirmar su cita. Comuníquese con la clínica. Los reembolsos no se envían automáticamente.')}</p>${portal}`)
+  if(current.state==='closed'||(!b.attempted_at&&Date.parse(b.expires_at)<=Date.now()))return html(`<h1>${t('This reservation has expired','Esta reserva caducó')}</h1><p>${t('No booking is confirmed.','La cita no está confirmada.')} <a href="/book${query}">${t('Choose another time','Elija otro horario')}</a>.</p>`)
   if(request.method==='POST')return redirect(await startCheckout(env,db,current))
- }catch(e){error='Payment could not be confirmed. Keep this link and contact the clinic if needed. An uncertain payment is never charged with a new payment identity.'}
- return html(`<h1>Confirm your booking payment</h1>${error?`<p role="alert">${h(error)}</p>`:''}<p>${b.mode==='full'?'Full prepayment':'Deposit'}: <strong>${money(b.amount_cents)}</strong> toward a ${money(b.price_cents)} visit.</p><p>Your appointment is confirmed after the provider confirms payment. This reservation holds your time while Checkout is open. Closing Checkout does not confirm a visit.</p><form method="post"><button type="submit">Continue to secure payment</button></form><p><a href="${h(url.pathname)}">Check payment status</a></p>`)
+ }catch{error=t('Payment could not be confirmed. Keep this link and contact the clinic if needed. An uncertain payment is never charged with a new payment identity.','No se pudo confirmar el pago. Guarde este enlace y, si es necesario, comuníquese con la clínica. Si el resultado del pago es incierto, no se genera un nuevo cargo.')}
+ const mode = b.mode==='full' ? t('Full prepayment','Pago anticipado completo') : t('Deposit','Depósito')
+ return html(`<h1>${t('Confirm your booking payment','Confirme el pago de su cita')}</h1>${error?`<p role="alert">${h(error)}</p>`:''}<p>${mode}: <strong>${money(b.amount_cents)}</strong> ${t('toward a','para una visita de')} ${money(b.price_cents)}${t(' visit.','.')}</p><p>${t('Your appointment is confirmed after the provider confirms payment. This reservation holds your time while Checkout is open. Closing Checkout does not confirm a visit.','Su cita se confirma cuando el proveedor confirma el pago. El horario queda reservado mientras el formulario de pago está abierto. Cerrar el formulario no confirma la cita.')}</p><form method="post"><button type="submit">${t('Continue to secure payment','Continuar al pago seguro')}</button></form><p><a href="${h(url.pathname)}">${t('Check payment status','Consultar el estado del pago')}</a></p>`)
 }
 
 export async function portalBookingPayment(env:Bindings,patient:import('../portal/auth').Patient,input:Data){

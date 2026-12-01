@@ -41,4 +41,32 @@ export function insuranceCapture(data: any) {
     + file(t, 'identityPhoto', t('Photo ID', 'Documento de identidad con foto')) + '</fieldset>'
 }
 
-export const insuranceCaptureScript = `(()=>{const policies=[...document.querySelectorAll('[data-intake-policy]')];if(!policies.length)return;const form=policies[0].closest('form');const update=()=>{const primary=form.elements.insurancePayerId;form.elements.secondaryPayerId.disabled=!primary.value;let any=false;for(const box of policies){const prefix=box.dataset.intakePolicy,payer=form.elements[prefix+'PayerId'],active=!payer.disabled&&!!payer.value;any=any||active;const dependent=form.elements[prefix+'Relationship'].value!=='self';for(const input of box.querySelectorAll('[data-policy-fields] input,[data-policy-fields] select')){const subscriber=input.closest('[data-subscriber]');input.disabled=!active||!!subscriber&&!dependent;input.required=!input.disabled&&(input.hasAttribute('data-insurance-required')||input.hasAttribute('data-subscriber-required'))}box.querySelector('[data-subscriber]').open=active&&dependent}for(const input of form.querySelectorAll('[data-insurance-shared] input,[data-insurance-shared] select')){input.disabled=!any;input.required=any&&input.hasAttribute('data-insurance-required')}form.elements.identityPhoto.required=any};form.addEventListener('change',update);update()})();`
+export const insuranceCaptureScript = `(()=>{
+  const policies=[...document.querySelectorAll('[data-intake-policy]')];
+  if(!policies.length)return;
+  const form=policies[0].closest('form');
+  const update=()=>{
+    form.elements.secondaryPayerId.disabled=!form.elements.insurancePayerId.value;
+    let any=false;
+    for(const box of policies){
+      const prefix=box.dataset.intakePolicy,payer=form.elements[prefix+'PayerId'];
+      const active=!payer.disabled&&!!payer.value,dependent=form.elements[prefix+'Relationship'].value!=='self';
+      any=any||active;
+      for(const input of box.querySelectorAll('[data-policy-fields] input,[data-policy-fields] select')){
+        input.disabled=!active||!!input.closest('[data-subscriber]')&&!dependent;
+        input.required=!input.disabled&&(input.hasAttribute('data-insurance-required')||input.hasAttribute('data-subscriber-required'));
+      }
+      box.querySelector('[data-subscriber]').open=active&&dependent;
+    }
+    for(const input of form.querySelectorAll('[data-insurance-shared] input,[data-insurance-shared] select')){
+      input.disabled=!any;
+      input.required=any&&input.hasAttribute('data-insurance-required');
+    }
+    const identity=form.elements.identityPhoto;
+    identity.required=any;
+    // Removing the payer makes ID optional again, including after Spanish native validation.
+    if(!any)identity.setCustomValidity('');
+  };
+  form.addEventListener('change',update);
+  update();
+})();`

@@ -24,7 +24,7 @@ export function patientPolicies(policies: any[], language: PatientLanguage = 'en
     const title = translated ? 'Consentimiento para el tratamiento' : p.title
     const original = `<div style="white-space:pre-wrap"${translated ? ' lang="en"' : ''}>${h(p.body)}</div>`
     const body = translated
-      ? '<p>Autorizo a la clínica a prestarme los servicios de terapia que hemos hablado. Reconozco que la clínica guarda mis respuestas del formulario de admisión y mi expediente de tratamiento para brindarme atención. He tenido la oportunidad de hacer preguntas. Con mi firma a continuación, confirmo esta declaración.</p><details><summary>Texto original en inglés que se conserva en el PDF</summary>' + original + '</details>'
+      ? '<p>Doy mi consentimiento para que la clínica me preste los servicios de terapia que se han comentado conmigo. Reconozco que la clínica guarda mis respuestas del formulario de admisión y mi expediente de tratamiento para brindarme atención. He tenido la oportunidad de hacer preguntas. Al firmar a continuación, confirmo que deseo firmar este reconocimiento.</p><details><summary>Texto original en inglés que se conserva en el PDF</summary>' + original + '</details>'
       : original
     return `<article class="entry"><h3>${h(title)} · ${t('version', 'versión')} ${p.version}</h3>${body}${hidden(policyField(p.kind, 'Version'), p.id)}`
       + (optionalPolicy(p.kind) ? select(policyField(p.kind, 'Accepted'), t(`${title} decision`, `Su decisión sobre ${title}`), [

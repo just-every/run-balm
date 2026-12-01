@@ -27,6 +27,7 @@ import { receiptPdf, statementPdf, superbillPdf } from '../payments/documents'
 import { ledger } from '../payments/ledger'
 import { patientActor, portalGuard, portalToken, type Patient } from './auth'
 import { exerciseProgress, patientExercises } from './programs'
+import { patientLanguageChoice } from '../patient-language'
 
 /** The session's client id is the only patient selector accepted by portal reads. */
 export async function portalHome(env: Bindings, patient: Patient, setupId?: string | null) {
@@ -75,7 +76,10 @@ async function intakeOpen(db: D1Database, patient: Patient, input: Data) {
     stmt(db, 'UPDATE bm_appointments SET intake_token_hash=? WHERE id=?', await sha256(token), appointmentId),
     audit(db, guardianActor(patient), 'intake.opened', patient.clientId, appointmentId),
   ])
-  return { redirect: '/intake/' + token }
+  const booking = await one(db, `SELECT json_extract(visit_json,'$.intakeLanguage') AS language FROM bm_booking_payments
+    WHERE appointment_id=? AND client_id=? AND state='booked'`, appointmentId, patient.clientId)
+  const language = patientLanguageChoice(booking?.language)
+  return { redirect: '/intake/' + token + (language ? '?lang=' + language : '') }
 }
 
 /** Patient sessions and private links share the immutable message writer. */

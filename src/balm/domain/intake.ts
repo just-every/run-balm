@@ -69,12 +69,14 @@ export async function submitIntake(db: D1Database, token: unknown, input: Data, 
   const patient = { email: 'intake link holder', role: 'client' }
   const language = metadata.language
   await commit(db, null, [
-    guard(db, "NOT EXISTS(SELECT 1 FROM bm_intake_responses WHERE appointment_id=?) AND EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND status='booked' AND end_at>?)", appointment.id, appointment.id, at),
+    guard(db, `NOT EXISTS(SELECT 1 FROM bm_intake_responses WHERE appointment_id=?)
+      AND EXISTS(SELECT 1 FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id
+        WHERE a.id=? AND a.intake_token_hash=? AND a.client_id=? AND a.status='booked' AND a.end_at>? AND c.erased_at IS NULL)`,
+      appointment.id, appointment.id, appointment.intake_token_hash, appointment.client_id, at),
     guard(db, 'EXISTS(SELECT 1 FROM bm_appointments a WHERE a.id=? AND '+chosenFormSql('a.service_id')+'=?)', appointment.id,form.id),
     stmt(db, 'INSERT INTO bm_intake_responses(id,appointment_id,client_id,form_id,answers,submitted_at,scores) VALUES(?,?,?,?,?,?,?)', responseId, appointment.id, appointment.client_id, form.id, JSON.stringify(answers), at,JSON.stringify(scores)),
     ...records,
     ...(language ? [
-      guard(db, 'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL)', appointment.client_id),
       stmt(db, 'UPDATE bm_clients SET portal_language=? WHERE id=?', language, appointment.client_id),
       audit(db, patient, 'portal.language_chosen', appointment.client_id, null, language),
     ] : []),

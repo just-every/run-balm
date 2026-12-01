@@ -380,7 +380,7 @@ async function publicResponse(request: Request, env: Bindings, path: string): Pr
         input = await inputBody(request)
         if (!await takeEmailRate(env, 'booking', typeof input.email === 'string' ? input.email : '')) return renderPublic('missing', { language, error: rateMessage(language) }, 429)
         if (input.website) fail('booking_refused', 400) // A filled hidden field is a bot.
-        const booked = await bookOnline(env.DB, input, env)
+        const booked = await bookOnline(env.DB, input, env, languageChoice)
         if(booked.paymentToken)return redirect('/book/payment/'+booked.paymentToken)
         const intake = await bookedIntake(env.DB, booked.clientId, booked.appointmentId, booked.startAt, [booked.appointmentId])
         const mail = intake === 'ask' ? await sendIntake(env, booked.clientId, booked.token, booked.startAt, undefined, [booked.appointmentId], booked.email, languageChoice)
@@ -470,7 +470,11 @@ async function publicResponse(request: Request, env: Bindings, path: string): Pr
     } catch (error) {
       const failure = publicFailure(error, language)
       if (failure.status === 404) return renderPublic('missing', { language }, 404)
-      const view = await intakeView(env.DB, intake[1])
+      const view = await intakeView(env.DB, intake[1]).catch(error => {
+        if (message(error).status === 404) return null
+        throw error
+      })
+      if (!view) return renderPublic('missing', { language }, 404)
       return renderPublic('intake', { ...view, ...pageOptions, cardEntry: await cardEntryView(env, view.appointment.client_id, 'intake'), error: failure.text }, failure.status)
     }
   }

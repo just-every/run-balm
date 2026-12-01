@@ -15,7 +15,7 @@ Automated checking uses pinned `axe-core@4.11.0`, running its `wcag2a`, `wcag2aa
 | Private intake | English and Spanish UI and shipped questions. Clinic-authored text is retained. | NOT RUN | Pass: Spanish in Chromium at 390 px | NOT RUN | NOT RUN | Spanish browser and server errors with keyboard recovery passed. Timing review pending. |
 | Consent and renewal | English, practice-authored documents | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Reminder visit and reply | English | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| Payment and statement pages and PDFs | English | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Payment and statement pages and PDFs | The public booking payment page is bilingual. Spanish bookings request Spanish Stripe Checkout and open Spanish intake from the patient portal. Other payment and statement pages and PDFs are English. | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | Record and program PDFs | English text; print illustrations incomplete | NOT RUN (PDF) | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 
 The automated keyboard journey in `tests/spanish-booking-browser.mjs` selects Spanish from `/book`, books and signs private intake using the keyboard, and checks that the receipt remains Spanish after the redirect.
