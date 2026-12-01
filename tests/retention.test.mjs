@@ -3,10 +3,12 @@ import { continuityFixture } from './continuity-journey.mjs'
 import { cutoverInvoices } from './movein-reconciliation-journey.mjs'
 import { historicalInbox } from './inbox-journey.mjs'
 import { fakeProviders } from './fakes/stripe.mjs'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { run } from './harness.mjs'
 import { clinic, pastVisit } from './clinic.mjs'
+import { mriReport } from './chart-document-fixtures.mjs'
 
 const policy = {state:'AZ',adultYears:6,minorYears:6,payerYears:0,majorityAge:18}
 const file = async(h,id) => (await h.send('/api/balm/clients/'+id,undefined,h.owner)).value
@@ -316,6 +318,17 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   await assert.rejects(h.db.prepare('DELETE FROM bm_institutional_visits WHERE id=?').bind(institutionalVisit).run(),/institutional_visit_requires_retention_review/)
   await assert.rejects(h.db.prepare("UPDATE bm_claim_batches SET body='changed' WHERE id=?").bind(institutionalBatch).run(),/institutional_batch_original_fixed/)
   const historicalReferral=await h.cmd('case.open',{clientId:patient.id,policyId:releasePolicy.id,receivedOn:'1990-01-01',referringFirst:'Historical',referringLast:'Physician'})
+  const historicalFax=crypto.randomUUID()
+  const faxBytes=mriReport('Synthetic historical referral','An original filed before the retention cutoff.')
+  const faxBase64=faxBytes.toString('base64')
+  const faxDigest=createHash('sha256').update(faxBase64).digest('hex')
+  await h.db.prepare(`INSERT INTO bm_chart_documents(id,client_id,referral_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by)
+    VALUES(?,?,?,'Received referral fax','referral','1990-01-01','','historical-referral.pdf','application/pdf',?,?,?,'1990-01-02T03:00:00.000Z',?)`).bind(historicalFax,patient.id,historicalReferral.id,faxBytes.length,faxBase64,faxDigest,h.auth.OWNER_EMAIL).run()
+  const faxUrl='/api/balm/chart-documents/'+historicalFax
+  const faxDownload=await h.mf.dispatchFetch(h.origin+faxUrl,{headers:{cookie:h.owner}})
+  assert.equal(faxDownload.status,200)
+  assert.deepEqual(Buffer.from(await faxDownload.arrayBuffer()),faxBytes)
+  await assert.rejects(h.db.prepare('DELETE FROM bm_chart_documents WHERE id=?').bind(historicalFax).run(),/documents_are_health_records/)
   const historicalRequest=crypto.randomUUID()
   // Immutable external-work originals from the same historical clinic fixture.
   await h.db.prepare("INSERT INTO bm_authorization_requests(id,client_id,referral_id,policy_id,note_id,plan_id,payload,pdf,sha256,prepared_at,prepared_by) VALUES(?,?,?,?,?,?,?,?,'synthetic-balm-8','1990-01-02T03:00:00.000Z',?)").bind(historicalRequest,patient.id,historicalReferral.id,releasePolicy.id,noteId,historicalPlan,JSON.stringify({patient:'Private historical patient'}),new Uint8Array(Buffer.from('%PDF-1.4 Private historical authorization packet')),h.auth.OWNER_EMAIL).run()
@@ -371,7 +384,7 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   for(const table of ['bm_authorization_requests','bm_authorization_submissions','bm_authorization_decisions'])assert.equal(preview.records[table],1)
   assert.equal(preview.records.bm_institutional_visits,1);assert.equal(preview.withdrawnClaimBatches,2,'both the professional 999 batch and institutional original are withdrawn')
   assert.equal(preview.records.bm_clinical_letters,1);assert.equal(preview.records.bm_letter_deliveries,1)
-  assert.equal(preview.records.bm_chart_documents,2)
+  assert.equal(preview.records.bm_chart_documents,3,'the referral fax, signed scan and clinical letter join the reviewed inventory')
   assert.equal(preview.records.bm_measures,1)
   assert.equal(preview.records.bm_membership_events,1)
   assert.equal(preview.records.bm_membership_cancellations,1);assert.equal(preview.records.bm_membership_settlements,1)
@@ -403,6 +416,8 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   for(const table of ['bm_authorization_requests','bm_authorization_submissions','bm_authorization_decisions'])assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM '+table).first()).n,0)
   for(const table of ['bm_clinical_letters','bm_letter_deliveries'])assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM '+table).first()).n,0)
   assert.equal((await h.send('/api/balm/chart-documents/'+historicalScan,undefined,h.owner)).status,404)
+  assert.equal((await h.send(faxUrl,undefined,h.owner)).status,404)
+  assert.equal(await h.db.prepare('SELECT id FROM bm_chart_documents WHERE id=?').bind(historicalFax).first(),null)
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_assistant_signed_notes WHERE note_id=?').bind(historicalDaily).first()).n,0)
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_assistant_supervision WHERE note_id=?').bind(historicalDaily).first()).n,0)
   assert.equal((await h.send('/api/balm/note-releases/'+released.id+'.pdf',undefined,h.owner)).status,404)

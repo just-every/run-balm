@@ -14,7 +14,7 @@ export function Ready() {
           <li><Icon name="form" /><p>PT evaluate and treat</p></li>
           <li><Icon name="stethoscope" /><p>{patient.complaint} · M25.561</p></li>
         </ul>
-        <p className="soft-pill sky">Faxed in · filed to case</p>
+        <p className="soft-pill sky">Received fax · filed to case</p>
       </article>
       <article className="card ready-eligibility">
         <header className="ready-head"><span className="chip-icon tone-sage"><Icon name="shieldCheck" /></span><h3 className="card-title">Eligibility<span className="tail-sep"> · </span><span className="tail">{patient.payer}</span></h3><p className="soft-pill green">Active</p></header>
@@ -37,7 +37,7 @@ export function Ready() {
       </article>
     </div>
     <Copy id="ready" eyebrow="Before the first visit" title={<>Ready before <br />she arrives.</>}>
-      The referral, insurance check and intake land in one case. {patient.first} fills in her forms from one link.
+      Attach a fax PDF you already received when you open the referral. The insurance check and intake appear in the same case. {patient.first} fills in her forms from one link.
     </Copy>
   </Stage>
 }

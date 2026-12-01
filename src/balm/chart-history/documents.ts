@@ -29,10 +29,10 @@ export async function documentReader(db: D1Database, who: Actor, clientId: strin
 }
 
 export function chartDocumentWrite(db: D1Database, who: Actor, clientId: string, upload: Upload,
-  document: { title: string; kind: string; date: string; search: string; signedPlanId?: string }) {
-  return stmt(db, `INSERT INTO bm_chart_documents(id,client_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by,signed_plan_id)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, upload.id, clientId, document.title, document.kind, document.date, document.search,
-  upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest, now(), who.email, document.signedPlanId ?? null)
+  document: { title: string; kind: string; date: string; search: string; signedPlanId?: string; referralId?: string }) {
+  return stmt(db, `INSERT INTO bm_chart_documents(id,client_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by,signed_plan_id,referral_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, upload.id, clientId, document.title, document.kind, document.date, document.search,
+  upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest, now(), who.email, document.signedPlanId ?? null, document.referralId ?? null)
 }
 
 export async function uploadDocument(db: D1Database, who: Actor, input: Data) {
@@ -52,10 +52,33 @@ export async function uploadDocument(db: D1Database, who: Actor, input: Data) {
   return { id: upload.id, clientId }
 }
 
+/** File an already received PDF in the same batch that opens its referral. */
+export async function referralFaxWrites(db: D1Database, who: Actor, clientId: string, referralId: string, receivedOn: string, input: Data) {
+  if (input.attachment === undefined || input.attachment === '') return []
+  insist(who.role === 'owner', 'only_the_owner_files_referral_faxes', 403)
+  insist(!input.id, 'file_the_fax_when_opening_a_new_referral')
+  insist(input.faxConfirmed === 'on' || input.faxConfirmed === true, 'confirm_the_fax_matches_this_patient_and_referral')
+  const upload = await attachment(input)
+  insist(upload?.mime === 'application/pdf', 'choose_a_referral_fax_pdf')
+  return [
+    documentScope(db, who, clientId),
+    chartDocumentWrite(db, who, clientId, upload, { title: 'Received referral fax', kind: 'referral', date: receivedOn, search: '', referralId }),
+    audit(db, who, 'chart.document_uploaded', clientId, upload.id),
+  ]
+}
+
+export async function referralFaxLinks(db: D1Database) {
+  const files = await rows<{ id: string; referral_id: string }>(db, `SELECT d.id,d.referral_id
+    FROM bm_chart_documents d
+    JOIN bm_referrals r ON r.id=d.referral_id AND r.client_id=d.client_id
+    JOIN bm_clients c ON c.id=r.client_id WHERE c.erased_at IS NULL`)
+  return new Map(files.map(file => [file.referral_id, file]))
+}
+
 /** Search reads metadata and entered text, never the original file's bytes. */
 export async function documentsFor(db: D1Database, who: Actor, clientId: string) {
   await documentReader(db, who, clientId)
-  return rows(db, `SELECT f.id,f.title,CASE d.channel WHEN 'print' THEN 'discharge_summary' WHEN 'portal' THEN 'progress_letter' ELSE f.document_type END AS document_type,f.document_date,f.search_text,f.filename,f.mime,f.byte_length,f.sha256,f.created_at,f.created_by,f.signed_plan_id
+  return rows(db, `SELECT f.id,f.title,CASE d.channel WHEN 'print' THEN 'discharge_summary' WHEN 'portal' THEN 'progress_letter' ELSE f.document_type END AS document_type,f.document_date,f.search_text,f.filename,f.mime,f.byte_length,f.sha256,f.created_at,f.created_by,f.signed_plan_id, f.referral_id IS NOT NULL AS follows_referral
     FROM bm_chart_documents f LEFT JOIN bm_letter_deliveries d ON d.document_id=f.id WHERE f.client_id=? ORDER BY f.document_date DESC,f.id`, clientId)
 }
 

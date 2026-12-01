@@ -129,7 +129,7 @@ export const custody = [
   {"table":"bm_payments","client":false,"links":[["account_entry_id","bm_account_entries","id"],["card_payment_id","bm_card_payments","id"],["invoice_id","bm_invoices","id"]]},
   {"table":"bm_plan_installments","client":false,"links":[["plan_id","bm_payment_plans","id"]]},
   {"table":"bm_plans_of_care","client":true,"links":[["note_id","bm_notes","id"],["client_id","bm_clients","id"]]},
-  {"table":"bm_chart_documents","client":true,"links":[["client_id","bm_clients","id"],["signed_plan_id","bm_plans_of_care","id"]]},
+  {"table":"bm_chart_documents","client":true,"links":[["client_id","bm_clients","id"],["signed_plan_id","bm_plans_of_care","id"],["referral_id","bm_referrals","id"]]},
   {"table":"bm_injury_visits","client":false,"links":[["case_id","bm_injury_cases","id"],["document_id","bm_chart_documents","id"],["appointment_id","bm_appointments","id"]]},
   {"table":"bm_institutional_visits","client":true,"links":[]},
   {"table":"bm_portal_links","client":true,"links":[["client_id","bm_clients","id"]]},

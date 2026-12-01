@@ -2,7 +2,7 @@ import { insist, type Data } from '../domain/model'
 import { uploadField } from './attachments'
 
 /** Bound the streamed body even when the caller omits Content-Length. */
-export async function parseMessageInput(request: Request): Promise<Data> {
+export async function parseMessageInput(request: Request, expectedMime?: string): Promise<Data> {
   const max = 1_400_000
   insist(Number(request.headers.get('content-length') ?? 0) <= max, 'message_upload_too_large', 413)
   const reader = request.body?.getReader(), chunks: Uint8Array[] = []; let size = 0
@@ -29,7 +29,7 @@ export async function parseMessageInput(request: Request): Promise<Data> {
     if (typeof value === 'string') input[key] = value
     else {
       insist(key === 'attachment', 'unexpected_message_file')
-      if (value.size) Object.assign(input, await uploadField(value))
+      if (value.size || (expectedMime && value.name)) Object.assign(input, await uploadField(value, expectedMime))
     }
   }
   return input

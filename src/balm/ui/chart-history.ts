@@ -21,7 +21,7 @@ export function chartHistoryPanel(s: any, f: any) {
   const list=history.entries.map((r:any)=>`<article class="entry"><h3>${h(r.title)}</h3><p>${h(historyTypes.find(([key])=>key===r.type)?.[1]??r.type)} · ${h(r.date?usDate(r.date,zone):'Date not recorded')}`
     + `${r.filename?`<br>${h(r.filename)} · ${h(r.byteLength)} bytes${r.filedBy?`<br>Filed by ${h(r.filedBy)}${r.filedAt ? ' · ' + stamp(s, r.filedAt) : ''}`:''}`:''}<br>${episodeLabel(f,r.episodeId)}</p><a href="${h(r.url)}">${h(r.action)}</a>`
     + (r.planId && f.plans?.some((p: any) => p.id === r.planId) ? ` · <a href="#plan-${h(r.planId)}">Open certified plan</a>` : '')
-    + (filedAlone[r.type] && !r.episodeFixed && !f.careAccess?.teamOnly ? assignForm(f,filedAlone[r.type],r.id,r.episodeId,path) : '') + '</article>').join('')
+    + (filedAlone[r.type] && !r.episodeFixed && !r.followsReferral && !f.careAccess?.teamOnly ? assignForm(f,filedAlone[r.type],r.id,r.episodeId,path) : '') + '</article>').join('')
   const upload=form('chart.document.upload',path,hidden('clientId',f.client.id)+episodeField(f)+field('title','Document title','','text','required maxlength="160"')
     + select('documentType','Type of document',documentTypes.map(([key,label])=>[key,label]),'other')
     + field('documentDate','Document date',hostDateAt(new Date(),zone),'date','required')
