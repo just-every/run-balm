@@ -16,6 +16,60 @@ export async function communicationFixture(h) {
  return {patient,other,priya,sam,reception,call,search}
 }
 
+async function textHistoryJourney(h, {patient,other,priya,sam,reception,search}) {
+ const reminder = (id, clientId, practitionerId, lead, state, outcome) => h.db.prepare(`
+   INSERT INTO bm_visit_reminders(id,appointment_id,start_at,lead_minutes,channel,due_at,state,attempted_at,sent_at,outcome)
+   SELECT ?,id,start_at,?,'sms',strftime('%Y-%m-%dT%H:%M:%fZ',start_at,?),?,?,?,?
+   FROM bm_appointments WHERE client_id=? AND practitioner_id=?`)
+   .bind(id,lead,`-${lead} minutes`,state,state==='pending'?null:'2099-03-01T00:01:00.000Z',
+     state==='sent'?'2099-03-01T00:02:00.000Z':null,outcome,clientId,practitionerId)
+ const link = (id, clientId, delivery, result) => h.db.prepare(`
+   INSERT INTO bm_pay_links(id,client_id,delivery,delivery_result,purpose,created_by,created_at,expires_at,token_hash)
+   VALUES(?,?,?,?,'balance','Rosa','2099-03-01T11:00:00.000Z','2099-03-31T11:00:00.000Z',?)`)
+   .bind(id,clientId,delivery,result,'private-link-hash-'+id)
+ await h.db.batch([
+  reminder('quiet',patient.id,priya.id,1440,'pending','Deferred: patient-local quiet hours; no text provider attempt.'),
+  reminder('submitted',patient.id,priya.id,120,'sent','Accepted by text provider: queued; delivery not yet reported (private-provider-reference)'),
+  reminder('lost-response',patient.id,sam.id,120,'uncertain','Provider response unknown'),
+  reminder('other-reminder',other.id,priya.id,120,'failed','Provider rejected delivery'),
+  h.db.prepare("INSERT INTO bm_visit_reply_links(reminder_id,token_hash) VALUES('submitted','private-visit-hash')"),
+  link('pay-text',patient.id,'text','sent'), link('email-link',patient.id,'email','sent'),
+  link('desk-link',patient.id,'shown','shown'), link('other-link',other.id,'text','sent'),
+ ])
+ const texts=await search(h.owner,'','text')
+ assert.equal(texts.total,4)
+ assert.deepEqual(Object.fromEntries(texts.results.map(r=>[r.id,r.state])),{
+  quiet:'deferred',submitted:'provider_accepted','lost-response':'uncertain','pay-text':'provider_accepted',
+ })
+ assert.ok(texts.results.every(r=>r.channel==='text'&&r.direction==='outgoing'))
+ assert.equal(texts.results.find(r=>r.id==='submitted').at,'2099-03-01T00:02:00.000Z')
+ assert.deepEqual((await search(reception.cookie,'PROVIDER ACCEPTED','text')).results.map(r=>r.id),['pay-text','submitted'])
+ assert.equal((await search(h.owner,'delivered','text')).total,0)
+ assert.equal((await search(priya.cookie,'deferred')).results[0].id,'quiet')
+ assert.deepEqual((await search(sam.cookie,'','text')).results.map(r=>r.id),['lost-response'])
+ for(const [cookie,query] of [[priya.cookie,'payment link'],[priya.cookie,'uncertain'],[sam.cookie,'deferred'],[h.owner,'failed']]){
+  const hidden=await search(cookie,query,'text')
+  assert.deepEqual([hidden.total,hidden.results],[0,[]])
+ }
+ assert.deepEqual((await search(h.owner,'failed','text',other.id)).results.map(r=>r.id),['other-reminder'])
+ assert.deepEqual((await search(reception.cookie,'payment link','text')).results.map(r=>r.id),['pay-text'])
+ for(const marker of ['private-link-hash','private-visit-hash','private-provider-reference','/visit/','/pay/']){
+  assert.ok(!JSON.stringify(texts.results).includes(marker))
+  assert.equal((await search(h.owner,marker,'text')).total,0)
+ }
+ const page=await h.send('/app/clients/'+patient.id+'?communicationChannel=text',undefined,reception.cookie)
+ assert.equal(page.status,200)
+ const panel=page.text.match(/<section[^>]* id="communications">([\s\S]*?)<\/section>/)?.[1] ?? ''
+ assert.match(panel,/<option value="text" selected>Texts<\/option>/)
+ assert.match(panel,/4 matching records/)
+ assert.match(panel,/Appointment reminder text/)
+ assert.match(panel,/Payment link text/)
+ for(const state of ['deferred','provider accepted','uncertain'])assert.ok(panel.includes('>'+state+'<'))
+ assert.doesNotMatch(panel,/private-(?:link|visit|provider)|\/pay\/|\/visit\//)
+ const reads=await h.db.prepare("SELECT DISTINCT subject_id FROM bm_audit WHERE client_id=? AND action='communication.text_read'").bind(patient.id).all()
+ assert.deepEqual(new Set(reads.results.map(r=>r.subject_id)),new Set(texts.results.map(r=>r.id)))
+}
+
 export async function communicationJourney(h) {
  const c=await communicationFixture(h),{patient,other,priya,sam,reception,call,search}=c
  const first=await h.cmd('call.log',{...call,staffId:sam.id,staffName:'Impersonated staff'},priya.cookie)
@@ -50,6 +104,7 @@ export async function communicationJourney(h) {
  assert.deepEqual(incoming.results.map(r=>[r.channel,r.direction,r.staff,r.text,r.state]),[['secure_message','incoming','Patient',reply,'received_in_balm']])
  for(const cookie of [reception.cookie,sam.cookie])assert.deepEqual(await search(cookie,reply,'secure_message'),{query:reply,channel:'secure_message',total:0,results:[],limit:50})
  const email=await search(priya.cookie,'','email')
+ await textHistoryJourney(h,c)
  await h.cmd('call.log',{...call,recipient:priya.id},reception.cookie,403)
  await h.cmd('call.log',{...call,recipient:'front_desk'},priya.cookie,403)
  await h.cmd('call.log',{...call,recipient:priya.id},sam.cookie,404)
