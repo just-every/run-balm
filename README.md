@@ -100,6 +100,10 @@ rer deploy --remove --yes
 
 It deletes the Worker and D1 database rer created for that environment, confirms each is gone, and touches nothing else.
 
+## Adapt and upgrade Balm
+
+See [Maintain an adapted Balm checkout](docs/adapting-balm.md) for a release merge, migration review and recovery rehearsal.
+
 ## Develop
 
 Balm pins `@runeditrun/rer@0.2.140` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).

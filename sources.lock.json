@@ -181,6 +181,10 @@
       "sha256": "c02bab98435e4c92b4bc076086bafa6da6e3273e7dc3e1f453cee94be4f2da31",
       "executable": false
     },
+    "docs/adapting-balm.md": {
+      "sha256": "b1537cbf2b6987c98698eef5ce111eaffdcf6ecfd9f806864435fba2091bcc4e",
+      "executable": false
+    },
     "docs/AGENT-COMMANDS.md": {
       "sha256": "51cc41f7f677db7facd352e554acdfa4596570eec04d4089d3f4beb8c6664923",
       "executable": false
@@ -1474,7 +1478,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0cbea3e863866d7cc0bb84b3194151d34a440875d2b635593f9eebb01b2a5f8c",
+      "sha256": "c2f0756d727e913b1153c7127aea3ea9bc7b06b141b103deb3d6de6f31ddefe3",
       "executable": false
     },
     "release-history/0.1.0.json": {
