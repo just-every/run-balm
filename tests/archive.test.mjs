@@ -269,7 +269,7 @@ test('REF-002: public CLI archive round trip preserves the referral fax and its 
 
     await command(source, ['export', '--output', archive, '--no-queue'])
     await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
-    h = await harness({ root: restored, auth, codeSets: false })
+    h = await harness({ root: restored, auth, unclaimed: true, codeSets: false })
     const cookie = await h.signIn(h.auth.OWNER_EMAIL)
     const cases = await h.send('/api/balm/cases', undefined, cookie)
     assert.equal(cases.status, 200, cases.text)
