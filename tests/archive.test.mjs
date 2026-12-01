@@ -27,6 +27,7 @@ import { generateBackupKeys } from '../src/balm/backup/envelope.mjs'
 process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'
 const exec = promisify(execFile)
 const cli = resolve('node_modules/@runeditrun/rer/global/rer.mjs')
+const northwindEdition = 'examples/northwind-freight'
 const command = async (cwd, args, expected = 0) => {
   let result
   const started = Date.now()
@@ -73,8 +74,8 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     for (const path of (erasureOnly ? [source,erased,refused] : [source,restored,erased,refused])) await checkout(path,{migrate:erasureOnly&&path===erased})
     // Apply fixture SQL and its ledger in the existing Worker; public transfers below still use the CLI.
     const webhookKey='whsec_'+Buffer.from('synthetic-balm-1').toString('base64')
-    h=await harness({root:source,migrate:true,outbound:modelEdge().outbound,auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
-    const p=await h.cmd('client.save',{firstName:'Temporary',lastName:'Enquiry',dateOfBirth:'2000-01-01'})
+    h=await harness({root:source,migrate:true,edition:northwindEdition,outbound:modelEdge().outbound,auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
+    const p=await h.cmd('client.save',{firstName:'Temporary',lastName:'Enquiry',dateOfBirth:'2000-01-01',localReference:'NW-7165'})
     const {service,practitioners:[priya]}=await clinic(h)
     if (erasureOnly) {
       const retentionPatient=await historicalErasurePatient(h,priya,service)
@@ -183,7 +184,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     await command(restored,['import','--input',old,'--yes','--no-queue'])
     await Promise.all([command(restored,['export','--output',again,'--no-queue']), refusals])
     assert.deepEqual(archiveRows(await readFile(again,'utf8')),archiveRows(bytes))
-    const restoredClinic=await harness({root:restored,...identity})
+    const restoredClinic=await harness({root:restored,edition:northwindEdition,...identity})
     try {
       await assertSignedTie(restoredClinic, tie)
       const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
@@ -193,6 +194,9 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       const finance=await restoredClinic.cmd('finance.reconcile.prepare',{month:'2026-09'},retailCookie)
       assert.equal(finance.findings.length,1);assert.equal(finance.findings[0].kind,'missing_era')
       const cookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
+      const restoredReference = await restoredClinic.form('/app/clients', { q: 'NW-7165' }, cookie)
+      assert.equal(restoredReference.status, 200)
+      assert.match(restoredReference.text, /Temporary Enquiry.*Fleet driver ID: NW-7165/)
       const inventoryJournal=await restoredClinic.cmd('movein.journal',{jobId:moveinInventory.job.id},cookie)
       assert.deepEqual(inventoryJournal.job.report,moveinInventory.job.report,'reviewed inventory counts, omissions, identifiers and references survive CLI restore')
       const restoredInvoices=(await restoredClinic.send('/api/balm/clients/'+moveinInventory.records.find(r=>r.kind==='patient').target_id,undefined,cookie)).value.imported.invoices

@@ -1,4 +1,4 @@
-import { clientReferenceLength, customization } from '../customization'
+import { clientReferenceLength, clientSearchLength, customization } from '../customization'
 import { continuityPanel } from './continuity'
 import { lettersPanel } from './letters'
 import { communicationsPanel } from './communications'
@@ -42,18 +42,15 @@ const clientFields = (c?: any) => `<div class="pair">${field('firstName', 'First
   + (customization.clientReferenceLabel
     ? field('localReference', customization.clientReferenceLabel, c?.local_reference ?? '', 'text', `maxlength="${clientReferenceLength}"`) : '')
 
-
 export function clientList(s: any) {
   const label = customization.clientReferenceLabel, search = s.clientSearch ?? ''
   const list = rows(s, 'clients').map(c => `<li>${avatar(clientName(c))}<a href="/app/clients/${h(c.id)}">${h(clientName(c))}</a>${c.date_of_birth ? ` <span class="help">born ${h(usDate(c.date_of_birth, zoneOf(s)))}</span>` : ''}${label && c.local_reference ? ` <span class="help">${h(label)}: ${h(c.local_reference)}</span>` : ''} ${c.created_via === 'import' ? status('Imported') : ''}</li>`).join('')
   const intro = desk(s) ? 'Every client of the clinic. Opening a file is recorded in its access audit.' : 'Clients you have appointments with. Opening a file is recorded in its access audit.'
   const searchLabel = label && desk(s) ? `Name or ${label}` : 'Name'
-  const filters = `<form method="get" action="/app/clients">${field('q', searchLabel, search, 'search', 'maxlength="160"')}<button type="submit">Search</button>${search ? '<a href="/app/clients">Clear search</a>' : ''}</form>`
-  const query = search ? '?' + new URLSearchParams({ q: search }) : ''
-  const download = label && owner(s) ? `<p><a href="/api/balm/client-directory.csv${h(query)}">Download client directory CSV</a></p>` : ''
+  const filters = label ? `<form method="post" action="/app/clients" autocomplete="off">${field('q', searchLabel, search, 'search', `maxlength="${clientSearchLength}"`)}<button type="submit">Search</button>${search ? '<a href="/app/clients">Clear search</a>' : ''}</form>` : ''
   const noClients = desk(s) ? 'No clients yet. They appear when someone books online, when you add one, or after a move-in.' : 'No clients yet. Clients appear here once they are booked with you.'
   const files = list ? `<ul class="plain client-list">${list}</ul>` : empty(search ? 'No clients match this search.' : noClients)
-  return `<h1>Clients</h1><p>${intro}</p><div class="grid">${panel('Client files', filters + download + files)}${desk(s) ? panel('Add a client', form('client.save', '/app/clients', clientFields(), 'Add client')) : ''}</div>`
+  return `<h1>Clients</h1><p>${intro}</p><div class="grid">${panel('Client files', filters + files)}${desk(s) ? panel('Add a client', form('client.save', '/app/clients', clientFields(), 'Add client')) : ''}</div>`
 }
 
 export function bookingResult(s: any, notice: any) {

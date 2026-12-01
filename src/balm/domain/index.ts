@@ -70,7 +70,7 @@ export async function command(db: D1Database, who: Actor, name: string, input: D
 }
 
 /** Role-scoped working state. It never carries intake answers or note text. */
-export async function snapshot(db: D1Database, who: Actor, search = '') {
+export async function snapshot(db: D1Database, who: Actor, directorySearch?: string) {
   const owner = who.role === 'owner', desk = owner || who.role === 'agent' || who.staffRole === 'reception', own = practitionerId(who)
   const settings = await one(db, "SELECT version,nppes_lookup,booking_embed_origins,cancellation_notice_hours,late_cancel_fee_cents,no_show_fee_cents,holidays,clinic_name,time_zone,time_zone_chosen,abn,address,tax_id_type,practice_npi,street_address,city,state,postal_code,booking_open,(SELECT COUNT(*) FROM bm_appointments WHERE status='booked' AND end_at>?) AS upcoming FROM bm_settings WHERE id=1", new Date().toISOString())
   const staff = await rows(db, owner ? "SELECT s.*,EXISTS(SELECT 1 FROM oa_operators o WHERE lower(o.email)=lower(s.email) AND o.status IN ('active','invited')) AS can_sign_in FROM bm_staff s WHERE s.erased_at IS NULL ORDER BY s.name" : 'SELECT id,name,role,profession,credentials,discipline FROM bm_staff WHERE active=1 AND erased_at IS NULL ORDER BY name')
@@ -95,7 +95,7 @@ export async function snapshot(db: D1Database, who: Actor, search = '') {
   const drafts = desk ? (await rows(db, `SELECT * FROM bm_drafts WHERE ${owner || who.role === 'agent' ? '1' : "type='reminder'"} ORDER BY prepared_at DESC LIMIT 200`)).map(d => ({ ...d, payload: JSON.parse(d.payload as string) })) : []
   const forms = owner || who.role === 'agent' ? (await rows(db, 'SELECT * FROM bm_intake_forms ORDER BY number DESC')).map(f => ({ ...f, questions: JSON.parse(f.questions as string) })) : []
   const approvalRows = owner ? await rows(db, 'SELECT * FROM bm_approvals ORDER BY approved_at DESC LIMIT 200') : []
-  const clients = who.role === 'agent' ? [] : await listClients(db, who, search)
+  const clients = who.role === 'agent' ? [] : await listClients(db, who, directorySearch)
   if (who.role === 'agent') {
     // An agent's read of client names is an access to those files.
     const seen = [...new Set([...appointments.map(a => a.client_id), ...invoices.map(i => i.client_id)])] as string[]

@@ -1,8 +1,8 @@
 import { payoutView } from './payments/payout-reconciliation'
 import { continuityCommand, continuityFor } from './cases/continuity'
 import { inboxCommand, inboxFor } from './cases/inbox'
-import { clientFile, listClients, saveClient } from './domain/clients'
-import { clientSearch, customization } from './customization'
+import { clientFile, saveClient } from './domain/clients'
+import { clientSearchLength, customization } from './customization'
 import { hostingCommand } from './domain/hosting'
 import { previewRetailDestruction, destroyRetailRecords } from './retention/retail'
 import { prepareLetter, editLetter, deliverLetter, lettersFor, previewLetter } from './charting/letters'
@@ -106,11 +106,11 @@ const json = (value: unknown, status = 200) => Response.json(value, { status, he
 const pages = /^\/app(\/clients(\/[\w-]+)?|\/invoices|\/clinic|\/intake|\/import|\/agent|\/waitlist|\/insurance|\/cases|\/reports)?$/
 const redirect = (location: string) => new Response(null, { status: 303, headers: { ...headers, location } })
 
-async function state(env: Bindings, who: Actor, search = '') {
+async function state(env: Bindings, who: Actor, directorySearch?: string) {
   if (manager(who)) return locationState(env.DB,who)
   const jobs = who.role === 'owner' ? (await env.DB.prepare("SELECT id,state,checkpoint,total,fingerprint,error FROM ik_jobs WHERE destination='balm:clients' AND principal_id=? ORDER BY rowid DESC LIMIT 30").bind(who.id).all()).results : []
   const importJobs = await Promise.all(jobs.map(async (j: any) => j.state === 'undone' ? { ...j, undo: await undoCounts(env.DB, who, j.id) } : j))
-  return { readiness:who.role==='owner'?await readinessState(env,who):null, accounting:await accountingView(env,who), integrations:await integrationState(env.DB,who), recordRequests: await recordRequests(env.DB,who), codeSets: who.role==='owner' ? await codeSetStatus(env.DB) : undefined, billingCodeCatalog: who.role==='owner'||who.staffRole==='practitioner' ? await resolveChargeCatalog(env.DB) : [], pendingEstimates: await pendingEstimates(env.DB,who), retention: who.role === 'owner' ? await retentionState(env.DB, who) : null, visitFees: await visitFees(env.DB, who), followups: await followupSettings(env.DB, who), calendarFeed: await feedState(env.DB, who), ...await snapshot(env.DB, who, search), ...await paymentsState(env, env.DB, who), agentKeys: await agentKeys(env, who), origin: env.AUTH_ORIGIN, importJobs, moveinJobs: who.role === 'owner' ? await bundleJobs(env.DB) : [], local: env.AUTH_LOCAL === 'true' && env.RER_DEMO !== '1', scribe: await scribeStatus(env, who), backups: await backupState(env, who), reminders: await reminderSettings(env, who), me: await ownerProfile(env.DB, who), insurance: who.role === 'agent' ? undefined : await insuranceState(env, who) }
+  return { readiness:who.role==='owner'?await readinessState(env,who):null, accounting:await accountingView(env,who), integrations:await integrationState(env.DB,who), recordRequests: await recordRequests(env.DB,who), codeSets: who.role==='owner' ? await codeSetStatus(env.DB) : undefined, billingCodeCatalog: who.role==='owner'||who.staffRole==='practitioner' ? await resolveChargeCatalog(env.DB) : [], pendingEstimates: await pendingEstimates(env.DB,who), retention: who.role === 'owner' ? await retentionState(env.DB, who) : null, visitFees: await visitFees(env.DB, who), followups: await followupSettings(env.DB, who), calendarFeed: await feedState(env.DB, who), ...await snapshot(env.DB, who, directorySearch), ...await paymentsState(env, env.DB, who), agentKeys: await agentKeys(env, who), origin: env.AUTH_ORIGIN, importJobs, moveinJobs: who.role === 'owner' ? await bundleJobs(env.DB) : [], local: env.AUTH_LOCAL === 'true' && env.RER_DEMO !== '1', scribe: await scribeStatus(env, who), backups: await backupState(env, who), reminders: await reminderSettings(env, who), me: await ownerProfile(env.DB, who), insurance: who.role === 'agent' ? undefined : await insuranceState(env, who) }
 }
 
 /** A client file as the pages show it: the audited file plus its billing. */
@@ -128,9 +128,9 @@ async function fileFor(env: Bindings, who: Actor, clientId: string, auditBefore?
 }
 
 /** One signed-in page: `target` is a page path with an optional calendar query. */
-async function page(env: Bindings, who: Actor, target: string, notice: Parameters<typeof renderApp>[2] = {}, status = 200) {
+async function page(env: Bindings, who: Actor, target: string, notice: Parameters<typeof renderApp>[2] & { clientSearch?: string } = {}, status = 200) {
   const [path, query = ''] = target.split('?')
-  const search = path === '/app/clients' ? clientSearch(new URLSearchParams(query)) : ''
+  const search = path === '/app/clients' && customization.clientReferenceLabel ? notice.clientSearch ?? '' : undefined
   const s: any = manager(who) ? await locationState(env.DB,who,Object.fromEntries(new URLSearchParams(query))) : await state(env, who, search)
   if (path === '/app/clients') s.clientSearch = search
   if (manager(who)) return renderApp(s,target,notice,undefined,status)
@@ -543,17 +543,6 @@ export async function balmResponse(request: Request, original: Bindings): Promis
     }
     if (request.method === 'GET') {
       roleRead(who,path)
-      if (path === '/api/balm/client-directory.csv') {
-        human(who)
-        insist(who.role === 'owner', 'only_the_owner_exports_the_client_directory', 403)
-        const label = customization.clientReferenceLabel
-        insist(label, 'not_found', 404)
-        const clients = await listClients(env.DB, who, clientSearch(url.searchParams))
-        await commit(env.DB, who, [audit(env.DB, who, 'client_directory.exported', null)])
-        const table = [['First name', 'Last name', label], ...clients.map(c => [c.first_name, c.last_name, c.local_reference])]
-        const csv = table.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
-        return new Response(csv, { headers: { ...headers, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="balm-client-directory.csv"' } })
-      }
       if(path==='/api/balm/exercises')return json(await exerciseLibrary(env.DB,who,Object.fromEntries(url.searchParams)))
       const recordPath=path.match(/^\/api\/balm\/records\/([\w-]+)\.(pdf|json)$/)
       if(recordPath)return await recordDownload(env.DB,recordPath[1],recordPath[2]==='pdf'?'pdf':'fhir',who)
@@ -580,7 +569,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         const doc = kind === 'consents' ? await consentDocument(env.DB, who, id) : kind === 'identity' ? await identityPhoto(env.DB, who, id) : await insurancePhoto(env.DB, who, id, side)
         return new Response(doc.bytes, { headers: { ...headers, 'content-type': doc.mime, 'content-disposition': `${kind === 'consents' ? 'attachment' : 'inline'}; filename="${doc.filename}"`, 'content-security-policy': "default-src 'none'" } })
       }
-      if (pages.test(path)) return await page(env, who, path === '/app' && url.search ? returnTarget(path + url.search) : ['/app/clients','/app/reports','/app/insurance'].includes(path) ? path + url.search : path, path.startsWith('/app/clients/') ? { ask: Object.fromEntries(url.searchParams) } : path === '/app/clinic' && url.searchParams.has('invited') ? { invited: url.searchParams.get('invited') } : {})
+      if (pages.test(path)) return await page(env, who, path === '/app' && url.search ? returnTarget(path + url.search) : ['/app/reports','/app/insurance'].includes(path) ? path + url.search : path, path.startsWith('/app/clients/') ? { ask: Object.fromEntries(url.searchParams) } : path === '/app/clinic' && url.searchParams.has('invited') ? { invited: url.searchParams.get('invited') } : {})
       if (path === '/api/balm/access-refusals' || path === '/api/balm/access-refusals.csv') {
         human(who);insist(who.role==='owner','only_the_owner_reads_access_refusals',403)
         const found=(await env.DB.prepare("SELECT sequence,at,actor_email,actor_role,action,detail FROM bm_audit WHERE action='access.refused' ORDER BY sequence DESC LIMIT 500").all()).results
@@ -664,6 +653,12 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       const reminder = path.match(/^\/api\/balm\/reminders\/([\w-]+)\.txt$/)
       if (reminder) return new Response(await reminderDownload(env.DB, who, reminder[1]), { headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="balm-reminder-${reminder[1]}.txt"` } })
     } else {
+      if (path === '/app/clients' && customization.clientReferenceLabel) {
+        roleRead(who, path)
+        const { q } = await inputBody(request)
+        const clientSearch = typeof q === 'string' ? q.trim().slice(0, clientSearchLength) : ''
+        return await page(env, who, path, { clientSearch })
+      }
       if (path === '/app/action') {
         const name = url.searchParams.get('name') ?? ''; let input = (name.startsWith('message.') || name === 'chart.document.upload' || name === 'estimate.aeob.prepare') ? await parseMessageInput(request) : await inputBody(request)
         if (name === 'session.signout') {

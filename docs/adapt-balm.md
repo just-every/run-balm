@@ -2,7 +2,7 @@
 
 Balm fits an outpatient clinic or a company's contracted therapy practice. The
 [Northwind Freight example](../examples/northwind-freight/README.md) shows how a
-regional carrier can use it for occupational physical therapy appointments.
+regional carrier can use it for occupational therapy appointments.
 Start in a separate checkout for your edition, using the [local launch
 instructions](../RUN-LOCALLY.md) to confirm the seed works first.
 
@@ -31,11 +31,10 @@ then restart the app. For production builds, set the file before building.
 Use `null` for each customization you don't need. The reference is entered
 in **Clients → Add a client** or **Edit details**, by the owner or staff with
 reception access. Online bookings and move-ins start with a blank reference.
-In **Clients**, search by name or, with reception access, by reference. The
-owner can use **Download client directory CSV** to export the names and
-reference from the same search. Treat the file as a private clinic record.
-The download is audited and includes no clinical details. The reference is
-also carried in a whole-installation `.rer` archive.
+In **Clients**, search by name or, as the owner or reception, by reference.
+The reference travels with the client in a whole-installation `.rer` archive.
+Use the same customization in the destination checkout to display it after
+restore. See [Back up and restore](backup.md) for the archive workflow.
 
 For the native command API, use `client.save` with `localReference`. Omit
 the key to preserve its value on an update. Submit a blank value to clear

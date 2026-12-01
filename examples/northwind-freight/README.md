@@ -2,7 +2,7 @@
 
 Northwind Freight is an invented regional carrier with 60 trucks. It runs
 Ohio and neighboring-state routes from Toledo, with relay stops in Lima and
-Columbus. An occupational physical therapist sees drivers at the Toledo
+Columbus. An occupational therapist sees drivers at the Toledo
 terminal. Clinic staff manage appointments and use a fleet driver ID to
 distinguish drivers with similar names. Dispatch coordinates route coverage
 without access to clinic records. Drivers book at least 12 hours ahead so
@@ -39,7 +39,8 @@ and add `--foreground` to `rer dev`.
    **Patient self-booking** enabled and set **Minimum booking notice
    (minutes)** to **720**. Under **Staff**, add a practitioner such as
    **Morgan Hale**, using `morgan@northwind-freight.test`, and set their
-   weekly hours to weekdays from **08:00** to **16:00**.
+   discipline to **Occupational therapy** and their weekly hours to weekdays
+   from **08:00** to **16:00**.
 
 ## Check the result
 
@@ -49,8 +50,8 @@ and add `--foreground` to `rer dev`.
   ahead. Use the schedule for shorter-notice bookings arranged by clinic staff.
 - In **Clients → Add a client**, create an invented client such as **Avery
   Ortiz** with **Fleet driver ID** set to `NW-1842`. Add another client with
-  a different reference. Search `nw-1842` and download the client directory
-  CSV as the owner. The search and CSV should contain Avery's name and reference.
+  a different reference. Search `nw-1842` as reception or the owner. The
+  result should show Avery's name and reference.
 
 The example uses the shared setup manifest, the optional booking copy and
 client reference configuration, and Balm's existing per-service booking rule.

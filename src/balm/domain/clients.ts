@@ -43,9 +43,10 @@ export async function chartClient(db: D1Database, who: Actor, key: unknown) {
   }
 }
 
-export async function listClients(db: D1Database, who: Actor, search = '') {
+export async function listClients(db: D1Database, who: Actor, directorySearch?: string) {
   const desk = who.role === 'owner' || who.staffRole === 'reception'
-  const showReference = desk && !!customization.clientReferenceLabel
+  const showReference = desk && directorySearch !== undefined && !!customization.clientReferenceLabel
+  const search = directorySearch ?? ''
   const scope = desk ? '' : ' AND EXISTS(SELECT 1 FROM bm_appointments a WHERE a.client_id=c.id AND a.practitioner_id=?)'
   const match = search ? ` AND (instr(lower(first_name||' '||last_name),lower(?))>0${showReference ? ' OR instr(lower(local_reference),lower(?))>0' : ''})` : ''
   const args = desk ? [] : [practitionerId(who) ?? '']
