@@ -83,7 +83,7 @@ async function signedQuality(h, practitioner, service) {
   const path='/api/balm/reports/mips/qpp.json?year=2026&practitionerId='+practitioner.id
   const qpp=await h.send(path,undefined,h.owner)
   assert.equal(qpp.status,200)
-  return {path, qpp:qpp.value, row:{
+  return {clientId, path, qpp:qpp.value, row:{
     note_id:note.id,appointment_id:appointmentId,practitioner_id:practitioner.id,
     measure_id:'182',performance_year:2026,service_date:'2026-01-16',outcome_code:'G8542',result:'met',
   }}
@@ -178,16 +178,51 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const libraryCsv='title,title_es,instructions,instructions_es,discipline,region,position,equipment,sets,reps,hold_seconds,frequency,media\nArchive practice exercise,Ejercicio de archivo,Move as directed.,Muévase según la indicación.,ot,hand,seated,none,1,5,0,Daily,archive.png'
     await h.cmd('exercise.library.import',{csv:libraryCsv,media:{'archive.png':card},rights:true},priya.cookie)
     const tie = signedTie ? await prepareSignedTie(h) : null
-    const quality = signedTie ? await signedQuality(h,priya,service) : null
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie,quality}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
+test('REPORT-003: public CLI archive round trip preserves the signed Measure 182 result and QPP export', {timeout:600_000},async()=>{
+  const temporary=await mkdtemp(join(tmpdir(),'balm-quality-archive-'))
+  const source=join(temporary,'source'),restored=join(temporary,'restored'),file=join(temporary,'quality.rer')
+  let h, restoredClinic
+  try {
+    await checkout(source)
+    h=await harness({root:source,migrate:true})
+    const {service,practitioners:[priya]}=await clinic(h)
+    const quality=await signedQuality(h,priya,service)
+    const identity={auth:h.auth,owner:h.owner}
+    await h.close()
+    h=null
+    await checkout(restored,{migrate:true})
+    await command(source,['export','--output',file,'--no-queue'])
+    await command(restored,['import','--input',file,'--yes','--no-queue'])
+
+    restoredClinic=await harness({root:restored,...identity})
+    const owner=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
+    assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_mips_results WHERE note_id=?').bind(quality.row.note_id).first(),quality.row)
+    const chart=await restoredClinic.send('/api/balm/clients/'+quality.clientId,undefined,owner)
+    assert.equal(chart.status,200)
+    const note=chart.value.notes.find(entry=>entry.id===quality.row.note_id)
+    assert.equal(note.status,'signed')
+    assert.equal(note.revisions[0].documentation.mips182,quality.row.outcome_code)
+    const download=await restoredClinic.send(quality.path,undefined,owner)
+    assert.equal(download.status,200)
+    const clinicDate=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
+    quality.qpp.measurementSets[0].performanceEnd=clinicDate<'2026-12-31'?clinicDate:'2026-12-31'
+    assert.deepEqual(download.value,quality.qpp,'Measure 182 results reproduce the same QPP counts and identifiers after restore')
+  } finally {
+    if(h)await h.close()
+    if(restoredClinic)await restoredClinic.close()
+    await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})
+  }
+})
+
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie,quality}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -210,12 +245,6 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     try {
       await assertSignedTie(restoredClinic, tie)
       const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
-      assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_mips_results WHERE note_id=?').bind(quality.row.note_id).first(),quality.row)
-      const qualityDownload=await restoredClinic.send(quality.path,undefined,retailCookie)
-      assert.equal(qualityDownload.status,200)
-      const clinicDate=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
-      quality.qpp.measurementSets[0].performanceEnd=clinicDate<'2026-12-31'?clinicDate:'2026-12-31'
-      assert.deepEqual(qualityDownload.value,quality.qpp,'Measure 182 results reproduce the same QPP counts and identifiers after restore')
       assert.equal((await restoredClinic.send('/api/balm/insurance/999/'+syntaxReceipt.id,undefined,retailCookie)).text,syntaxReceipt.body,'public CLI archive restores unchanged 999 bytes')
       assert.equal((await restoredClinic.cmd('insurance.functional_acknowledgment.import',{batchId:syntaxReceipt.batchId,x12:syntaxReceipt.body},retailCookie)).duplicate,true,'restored original retains replay identity')
       assert.equal((await restoredClinic.send(retail.receiptUrl,undefined,retailCookie)).text,retailOriginal)
