@@ -107,6 +107,89 @@ test('signed care becomes a scrubbed 837P, a payer acknowledgment and an ERA wit
   } })
 })
 
+test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its original deposit exactly once', async () => {
+  await run(async h => {
+    const c = await setup(h), owner = h.owner
+    const otherPatient = await h.cmd('client.save', { firstName: 'Sofia', lastName: 'Kim', dateOfBirth: '1979-03-04' })
+    const otherPayer = await h.cmd('insurance.payer.save', { name: 'Other payer', payerId: '99999', unitMethod: 'cms', fees: [] })
+    const claim = await h.cmd('insurance.claim.prepare', { appointmentId: c.appointmentId, policyId: c.policy.id })
+    const batch = await h.cmd('insurance.batch.prepare', { claimIds: [claim.id] })
+    assert.equal((await h.send('/api/balm/insurance/837P/' + batch.id, undefined, owner)).status, 200)
+
+    const heldEra = async (trace, first, last, payerLoopSegment = 'N1*PR*AETNA*XV*60054') => {
+      const body = (await fixture('835-paid.x12', { CLAIM: 'UNKNOWN-' + trace }))
+        .replace('EFTPAID001', trace).replace('N1*PR*AETNA*XV*60054', payerLoopSegment)
+      return body.replace('~SE*9*', `~NM1*QC*1*${last}*${first}~DTM*232*${c.serviceDate.replaceAll('-', '')}~SE*11*`)
+    }
+    const x12 = await heldEra('EFT-HELD', 'MAYA', 'LEE')
+    const wrongPatient = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-PATIENT', 'SOFIA', 'KIM') }, owner)
+    const wrongPayer = await h.cmd('insurance.remittance.import', { payerId: otherPayer.id, x12: await heldEra('EFT-OTHER-PAYER', 'MAYA', 'LEE', 'N1*PR*OTHER PAYER*XV*99999') }, owner)
+    const imported = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12 }, owner)
+    const id = imported.claims[0].id, selection = { id, claimId: claim.id, attest: true }
+    assert.equal(imported.claims[0].suspense, true)
+
+    const amounts = async clientId => {
+      const file = await patientFile(h, clientId), ledger = file.billing.ledger
+      const current = file.insurance.claims.find(q => q.id === claim.id)
+      return { status: current?.status, payerPaid: current?.payer_paid_cents, payments: ledger.paymentsCents,
+        adjustments: ledger.adjustmentsCents, patientBalance: ledger.patientBalanceCents, balance: ledger.balanceCents }
+    }
+    const runout = () => h.cmd('insurance.runout.read', {}, owner)
+    const depositReport = async () => {
+      const response = await h.send('/api/balm/reports/financial', undefined, owner)
+      assert.equal(response.status, 200, response.text)
+      return response.value.deposits.rows.find(d => d.reference === 'EFT-HELD')
+    }
+    const before = await amounts(c.patient.id), otherBefore = await amounts(otherPatient.id), held = await runout()
+    const priorDeposit = await depositReport()
+    assert.deepEqual(before, { status: 'exported', payerPaid: 0, payments: 0, adjustments: 0, patientBalance: 0, balance: 9500 })
+    assert.deepEqual(held.deposits.find(d => d.id === imported.id), { id: imported.id, trace: 'EFT-HELD', depositCents: 6000, nativeCents: 0, migratedCents: 0, suspenseCents: 6000 })
+    assert.equal(priorDeposit.unpostedCents, 6000)
+
+    const screen = await h.send('/app/insurance', undefined, owner)
+    assert.equal(screen.status, 200)
+    assert.match(screen.text, /Unmatched remittances/)
+    assert.match(screen.text, /835 deposit EFT-HELD · total \$60\.00/)
+    assert.match(screen.text, /Patient MAYA LEE/)
+    assert.match(screen.text, new RegExp(`<option value="${claim.id}"`))
+    assert.equal((await h.state(c.biller.cookie)).insurance.remittanceReview, null)
+    assert.doesNotMatch((await h.send('/app/insurance', undefined, c.biller.cookie)).text, /UNKNOWN-EFT-HELD|Match and post to Balm claim/)
+    await h.cmd('insurance.remittance.resolve', selection, c.biller.cookie, 403)
+    await h.cmd('insurance.remittance.resolve', { ...selection, attest: false }, owner, 400)
+    const failedPayer = await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPayer.claims[0].id }, owner, 400)
+    assert.equal(failedPayer.code, 'remittance_claim_payer_does_not_match')
+    const failedPatient = await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPatient.claims[0].id }, owner, 409)
+    assert.equal(failedPatient.code, 'remittance_claim_patient_does_not_match')
+    assert.deepEqual((await runout()).deposits, held.deposits)
+    assert.deepEqual((await runout()).suspense, held.suspense)
+    assert.deepEqual(await amounts(c.patient.id), before)
+    assert.deepEqual(await amounts(otherPatient.id), otherBefore)
+
+    const posted = await h.form('/app/action?name=insurance.remittance.resolve&returnTo=%2Fapp%2Finsurance', { ...selection, attest: 'on' }, owner)
+    assert.equal(posted.status, 303, posted.text)
+    assert.equal(posted.location, '/app/insurance')
+    const state = await runout(), deposit = state.deposits.find(d => d.id === imported.id)
+    assert.deepEqual(state.suspense, held.suspense.filter(q => q.id !== id))
+    assert.deepEqual(deposit, { id: imported.id, trace: 'EFT-HELD', depositCents: 6000, nativeCents: 6000, migratedCents: 0, suspenseCents: 0 })
+    assert.deepEqual(state.deposits.filter(d => d.id !== imported.id), held.deposits.filter(d => d.id !== imported.id))
+    const after = { status: 'paid', payerPaid: 6000, payments: 6000, adjustments: 2000, patientBalance: 1500, balance: 1500 }
+    assert.deepEqual(await amounts(c.patient.id), after)
+    const updatedDeposit = await depositReport()
+    assert.equal(updatedDeposit.receivedCents, 6000)
+    assert.equal(updatedDeposit.postedCents, 6000)
+    assert.equal(updatedDeposit.unpostedCents, 0)
+    const updatedPage = await h.send(posted.location, undefined, owner)
+    assert.doesNotMatch(updatedPage.text, /UNKNOWN-EFT-HELD/)
+    assert.match(updatedPage.text, /EFT-HELD · deposit \$60\.00 = Balm \$60\.00 \+ migrated \$0\.00 \+ suspense \$0\.00/)
+    await h.cmd('insurance.remittance.resolve', selection, owner, 409)
+    await h.cmd('insurance.runout.resolve', selection, owner, 409)
+    assert.equal((await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12 }, owner)).duplicate, true)
+    assert.deepEqual(await amounts(c.patient.id), after)
+    assert.deepEqual(await amounts(otherPatient.id), otherBefore)
+    assert.deepEqual((await runout()).deposits, state.deposits)
+  })
+})
+
 test('a payer denial lands with its reason and fix, and the clinician can draft an appeal and correct the claim', async () => {
   await run(async h => {
     const c = await setup(h)

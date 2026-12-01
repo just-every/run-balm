@@ -20,7 +20,7 @@ import { correctClaim, documentNecessity, draftAppeal, prepareClaim, scrubStored
 import { prepareBatch, submitBatch } from './batches'
 import { importFunctionalAcknowledgment } from './functional-acknowledgments'
 import { importAcknowledgment } from './acknowledgments'
-import { importRemittance } from './remittances'
+import { importRemittance, resolveRemittance } from './remittances'
 import {draftPayerBatch,addPayerLine,removePayerLine,attachPayerEob} from './manual-payers'
 import {closePayerBatch} from './manual-payer-posting'
 import type { InsuranceEnv } from './types'
@@ -79,6 +79,7 @@ export async function insuranceCommand(env:InsuranceEnv,initial:Actor,name:strin
     case 'insurance.payer_eob.attach':return attachPayerEob(db,who,input)
     case 'insurance.payer_batch.close':return closePayerBatch(db,who,input)
     case 'insurance.remittance.import':return importRemittance(db,who,input)
+    case 'insurance.remittance.resolve':return resolveRemittance(db,who,input)
     case 'insurance.denial.appeal':return draftAppeal(db,who,input)
   }
   insist(false,'unknown_insurance_command',404)

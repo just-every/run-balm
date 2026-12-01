@@ -69,7 +69,7 @@ export const custody = [
   {"table":"bm_runout_opening_credits","client":false,"links":[["migrated_id","bm_migrated_claims","id"],["invoice_id","bm_invoices","id"]]},
   {"table":"bm_runout_paper_lines","client":true,"links":[["migrated_id","bm_migrated_claims","id"]]},
   {"table":"bm_runout_postings","client":false,"links":[["migrated_id","bm_migrated_claims","id"]]},
-  {"table":"bm_remittance_suspense","client":false,"links":[["resolved_claim","bm_migrated_claims","id"]]},
+  {"table":"bm_remittance_suspense","client":false,"links":[["resolved_claim","bm_migrated_claims","id"],["resolved_native_claim","bm_claims","id"]]},
   {"table":"bm_payer_payment_lines","client":true,"links":[["claim_id","bm_claims","id"],["invoice_id","bm_invoices","id"]]},
   {"table":"bm_cob_stages","client":false,"links":[["invoice_id","bm_invoices","id"],["policy_id","bm_policies","id"]]},
   {"table":"bm_cob_adjudications","client":false,"links":[["invoice_id","bm_invoices","id"],["claim_id","bm_claims","id"]]},
