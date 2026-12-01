@@ -66,6 +66,28 @@ async function historicalErasurePatient(h,priya,service) {
   await historicalInbox(h,patient.id)
   return {...patient,eligibilityRequestId:cohort.requestId}
 }
+async function signedQuality(h, practitioner, service) {
+  const bundle={provider:'cliniko',practitionerId:practitioner.id,serviceId:service.id,dateFormat:'MDY',files:[
+    {kind:'patients',name:'patients.csv',csv:'Patient ID,First Name,Last Name,Date of Birth\nq182,Synthetic,Archive quality patient,1980-01-01\n'},
+    {kind:'appointments',name:'appointments.csv',csv:'Source ID,Patient ID,Start At,End At,Status\nvisit182,q182,2026-01-16T00:00:00Z,2026-01-16T00:45:00Z,attended\n'},
+  ]}
+  const {fingerprint}=await h.cmd('movein.preview',bundle)
+  const {records}=await h.cmd('movein.apply',{...bundle,fingerprint,acceptanceReason:'Reviewed synthetic quality encounter.'})
+  const clientId=records.find(row=>row.kind==='patient').target_id
+  const appointmentId=records.find(row=>row.kind==='appointment').target_id
+  const note=await h.cmd('note.write',{clientId,appointmentId,
+    body:'Synthetic functional assessment without deficiencies.',charges:[{code:'97161',minutes:0}],mips182:'G8542',
+  },practitioner.cookie)
+  await h.cmd('note.sign',{id:note.id,revision:1,signature:practitioner.name,credentials:'PT',attest:true},practitioner.cookie)
+  await h.cmd('pay.npi.save',{staffId:practitioner.id,npi:'1234567893'})
+  const path='/api/balm/reports/mips/qpp.json?year=2026&practitionerId='+practitioner.id
+  const qpp=await h.send(path,undefined,h.owner)
+  assert.equal(qpp.status,200)
+  return {clientId, path, qpp:qpp.value, row:{
+    note_id:note.id,appointment_id:appointmentId,practitioner_id:practitioner.id,
+    measure_id:'182',performance_year:2026,service_date:'2026-01-16',outcome_code:'G8542',result:'met',
+  }}
+}
 async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
   const temporary = await mkdtemp(join(tmpdir(),'balm-archive-')), source=join(temporary,'source'), restored=join(temporary,'restored'), erased=join(temporary,'erased'), refused=join(temporary,'refused')
   let h
@@ -180,6 +202,42 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
+test('REPORT-003: public CLI archive round trip preserves the signed Measure 182 result and QPP export', {timeout:600_000},async()=>{
+  const temporary=await mkdtemp(join(tmpdir(),'balm-quality-archive-'))
+  const source=join(temporary,'source'),restored=join(temporary,'restored'),file=join(temporary,'quality.rer')
+  let h, restoredClinic
+  try {
+    await checkout(source)
+    h=await harness({root:source,migrate:true})
+    const {service,practitioners:[priya]}=await clinic(h)
+    const quality=await signedQuality(h,priya,service)
+    const identity={auth:h.auth,owner:h.owner}
+    await h.close()
+    h=null
+    await checkout(restored,{migrate:true})
+    await command(source,['export','--output',file,'--no-queue'])
+    await command(restored,['import','--input',file,'--yes','--no-queue'])
+
+    restoredClinic=await harness({root:restored,...identity})
+    const owner=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
+    assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_mips_results WHERE note_id=?').bind(quality.row.note_id).first(),quality.row)
+    const chart=await restoredClinic.send('/api/balm/clients/'+quality.clientId,undefined,owner)
+    assert.equal(chart.status,200)
+    const note=chart.value.notes.find(entry=>entry.id===quality.row.note_id)
+    assert.equal(note.status,'signed')
+    assert.equal(note.revisions[0].documentation.mips182,quality.row.outcome_code)
+    const download=await restoredClinic.send(quality.path,undefined,owner)
+    assert.equal(download.status,200)
+    const clinicDate=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
+    quality.qpp.measurementSets[0].performanceEnd=clinicDate<'2026-12-31'?clinicDate:'2026-12-31'
+    assert.deepEqual(download.value,quality.qpp,'Measure 182 results reproduce the same QPP counts and identifiers after restore')
+  } finally {
+    if(h)await h.close()
+    if(restoredClinic)await restoredClinic.close()
+    await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})
+  }
+})
+
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
   const {syntaxReceipt,paperPatient,paperClaim,paperMailing,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{

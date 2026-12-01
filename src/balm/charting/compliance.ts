@@ -5,15 +5,19 @@ import { medicareSpending } from '../insurance/medicare'
 import { audit, commit, guard, human, insist, integer, need, one, practitionerId, rows, stmt, text, type Actor, type Data } from '../domain/model'
 import { resolveTemplate } from './template-catalog'
 import { dollars } from '../domain/invoices'
+import { isMeasure182Outcome, type Measure182Outcome } from '../reports/measure-182'
 
 export const documentationElements = { totalTreatmentMinutes: 'Total treatment minutes', totalTimedMinutes: 'Total timed minutes', subjective: 'Subjective', objective: 'Objective measures and interventions', assessment: 'Assessment', goals: 'Goals', plan: 'Plan' }
-export type Documentation = { totalTreatmentMinutes: number | null; totalTimedMinutes: number | null; assistantInvolved: boolean; supervisorId: string | null }
+export type Documentation = { totalTreatmentMinutes: number | null; totalTimedMinutes: number | null; assistantInvolved: boolean; supervisorId: string | null; mips182?: Measure182Outcome }
 export type DocumentationAlert = { kind: string; message: string; blocking?: boolean }
 export function documentationInput(input: Data): Documentation {
   const minutes = (key: string) => input[key] === undefined || input[key] === '' || input[key] === null ? null : integer(input[key], key, 0, 1440)
   const totalTreatmentMinutes = minutes('totalTreatmentMinutes'), totalTimedMinutes = minutes('totalTimedMinutes')
   insist(totalTreatmentMinutes === null || totalTimedMinutes === null || totalTreatmentMinutes >= totalTimedMinutes, 'treatment_minutes_cannot_be_less_than_timed_minutes')
-  return { totalTreatmentMinutes, totalTimedMinutes, assistantInvolved: input.assistantInvolved === true || input.assistantInvolved === 'on', supervisorId: input.supervisorId ? text(input.supervisorId, 'supervisor', 100) : null }
+  const outcome = input.mips182
+  insist(outcome == null || outcome === '' || isMeasure182Outcome(outcome), 'invalid_measure_182_outcome')
+  return { totalTreatmentMinutes, totalTimedMinutes, assistantInvolved: input.assistantInvolved === true || input.assistantInvolved === 'on', supervisorId: input.supervisorId ? text(input.supervisorId, 'supervisor', 100) : null,
+    ...(isMeasure182Outcome(outcome) ? { mips182: outcome } : {}) }
 }
 export async function saveDocumentationSettings(db: D1Database, who: Actor, input: Data) {
   need(who, 'owner'); human(who)

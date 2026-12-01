@@ -14,6 +14,7 @@ import { intakeForms } from './intake'
 import { insurancePage } from './insurance'
 import { casesPage } from './cases'
 import { reportsPage } from './reports'
+import { qualityPage } from './quality'
 import { breakGlassRequest } from './care-team'
 import { insuranceBookingNotice } from './insurance-shared'
 import { invoices } from './invoices'
@@ -59,6 +60,7 @@ export async function renderApp(state: any, path: string, notice: Notice = {}, f
         : current === '/app/insurance' ? insurancePage(state, notice)
         : current === '/app/cases' ? casesPage(state)
         : current === '/app/reports' ? reportsPage(state)
+        : current === '/app/quality' ? qualityPage(state.mips, state.actor.role === 'owner')
         : current === '/app/invoices' ? invoices(state)
           : current === '/app/clinic' ? clinic(state, notice)
             : current === '/app/intake' ? intakeForms(state, notice)
