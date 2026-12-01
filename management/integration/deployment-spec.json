@@ -870,6 +870,12 @@
       "name": "0143_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0144_balm_disclosure_corrections.sql",
+      "sha256": "c1e6208d0576a27d043bd42291dd2867bcb2b94e2c64ec0f985209c44d0984e0",
+      "sql": "-- Earlier disclosures remain valid with no correction link.\nALTER TABLE bm_disclosures ADD COLUMN corrects_id TEXT REFERENCES bm_disclosures(id);\nCREATE INDEX bm_disclosures_corrects ON bm_disclosures(corrects_id) WHERE corrects_id IS NOT NULL;\n\nCREATE TRIGGER bm_disclosures_correction_scope BEFORE INSERT ON bm_disclosures\n WHEN NEW.corrects_id IS NOT NULL AND NOT EXISTS (\n   SELECT 1 FROM bm_disclosures original\n   WHERE original.id=NEW.corrects_id AND original.client_id=NEW.client_id AND original.corrects_id IS NULL\n )\n BEGIN SELECT RAISE(ABORT,'disclosure_original_not_found'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
