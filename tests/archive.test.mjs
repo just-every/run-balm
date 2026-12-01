@@ -18,7 +18,7 @@ import { getPlatformProxy } from 'wrangler'
 import { harness } from './harness.mjs'
 import { mriUpload, mriReport } from './chart-document-fixtures.mjs'
 import { modelEdge } from './defensibility-clinic.mjs'
-import { clinic, pastVisit, slots, bookOnline } from './clinic.mjs'
+import { clinic, pastVisit, slots, bookOnline, visitDate } from './clinic.mjs'
 import { fakeProviders } from './fakes/stripe.mjs'
 import { checkInResponsibilityJourney } from './card-payments-journey.mjs'
 import { fakeBucket } from './fakes/s3.mjs'
@@ -136,15 +136,39 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     await h.cmd('holiday.save',{date:'2099-11-26',name:'Thanksgiving clinic closure'})
     const chartDocument=await h.cmd('chart.document.upload',mriUpload(maya.id,'2026-10-01'))
     const injuryPatient=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Carrier archive',dateOfBirth:'1980-01-01'})
-    const injuryPolicy=await h.cmd('insurance.policy.save',{clientId:injuryPatient.id,payerId:payer.id,memberId:'synthetic-balm-260',relationship:'18',patientSex:'F',address:'100 Synthetic St',city:'Austin',state:'TX',postalCode:'78701',startsOn:'2026-01-01'})
-    const injury=await h.cmd('insurance.injury.save',{policyId:injuryPolicy.id,kind:'workers_comp',claimNumber:'synthetic-balm-261',adjuster:'Synthetic Adjuster',adjusterEmail:'adjuster@example.test',employerAttorney:'Synthetic Employer',billingRequirements:'Carrier claim number',authorizationRequirements:'Carrier authorization',reportRequirements:'Progress report',source:'synthetic-balm-262 original carrier instructions'})
+    const carrier=await h.cmd('insurance.payer.save',{name:'Archive Carrier',payerId:'99990',receiverId:'ARCHIVECARRIER',unitMethod:'cms',fees:[{code:'97110',cents:3500}]})
+    await h.cmd('staff.save',{id:priya.id,name:'Priya Shah',email:priya.email,role:'practitioner',credentials:'PT',discipline:'pt',profession:'Physiotherapist',active:true})
+    await h.cmd('pay.npi.save',{staffId:priya.id,npi:'1234567893'})
+    await h.cmd('insurance.enrollment.save',{payerId:carrier.id,practitionerId:priya.id,taxonomy:'225100000X',active:true})
+    const today=await visitDate(h,visit)
+    const injuryPolicy=await h.cmd('insurance.policy.save',{clientId:injuryPatient.id,payerId:carrier.id,memberId:'synthetic-balm-260',relationship:'18',patientSex:'F',address:'100 Synthetic St',city:'Austin',state:'TX',postalCode:'78701',startsOn:`${Number(today.slice(0,4))-1}-01-01`})
     const injuryVisit=await pastVisit(h,injuryPatient.id,priya,service.id,h.owner,4)
     await h.cmd('appointment.attend',{id:injuryVisit})
-    const injuryReport=await h.cmd('chart.document.upload',mriUpload(injuryPatient.id,'2026-10-01'))
+    const injuryNote=await h.cmd('note.write',{clientId:injuryPatient.id,appointmentId:injuryVisit,body:'Synthetic carrier progress note',charges:[{code:'97110',minutes:15}]},priya.cookie)
+    await h.cmd('note.sign',{id:injuryNote.id,revision:1,signature:'Priya Shah',attest:true},priya.cookie)
+    await h.cmd('pay.codes.save',{appointmentId:injuryVisit,icd10:'M25.561'})
+    const injuryInvoice=await h.cmd('invoice.prepare',{appointmentId:injuryVisit})
+    await h.cmd('invoice.approve',{id:injuryInvoice.id})
+    const injuryClaim=await h.cmd('insurance.claim.prepare',{appointmentId:injuryVisit,policyId:injuryPolicy.id})
+    assert.equal(injuryClaim.status,'ready',JSON.stringify(injuryClaim.errors))
+    const stale=await h.cmd('insurance.batch.prepare',{claimIds:[injuryClaim.id]})
+    const injury=await h.cmd('insurance.injury.save',{policyId:injuryPolicy.id,kind:'workers_comp',claimNumber:'synthetic-balm-261',adjuster:'Synthetic Adjuster',adjusterEmail:'adjuster@example.test',employerAttorney:'Synthetic Employer',billingRequirements:'Carrier claim number',authorizationRequirements:'Carrier authorization',reportRequirements:'Progress report',source:'synthetic-balm-262 original carrier instructions'})
+    await h.cmd('insurance.batch.withdraw_injury',{id:stale.id,attest:true})
+    const injuryReport=await h.cmd('chart.document.upload',mriUpload(injuryPatient.id,await visitDate(h,injuryVisit)))
     await h.cmd('insurance.injury.attach',{id:injury.id,appointmentId:injuryVisit,documentId:injuryReport.id,attachmentControl:'synthetic-balm-263',attest:true})
+    const claimFile=await h.send('/api/balm/clients/'+injuryPatient.id,undefined,h.owner)
+    const claim=claimFile.value.insurance.claims.find(c=>c.replaces_id===injuryClaim.id)
+    assert.equal((await h.cmd('insurance.claim.scrub',{id:claim.id})).status,'ready')
+    const rebuilt=await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]})
+    const filePath='/api/balm/insurance/837P/'+rebuilt.id
+    const exported=await h.send(filePath,undefined,h.owner)
+    assert.equal(exported.status,200)
+    assert.match(exported.text,/REF\*Y4\*SYNTHETIC-BALM-261~NM1\*PR\*/)
+    assert.match(exported.text,/CLM\*[^~]+~PWK\*OZ\*AA\*\*\*AC\*SYNTHETIC-BALM-263~/)
     const caseOriginal=await h.db.prepare('SELECT * FROM bm_injury_cases WHERE id=?').bind(injury.id).first()
     const linkOriginal=await h.db.prepare('SELECT * FROM bm_injury_visits WHERE appointment_id=?').bind(injuryVisit).first()
-    const injuryOriginal={caseOriginal,linkOriginal}
+    const withdrawn=await h.db.prepare('SELECT * FROM bm_claim_batches WHERE id=?').bind(stale.id).first()
+    const injuryOriginal={caseOriginal,linkOriginal,withdrawn,filePath,body:exported.text}
 
     await h.cmd('agent.create',{label:'Excluded secret'})
     const feed=await h.cmd('calendar.feed.create',{},priya.cookie)
@@ -222,9 +246,14 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal(setupState.insurance.licenses[0].number,'synthetic-balm-115')
       assert.equal(setupState.insurance.injuryCases[0].claim_number,'synthetic-balm-261')
       assert.equal(setupState.insurance.injuryCases[0].source,'synthetic-balm-262 original carrier instructions')
-      const {caseOriginal,linkOriginal}=injuryOriginal
+      const {caseOriginal,linkOriginal,withdrawn,filePath,body}=injuryOriginal
       assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_injury_cases WHERE id=?').bind(caseOriginal.id).first(),caseOriginal)
       assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_injury_visits WHERE appointment_id=?').bind(linkOriginal.appointment_id).first(),linkOriginal)
+      assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_claim_batches WHERE id=?').bind(withdrawn.id).first(),withdrawn)
+      assert.equal((await restoredClinic.send('/api/balm/insurance/837P/'+withdrawn.id,undefined,cookie)).status,410)
+      const restoredClaim=await restoredClinic.send(filePath,undefined,cookie)
+      assert.equal(restoredClaim.status,200)
+      assert.equal(restoredClaim.text,body)
       const restoredReport=await restoredClinic.mf.dispatchFetch(restoredClinic.origin+'/api/balm/chart-documents/'+linkOriginal.document_id,{headers:{cookie}})
       assert.equal(restoredReport.status,200)
       assert.deepEqual(Buffer.from(await restoredReport.arrayBuffer()),mriReport())

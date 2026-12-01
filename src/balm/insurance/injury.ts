@@ -97,10 +97,18 @@ export async function injuryState(db:D1Database,who:Actor,includePolicies:boolea
    FROM bm_policies o JOIN bm_clients p ON p.id=o.client_id JOIN bm_payers y ON y.id=o.payer_id
    WHERE p.erased_at IS NULL ORDER BY p.last_name,p.first_name,y.name,o.starts_on DESC,o.id`):[]
  ])
- const clients = new Set([...cases,...policies].map(p=>p.client_id))
- await commit(db,who,[...Array.from(clients,clientId=>clientGuard(db,who,clientId)),
-  ...Array.from(new Set(policies.map(p=>p.client_id)),clientId=>audit(db,who,'insurance.injury_policies_read',clientId)),
-  ...cases.map(c=>audit(db,who,'insurance.injury_cases_read',c.client_id,c.id))])
+ const reads = [
+  ...Array.from(new Set(policies.map(p=>p.client_id)),clientId=>({clientId,action:'insurance.injury_policies_read'})),
+  ...cases.map(c=>({clientId:c.client_id,caseId:c.id,action:'insurance.injury_cases_read'}))
+ ]
+ if (reads.length) {
+  const scope = JSON.stringify(reads), clientId = "json_extract(r.value,'$.clientId')"
+  await commit(db,who,[
+   guard(db,`NOT EXISTS(SELECT 1 FROM json_each(?) r LEFT JOIN bm_clients p ON p.id=${clientId} WHERE p.id IS NULL OR p.erased_at IS NOT NULL)`,scope),
+   stmt(db,`INSERT INTO bm_audit(at,actor_email,actor_role,action,client_id,subject_id,detail)
+     SELECT ?,?,?,json_extract(r.value,'$.action'),${clientId},json_extract(r.value,'$.caseId'),'' FROM json_each(?) r`,now(),who.email,who.role,scope)
+  ])
+ }
  return {injuryCases:cases,injuryPolicies:policies}
 }
 

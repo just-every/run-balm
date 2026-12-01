@@ -3,6 +3,8 @@ import { insist } from '../domain/model'
 import type { ClaimSnapshot } from './types'
 import { envelope, money, parties, segment as s, xdate } from './x12'
 
+const injuryFilingCodes: Record<string,string> = {workers_comp:'WC',auto_no_fault:'AM',personal_injury:'ZZ'}
+
 /** Professional 5010; COB preserves each earlier payer’s original adjudication. */
 export function professionalBatch(claims:{id:string;snapshot:ClaimSnapshot}[],batchId:string) {
   insist(claims.length>0,'claim_batch_empty')
@@ -15,18 +17,19 @@ export function professionalBatch(claims:{id:string;snapshot:ClaimSnapshot}[],ba
   let hl=1
   for(const claim of claims) {
     const c=claim.snapshot,sub=++hl,self=c.subscriber.relationship==='18'
-    parts.push(s('HL',sub,1,22,self?0:1),s('SBR',payerOrder(c.cob?.priority??1),self?'18':'',c.subscriber.group,'','','','','',c.injury?({workers_comp:'WC',auto_no_fault:'AM',personal_injury:'LI'} as Record<string,string>)[c.injury.kind]:c.payer.medicare?'MB':'CI'),
+    parts.push(s('HL',sub,1,22,self?0:1),s('SBR',payerOrder(c.cob?.priority??1),self?'18':'',c.subscriber.group,'','','','','',c.injury?injuryFilingCodes[c.injury.kind]:c.payer.medicare?'MB':'CI'),
       s('NM1','IL',1,c.subscriber.last,c.subscriber.first,'','','','MI',c.subscriber.memberId))
     if(self)parts.push(s('N3',c.address.street),s('N4',c.address.city,c.address.state,c.address.postal),s('DMG','D8',xdate(c.subscriber.dob),c.subscriber.sex))
+    if(self&&c.injury)parts.push(s('REF','Y4',c.injury.claimNumber))
     parts.push(s('NM1','PR',2,c.payer.name,'','','','','PI',c.payer.code))
     if(!self)parts.push(s('HL',++hl,sub,23,0),s('PAT',c.subscriber.relationship),s('NM1','QC',1,c.patient.last,c.patient.first),s('N3',c.address.street),s('N4',c.address.city,c.address.state,c.address.postal),s('DMG','D8',xdate(c.patient.dob),c.patient.sex))
+    if(!self&&c.injury)parts.push(s('REF','Y4',c.injury.claimNumber))
     const total=c.lines.reduce((sum,l)=>sum+l.amountCents,0)
     // Composite separators belong to composites, never to external values.
     parts.push(`CLM*${claim.id}*${money(total)}***11:B:${c.frequency}*Y*A*Y*I`)
     if(c.injury)parts.push(s('PWK','OZ','AA','','','AC',c.injury.attachmentControl))
     if(c.authorization)parts.push(s('REF','G1',c.authorization))
     if(c.frequency==='7')parts.push(s('REF','F8',c.originalControl))
-    if(c.injury)parts.push(s('REF','Y4',c.injury.claimNumber))
     parts.push('HI*'+c.diagnoses.map((d,i)=>`${i===0?'ABK':'ABF'}:${d.replace('.','')}`).join('*'))
     if(c.referring)parts.push(s('NM1','DN',1,c.referring.last,c.referring.first,'','','','XX',c.referring.npi))
     parts.push(s('NM1','82',1,c.rendering.last,c.rendering.first,'','','','XX',c.rendering.npi),s('PRV','PE','PXC',c.rendering.taxonomy))

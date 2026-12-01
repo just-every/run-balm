@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "eac636ee783bfa17651ba956b51e6f260c3eb50d30e5bab6c2d3b8bb330df8a1",
+      "sha256": "2369a07a0d2d4ddda2ea4bce1134d1e0d590035254b088c6d868cefe3863bba3",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ec988468145a2147705b5535f1fb53400e7bc0339d66c7ee8ad4415077d39dd3",
+      "sha256": "825605bd873f26c0f35a7742612be404dca7fab4d6a9dc86e063d56642e70063",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "530722c64de595ee0baae670fe11f5a8ce70413808959666f2e8e12458afddc5",
+      "sha256": "5af9b448c66c7156719a461b4ca83bea9f971426e38b8dd428410bf9b8082f94",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -2886,7 +2886,7 @@
       "executable": false
     },
     "src/balm/insurance/injury.ts": {
-      "sha256": "27c05eaefdc6bc9489e9e74644011cfd0847d7aa38f9eb64aacac67808cb9a9d",
+      "sha256": "6bf795cf281794d1ab5a0364c70621b71abbe664155d952e339cd89da9b2334b",
       "executable": false
     },
     "src/balm/insurance/institutional-facts.ts": {
@@ -2930,7 +2930,7 @@
       "executable": false
     },
     "src/balm/insurance/professional.ts": {
-      "sha256": "741a7ab84619cfb3dafba0d6b915f2e012cd19cb86a91a690fad97151ee1c9fb",
+      "sha256": "486d566dbdc6e4bb8ad3592808d97e33164806a547a451950e3926af353c930d",
       "executable": false
     },
     "src/balm/insurance/remittance-parser.ts": {
@@ -6666,7 +6666,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "f82663b3e05821a271f5686902d68da5c7cfb98a102b49ac769343332244e6b1",
+      "sha256": "2102c6456dc0668796c07b7d81cdfb00cc7c160527f94f19921adbe2c58a033a",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7038,7 +7038,7 @@
       "executable": false
     },
     "tests/insurance.test.mjs": {
-      "sha256": "81397435d9d475c9f2abf55eec592e8d0b64d76a3987bbb0b7525f3659038874",
+      "sha256": "ac3b53a78a811906e829b357ba996463a3acb51bd4347db43f777ff9a0528433",
       "executable": false
     },
     "tests/intake-portal.test.mjs": {
