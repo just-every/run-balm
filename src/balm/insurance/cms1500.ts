@@ -11,7 +11,12 @@ export function supportsPrimaryPaper(c: ClaimSnapshot) {
 export function cms1500(c:ClaimSnapshot,claimId:string,primary?:{control:string;otherCoverage:boolean}) {
  insist(c.lines.length<=maxServiceLines,'CMS1500_supports_six_service_lines_use_electronic_for_longer_claims')
  const fields:string[]=[]
- const put=(left:number,top:number,value:unknown,width=2,font=10,right=false)=>fields.push(`<span style="left:${left}in;top:${top}in;width:${width}in;font-size:${font}pt${right?';text-align:right':''}">${escape(value)}</span>`)
+ const put=(left:number,top:number,value:unknown,width=2,font=10,right=false)=>{
+  const content=String(value??'')
+  // Courier's advance is 0.6 em. Refuse a primary overlay with clipped data.
+  insist(!primary || [...content].length*font/120<=width+0.001,'paper_claim_fields_do_not_fit_use_electronic_submission',409)
+  fields.push(`<span style="left:${left}in;top:${top}in;width:${width}in;font-size:${font}pt${right?';text-align:right':''}">${escape(content)}</span>`)
+ }
  const date=(positions:[number,number,number],top:number,value:string,birth=false)=>{
   if(!value)return
   const [year,month,day]=value.split('-')
@@ -59,9 +64,11 @@ export function cms1500(c:ClaimSnapshot,claimId:string,primary?:{control:string;
  else put(2.55,9.45,claimId,1.4,4.5)
  money(5.35,6.1,9.45,c.lines.reduce((t,l)=>t+l.amountCents,0))
  if(prior)money(6.5,7.1,9.45,prior.paidCents)
- put(6.9,9.65,c.billing.phone,1.2);put(5.25,9.78,c.billing.name,2.9);put(5.25,9.95,c.billing.address,2.9);put(5.25,10.12,`${c.billing.city}, ${c.billing.state} ${c.billing.postal}`,2.9);put(5.4,10.3,c.billing.npi,1.5)
+ const phone=String(c.billing.phone??'').replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'')
+ if(phone.length===10){put(6.9,9.65,phone.slice(0,3),.25);put(7.25,9.65,phone.slice(3),.9)}
+ put(5.25,9.78,c.billing.name,2.9);put(5.25,9.95,c.billing.address,2.9);put(5.25,10.12,`${c.billing.city}, ${c.billing.state} ${c.billing.postal}`,2.9);put(5.4,10.3,c.billing.npi,1.5)
  const review = primary
-   ? 'Review each field against your payer’s instructions. Complete any required blanks, including plan type (1), the insured’s address (7), other coverage (9, 9a, 9d), tax ID type (25) and any applicable amount paid (29). Mail the signed claim to the payer, then record the mailing reference in Insurance.'
+   ? 'Review each field against your payer’s instructions. Complete any required blanks, including plan type (1), the insured’s address (7), other coverage (9, 9a, 9d), tax ID type (25), any applicable amount paid (29), and billing contact details (33). Mail the signed claim to the payer, then record the mailing reference in Insurance.'
    : 'Review every field against the original EOB and your payer’s instructions. Attach the primary payer’s original EOB downloaded with this packet.'
  return `<!doctype html><html><head><meta charset="utf-8"><title>CMS-1500 · ${escape(claimId)}</title><style>@page{size:letter;margin:0}body{margin:0;font:10pt Courier,monospace}.form{position:relative;width:8.5in;height:11in}.form span{position:absolute;white-space:nowrap;overflow:hidden;line-height:.15in}.instructions{font:16px system-ui;padding:20px}@media screen{.form{zoom:calc(min(100vw, 816px) / 816px)}}@media print{.instructions{display:none}}</style></head><body><div class="instructions"><h1>CMS-1500 (02/12)</h1><p>Print at 100% on an approved preprinted red CMS-1500 form. Disable browser headers and footers and check alignment against your stock.</p><p>Complete patient authorization signatures (12–13), assignment election (27), service-facility details (32) when required, and the provider signature (31) before mailing. ${review} Printing records no submission.</p></div><div class="form">${fields.join('')}</div></body></html>`
 }

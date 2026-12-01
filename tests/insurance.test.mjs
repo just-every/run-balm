@@ -98,7 +98,7 @@ test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records 
     '0.35,7.45': month, '0.65,7.45': day, '0.95,7.45': year.slice(2), '1.25,7.45': month,
     '2.85,7.45': '97110', '3.55,7.45': 'GP', '4.8,7.45': 'A', '5.25,7.45': '70', '5.85,7.45': '00', '6.2,7.45': '2',
     '7.05,7.45': '1234567893', '0.35,9.45': '123456789', '2.55,9.45': control, '5.35,9.45': '95', '6.1,9.45': '00',
-    '5.25,9.78': 'Riverside Physio', '5.25,9.95': '100 Main St', '5.4,10.3': '1234567893'
+    '6.9,9.65': '512', '7.25,9.65': '5550100', '5.25,9.78': 'Riverside Physio', '5.25,9.95': '100 Main St', '5.4,10.3': '1234567893'
   })) assert.equal(fields.get(position), value, 'printed field at ' + position)
   assert.ok(overlay.some(([, left, , value]) => left === '2.85' && value === '97140'))
   assert.equal((await h.send(printPath, undefined, biller)).text, printed.text)

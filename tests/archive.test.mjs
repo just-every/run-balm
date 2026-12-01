@@ -83,7 +83,7 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
       return {temporary,source,erased,refused,p,retentionPatient,identity}
     }
     await h.cmd('insurance.settings.save',{billingNpi:'1234567893',taxId:'123456789',address:'100 Main St',city:'Austin',state:'TX',postalCode:'78701',senderId:'BALMTEST',contactName:'Jordan Clinic',contactPhone:'5125550100'})
-    const payer=await h.cmd('insurance.payer.save',{name:'Archive Health',payerId:'ARCHIVE',receiverId:'ARCHIVE',unitMethod:'fixed',fixedUnitMinutes:15})
+    const payer=await h.cmd('insurance.payer.save',{name:'Archive Health',payerId:'ARCHIVE',receiverId:'ARCHIVE',unitMethod:'fixed',fixedUnitMinutes:15,fees:[{code:'97110',cents:9500}]})
     await h.cmd('insurance.schedule.save',{payerId:payer.id,planName:'synthetic-balm-113',effectiveOn:'2090-01-01',kind:'contracted',unitMethod:'ama',fees:[{code:'97110',cents:3000}],source:'synthetic-balm-114 future contract'})
     await h.cmd('insurance.license.save',{practitionerId:priya.id,state:'TX',number:'synthetic-balm-115',startsOn:'2020-01-01',endsOn:'2030-12-31',source:'synthetic-balm-116 board certificate'})
     const card='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6V1sAAAAASUVORK5CYII='
@@ -123,15 +123,15 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const {historicalFunctionalReceipt}=await import('./functional-ack-fixture.mjs')
     const archivePolicy=(await h.send('/api/balm/clients/'+maya.id,undefined,h.owner)).value.insurance.policies[0]
     const syntaxReceipt=await historicalFunctionalReceipt(h,{clientId:maya.id,policyId:archivePolicy.id,appointmentId:visit,invoiceId:invoice.id},true)
+    await h.cmd('staff.save',{id:priya.id,name:'Priya Shah',email:priya.email,role:'practitioner',credentials:'PT',active:true})
     await h.cmd('pay.npi.save',{staffId:priya.id,npi:'1234567893'})
     await h.cmd('insurance.enrollment.save',{payerId:payer.id,practitionerId:priya.id,taxonomy:'225100000X',active:true})
     const paperPatient=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Paper archive',dateOfBirth:'1980-01-01'})
     const paperVisit=await pastVisit(h,paperPatient.id,priya,service.id,h.owner,5)
     const paperPolicy=await h.cmd('insurance.policy.save',{clientId:paperPatient.id,payerId:payer.id,memberId:'ARCHIVE-PAPER',relationship:'18',patientSex:'F',address:'200 Oak St',city:'Austin',state:'TX',postalCode:'78701',startsOn:'2000-01-01'})
-    await h.cmd('insurance.payer.save',{id:payer.id,name:'Archive Health',payerId:'ARCHIVE',receiverId:'ARCHIVE',unitMethod:'fixed',fixedUnitMinutes:15,fees:[{code:'97110',cents:9500}]})
     await h.cmd('appointment.attend',{id:paperVisit})
     const paperNote=await h.cmd('note.write',{clientId:paperPatient.id,appointmentId:paperVisit,body:'Synthetic insured paper visit.',charges:[{code:'97110',minutes:15}]},priya.cookie)
-    await h.cmd('note.sign',{id:paperNote.id,revision:1,signature:'Priya',credentials:'PT',attest:true},priya.cookie)
+    await h.cmd('note.sign',{id:paperNote.id,revision:1,signature:'Priya Shah',attest:true},priya.cookie)
     await h.cmd('pay.codes.save',{appointmentId:paperVisit,icd10:'M25.561'})
     const paperInvoice=await h.cmd('invoice.prepare',{appointmentId:paperVisit})
     await h.cmd('invoice.approve',{id:paperInvoice.id})
