@@ -2,7 +2,13 @@ import { form, h, hidden, stamp } from './shared'
 import { patientForm } from './portal-content'
 
 export function patientRecordPanel(d:any) {
- return `<section class="card portal-section" id="records"><h2>Your patient record</h2><p>Ask for a copy of your record. The clinic reviews and releases a readable PDF and a machine-readable FHIR file here within 30 days. No record is sent by email.</p>${patientForm('record.request','','Request my record')}${(d.recordRequests??[]).map((r:any)=>`<article><h3>${r.released_at?'Partial copy available':'Requested'}</h3><p>Requested ${h(r.requested_at.slice(0,10))} · Due ${h(r.due_at.slice(0,10))}</p>${r.released_at?`<p>A partial copy was released ${h(r.released_at.slice(0,10))}. Contact the clinic for the remaining record categories.</p><p><a href="/portal/records/${h(r.id)}.pdf">Download record PDF</a> · <a href="/portal/records/${h(r.id)}.json">Download FHIR record</a></p>`:'<p>The clinic is preparing your copy. Contact the clinic if you need help.</p>'}</article>`).join('')}</section>`
+ const requests=(d.recordRequests??[]).map((r:any)=>{
+  const status=r.delivered_on?'Request fulfilled':r.released_at?'Partial copy available':'Requested'
+  const remaining=r.delivered_on?`The clinic recorded delivery of the remaining records on ${h(r.delivered_on)}.`:'Your request is still open. Contact the clinic for the remaining records.'
+  const copy=r.released_at?`<p>A partial copy was released ${h(r.released_at.slice(0,10))}. ${remaining}</p><p><a href="/portal/records/${h(r.id)}.pdf">Download record PDF</a> · <a href="/portal/records/${h(r.id)}.json">Download FHIR record</a></p>`:'<p>The clinic is preparing your copy. Contact the clinic if you need help.</p>'
+  return `<article><h3>${status}</h3><p>Requested ${h(r.requested_at.slice(0,10))} · Due ${h(r.due_at.slice(0,10))}</p>${copy}</article>`
+ }).join('')
+ return `<section class="card portal-section" id="records"><h2>Your patient record</h2><p>Ask for a copy of your record. The clinic reviews and releases a readable PDF and a machine-readable FHIR file here within 30 days. No record is sent by email.</p>${patientForm('record.request','','Request my record')}${requests}</section>`
 }
 export function recordQueue(s:any) {
  if(s.actor.role!=='owner')return ''
@@ -10,7 +16,12 @@ export function recordQueue(s:any) {
  if(!requests.length)return ''
  const items=requests.map((r:any)=>{
   const dates=`<h3>${h(r.patient)}</h3><p>${r.overdue?'<strong>Due date passed</strong> · ':''}Due ${stamp(s,r.due_at)} · Requested ${stamp(s,r.requested_at)}</p><p><a href="/app/clients/${h(r.client_id)}">Open patient file</a></p>`
-  if(r.released_at)return `<article class="entry">${dates}<p><strong>Partial copy delivered ${stamp(s,r.released_at)}.</strong> This delivery does not establish fulfillment of the complete-record request. Keep the remaining categories in the clinic's record-release process.</p></article>`
+  if(r.completed_at)return `<article class="entry">${dates}<p><strong>Request fulfilled.</strong> Remaining records delivered ${h(r.delivered_on)}.</p><p>${h(r.completion_details)}</p><p>Recorded ${stamp(s,r.completed_at)} by ${h(r.completed_by)}</p></article>`
+  if(r.released_at){
+   const completion=form('record.complete','/app#record-requests',hidden('id',r.id)+
+    '<label>Delivery date<input type="date" name="deliveredOn" required></label><label>Delivery details<textarea name="details" maxlength="500" required></textarea></label><p class="help">Describe which records were delivered and how, or enter a delivery reference.</p><label class="check"><input type="checkbox" name="confirm" required><span>I confirm that all remaining records have been delivered.</span></label>','Record delivery and fulfill request')
+   return `<article class="entry">${dates}<p><strong>Partial copy delivered ${stamp(s,r.released_at)}.</strong> This request stays open until the remaining records are delivered. Record that delivery here after using the clinic’s complete-record process.</p>${completion}</article>`
+  }
   const review=r.prepared_id?`<p>Review both fixed originals: <a href="/api/balm/records/${h(r.prepared_id)}.pdf">Preview PDF</a> · <a href="/api/balm/records/${h(r.prepared_id)}.json">Preview FHIR</a>.</p><p class="help">The partial copy includes notes, intake, plans, diagnoses, exercises, coverage, billing facts and messages, with available image and document originals attached in FHIR. Shared multi-patient transport batches, some original categories and complete structured clinical mappings are not included.</p>${form('record.release','/app#record-requests',hidden('id',r.id)+hidden('packageId',r.prepared_id)+hidden('sha256',r.prepared_sha256)+'<label class="check"><input type="checkbox" name="confirm" required><span>I reviewed both copies and approve this exact partial delivery. I will fulfill the remaining record categories through the clinic’s complete-record process.</span></label>','Release partial record copy')}`:''
   return `<article class="entry">${dates}${form('record.prepare','/app#record-requests',hidden('id',r.id),'Prepare record copy')}${review}</article>`
  }).join('')

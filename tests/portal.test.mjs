@@ -208,6 +208,9 @@ test('patient record requests keep a 30-day deadline, release exact reviewed ori
     let state=await h.state(), request=state.recordRequests.find(r=>r.client_id===patient.id)
     assert.equal(state.recordRequests.length,1,'repeat request reuses the outstanding request')
     assert.equal(Date.parse(request.due_at)-Date.parse(request.requested_at),30*86400_000)
+    const deliveredOn=new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Brisbane',dateStyle:'short'}).format(new Date(request.requested_at))
+    const completion={id:request.id,deliveredOn,details:'Remaining chart originals handed to the patient. Delivery reference: R-006.',confirm:true}
+    await h.cmd('record.complete',completion,h.owner,409)
     assert.equal((await h.state(desk.cookie)).recordRequests.length,0)
     assert.match((await h.send('/app',undefined,h.owner)).text,/Patient record requests/)
     assert.ok(!(await h.send('/app',undefined,desk.cookie)).text.includes('Patient record requests'))
@@ -257,15 +260,72 @@ test('patient record requests keep a 30-day deadline, release exact reviewed ori
     const released=(await h.state()).recordRequests[0]
     assert.ok(released.released_at);assert.equal(released.package_id,prepared.packageId)
     const queueAfterRelease=(await h.send('/app',undefined,h.owner)).text
-    assert.match(queueAfterRelease,/does not establish fulfillment of the complete-record request/)
+    assert.match(queueAfterRelease,/This request stays open until the remaining records are delivered/)
+    assert.match(queueAfterRelease,/Record delivery and fulfill request/)
+    const portalAfterRelease=(await h.send('/portal/home',undefined,patientCookie)).text
+    assert.match(portalAfterRelease,/Partial copy available/)
+    assert.ok(portalAfterRelease.includes(`Due ${request.due_at.slice(0,10)}`))
+    assert.equal((await h.form('/portal/action',{name:'record.request'},patientCookie)).status,303)
+    assert.deepEqual((await h.state()).recordRequests.map(r=>[r.id,r.due_at,r.completed_at]),[[request.id,request.due_at,null]])
     const retained=await h.send('/api/balm/clients/'+patient.id,undefined,h.owner)
     assert.ok(retained.value.retention.reasons.includes('patient_record_request_pending'),'partial delivery cannot clear the preservation hold')
     await h.cmd('retention.preview',{clientId:patient.id},h.owner,409)
     await viewportProof(h,[{name:'record-released',path:'/portal/home',cookie:patientCookie,selector:'#records'},
       {name:'record-partial-delivered',path:'/app',cookie:h.owner,selector:'#record-requests'}])
+
+    await h.cmd('record.complete',completion,desk.cookie,403)
+    await h.cmd('record.complete',completion,priya.cookie,403)
+    await h.cmd('record.complete',completion,patientCookie,401)
+    const agent=await h.cmd('agent.create',{label:'Record completion refusal',scopes:['appointments.read']})
+    assert.equal((await h.send('/api/balm/agent/command',{name:'record.complete',input:completion},'',{authorization:'Bearer '+agent.token})).status,403)
+    await h.cmd('record.complete',{...completion,confirm:false},h.owner,400)
+    await h.cmd('record.complete',{...completion,details:''},h.owner,400)
+    await h.cmd('record.complete',{...completion,deliveredOn:'2026-13-01'},h.owner,400)
+    await h.cmd('record.complete',{...completion,deliveredOn:'2099-01-01'},h.owner,400)
+    assert.equal((await h.state()).recordRequests[0].completed_at,null)
+
+    const originalFiles=async()=>Promise.all(['pdf','json'].map(async extension=>{
+      const download=await h.mf.dispatchFetch(`${h.origin}/portal/records/${request.id}.${extension}`,{headers:{cookie:patientCookie}})
+      assert.equal(download.status,200)
+      return Buffer.from(await download.arrayBuffer())
+    }))
+    const originals=await originalFiles()
+    const outboundCount=h.outboundRequests.length
+    const completionForm='/app/action?name=record.complete&returnTo=%2Fapp%23record-requests'
+    const completed=await h.form(completionForm,{...completion,confirm:'on'},h.owner)
+    assert.equal(completed.status,303,completed.text)
+    assert.equal(completed.location,'/app#record-requests')
+    assert.equal(h.outboundRequests.length,outboundCount,'recording delivery does not send records or notices')
+    await h.cmd('record.complete',completion,h.owner,409)
+    const fulfilled=(await h.state()).recordRequests[0]
+    assert.equal(fulfilled.due_at,request.due_at)
+    assert.equal(fulfilled.released_at,released.released_at)
+    assert.equal(fulfilled.package_id,prepared.packageId)
+    assert.equal(fulfilled.delivered_on,deliveredOn)
+    assert.equal(fulfilled.completed_by,h.auth.OWNER_EMAIL)
+    assert.ok(fulfilled.completed_at)
+    assert.equal(fulfilled.overdue,false)
+    const queueAfterCompletion=(await h.send('/app',undefined,h.owner)).text
+    assert.match(queueAfterCompletion,/Request fulfilled/)
+    assert.ok(queueAfterCompletion.includes(completion.details))
+    const portalAfterCompletion=(await h.send('/portal/home',undefined,patientCookie)).text
+    assert.match(portalAfterCompletion,/Request fulfilled/)
+    assert.ok(portalAfterCompletion.includes(`remaining records on ${deliveredOn}`))
+    assert.ok(!portalAfterCompletion.includes(completion.details))
+    assert.doesNotMatch((await h.send('/portal/home',undefined,otherCookie)).text,/Request fulfilled/)
+    assert.deepEqual(await originalFiles(),originals)
+    const custodyAfterCompletion=(await h.send('/api/balm/clients/'+patient.id,undefined,h.owner)).value.retention
+    assert.deepEqual(custodyAfterCompletion.reasons,retained.value.retention.reasons.filter(reason=>reason!=='patient_record_request_pending'))
+    assert.equal((await h.form('/portal/action',{name:'record.request'},patientCookie)).status,303)
+    const newRequest=(await h.state()).recordRequests[0]
+    assert.notEqual(newRequest.id,request.id)
+    assert.equal(newRequest.completed_at,null)
+    assert.equal(Date.parse(newRequest.due_at)-Date.parse(newRequest.requested_at),30*86400_000)
+
     if(process.env.BALM_RECORD_EXPORT){await mkdir(process.env.BALM_RECORD_EXPORT,{recursive:true});await writeFile(process.env.BALM_RECORD_EXPORT+'/record.json',fhir.text);await writeFile(process.env.BALM_RECORD_EXPORT+'/record.pdf',Buffer.from(pdf.text,'binary'))}
     const events=(await h.db.prepare("SELECT action,detail FROM bm_audit WHERE client_id=? AND action LIKE 'record.%'").bind(patient.id).all()).results
     for(const name of ['record.requested','record.prepared','record.released','record.downloaded'])assert.ok(events.some(r=>r.action===name),name)
+    assert.deepEqual(events.filter(r=>r.action==='record.completed'),[{action:'record.completed',detail:''}])
     assert.ok(!JSON.stringify(events).includes('knee improving'))
     await h.cmd('client.save',{id:patient.id,firstName:'Marisol',lastName:'Diaz',email:'new@patient.example'})
     assert.equal((await h.send('/portal/records/'+request.id+'.json',undefined,patientCookie)).status,303,'a changed identity revokes access to prior releases')

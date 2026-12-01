@@ -149,6 +149,8 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const recordPackage=await h.cmd('record.prepare',{id:recordRequest.id})
     await h.cmd('record.release',{id:recordRequest.id,packageId:recordPackage.packageId,sha256:recordPackage.sha256,confirm:true})
     const recordOriginal=(await h.send('/portal/records/'+recordRequest.id+'.json',undefined,patientCookie)).text
+    const deliveredOn=new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Brisbane',dateStyle:'short'}).format(new Date(recordRequest.requested_at))
+    const recordCompletion=await h.cmd('record.complete',{id:recordRequest.id,deliveredOn,details:'Archive fixture delivered the remaining originals on paper.',confirm:true})
     await h.cmd('exercise.program.assign',{clientId:maya.id,noteId:checkedNote.id,exerciseIds:['balm-cc0-001','balm-cc0-004']},priya.cookie)
     await h.form('/portal/action',{name:'profile.insurance',payer:'Archive proposed payer',memberId:'ARCHIVE-PROFILE',subscriber:'Maya Lee',relationship:'self',confirm:'on'},patientCookie)
     const guardianChild=await h.cmd('client.save',{firstName:'Archive',lastName:'Minor',dateOfBirth:'2014-01-01'})
@@ -159,12 +161,12 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,recordCompletion,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,recordCompletion,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -200,7 +202,16 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       const restoredSource=await restoredClinic.db.prepare('SELECT source_json FROM bm_movein_jobs WHERE id=?').bind(moveinInventory.job.id).first()
       assert.deepEqual(JSON.parse(restoredSource.source_json).bundle.files,archivedInvoiceInventory().files,'original inventory bytes survive CLI restore')
       assert.equal((await restoredClinic.send('/api/balm/records/'+recordPackage.packageId+'.json',undefined,cookie)).text,recordOriginal,'reviewed FHIR original survives CLI restore byte-for-byte')
-      assert.ok((await restoredClinic.state(cookie)).recordRequests.some(r=>r.id===recordRequest.id&&r.released_at))
+      const restoredRequest=(await restoredClinic.state(cookie)).recordRequests.find(r=>r.id===recordRequest.id)
+      assert.ok(restoredRequest.released_at)
+      assert.equal(restoredRequest.due_at,recordRequest.due_at)
+      assert.equal(restoredRequest.completed_at,recordCompletion.completedAt)
+      assert.equal(restoredRequest.delivered_on,recordCompletion.deliveredOn)
+      assert.equal(restoredRequest.completion_details,'Archive fixture delivered the remaining originals on paper.')
+      await restoredClinic.cmd('hosting.mode',patientMode('demo'),cookie)
+      const restoredPatient=await portalLogin(restoredClinic,'maya@client.example')
+      assert.match((await restoredClinic.send('/portal/home',undefined,restoredPatient)).text,/Request fulfilled/)
+      assert.equal((await restoredClinic.send('/portal/records/'+recordRequest.id+'.json',undefined,restoredPatient)).text,recordOriginal)
       assert.equal((await restoredClinic.state(cookie)).integrations.hooks.length,0,'hook credentials and consent are not transplanted into a restored installation')
       const restoredLibrary=await restoredClinic.send('/api/balm/exercises?q=Archive%20practice',undefined,cookie)
       assert.equal(restoredLibrary.value.total,1,'practice library originals travel in CLI archives')

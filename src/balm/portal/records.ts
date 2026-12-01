@@ -1,5 +1,6 @@
 import {guardianActor} from './guardians'
-import { audit, commit, guard, human, id, insist, now, one, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
+import { hostDateAt } from '../availability/timezone'
+import { audit, commit, day, guard, human, id, insist, now, one, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
 import { patientActor, portalGuard, type Patient } from './auth'
 import { base64, recordExport } from './record-export'
 
@@ -9,20 +10,21 @@ export async function recordRequests(db: D1Database, who: Actor) {
   const list = await rows(db,`SELECT r.*,c.first_name||' '||c.last_name AS patient,
     (SELECT id FROM bm_record_packages p WHERE p.request_id=r.id ORDER BY p.prepared_at DESC,p.rowid DESC LIMIT 1) AS prepared_id,
     (SELECT sha256 FROM bm_record_packages p WHERE p.request_id=r.id ORDER BY p.prepared_at DESC,p.rowid DESC LIMIT 1) AS prepared_sha256
-    FROM bm_record_requests r JOIN bm_clients c ON c.id=r.client_id WHERE c.erased_at IS NULL ORDER BY r.due_at,r.released_at IS NOT NULL,r.id`)
+    FROM bm_record_requests r JOIN bm_clients c ON c.id=r.client_id WHERE c.erased_at IS NULL ORDER BY r.completed_at IS NOT NULL,r.due_at,r.id`)
   await commit(db,who,list.map(r=>audit(db,who,'record_request.read',r.client_id,r.id)))
-  return list.map(r=>({...r,overdue:r.due_at<now()}))
+  const at=now()
+  return list.map(r=>({...r,overdue:r.completed_at===null&&r.due_at<at}))
 }
 export const patientRecordRequests = (db: D1Database, patient: Patient) => rows(db,
-  'SELECT id,requested_at,due_at,released_at FROM bm_record_requests WHERE client_id=? ORDER BY requested_at DESC,id',patient.clientId)
+  'SELECT id,requested_at,due_at,released_at,delivered_on FROM bm_record_requests WHERE client_id=? ORDER BY requested_at DESC,id',patient.clientId)
 
 export async function requestRecord(db: D1Database, patient: Patient) {
   const key=id(),at=now(),due=new Date(Date.parse(at)+30*86400_000).toISOString()
   await commit(db,null,[portalGuard(db,patient),
-    stmt(db,'INSERT INTO bm_record_requests(id,client_id,requested_at,due_at) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM bm_record_requests WHERE client_id=? AND released_at IS NULL)',key,patient.clientId,at,due,patient.clientId),
+    stmt(db,'INSERT INTO bm_record_requests(id,client_id,requested_at,due_at) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM bm_record_requests WHERE client_id=? AND completed_at IS NULL)',key,patient.clientId,at,due,patient.clientId),
     audit(db,guardianActor(patient),'record.requested',patient.clientId),
   ])
-  return one(db,'SELECT id,due_at FROM bm_record_requests WHERE client_id=? AND released_at IS NULL',patient.clientId)
+  return one(db,'SELECT id,due_at FROM bm_record_requests WHERE client_id=? AND completed_at IS NULL ORDER BY due_at,id LIMIT 1',patient.clientId)
 }
 
 export async function recordCommand(db: D1Database, who: Actor, name: string, input: Data) {
@@ -30,6 +32,20 @@ export async function recordCommand(db: D1Database, who: Actor, name: string, in
   const requestId=text(input.id,'record_request',100)
   const request=await one(db,'SELECT r.* FROM bm_record_requests r JOIN bm_clients c ON c.id=r.client_id WHERE r.id=? AND c.erased_at IS NULL',requestId)
   insist(request,'record_request_not_found',404)
+  if(name==='record.complete') {
+    insist(request.released_at,'release_the_partial_copy_before_completing',409)
+    insist(!request.completed_at,'record_request_already_fulfilled',409)
+    insist(input.confirm===true||input.confirm==='on','confirm_delivery_of_all_remaining_records')
+    const deliveredOn=day(input.deliveredOn,'delivery_date'),details=text(input.details,'delivery_details',500),at=now()
+    const settings=await one(db,'SELECT time_zone FROM bm_settings WHERE id=1'),zone=settings?.time_zone||'UTC'
+    insist(deliveredOn>=hostDateAt(new Date(request.requested_at),zone)&&deliveredOn<=hostDateAt(new Date(at),zone),'delivery_date_must_be_between_request_and_today')
+    await commit(db,who,[stmt(db,`UPDATE bm_record_requests SET completed_at=?,completed_by=?,delivered_on=?,completion_details=?
+      WHERE id=? AND released_at IS NOT NULL AND completed_at IS NULL
+      AND EXISTS(SELECT 1 FROM bm_clients WHERE id=bm_record_requests.client_id AND erased_at IS NULL)`,at,who.email,deliveredOn,details,requestId),
+      guard(db,'changes()=1'),audit(db,who,'record.completed',request.client_id,requestId),
+    ])
+    return {id:requestId,completedAt:at,deliveredOn}
+  }
   insist(!request.released_at,'record_already_released',409)
   if(name==='record.prepare') {
     const key=id(),epoch=(await one(db,'SELECT version FROM bm_retention_epoch WHERE id=1'))!.version
