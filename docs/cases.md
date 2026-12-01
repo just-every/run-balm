@@ -40,9 +40,9 @@ Nothing is sent until a person at the desk ticks **I reviewed this step and the 
 
 ## Review a payment plan draft
 
-For an eligible posted patient balance, **Cases** proposes two monthly installments and links to the patient’s ledger. Select **Open payment plan draft** to review the amounts in the patient file. The existing form opens with the monthly charge and number of months filled in when Stripe is connected and the patient has a saved card.
+For an eligible posted patient balance, **Cases** proposes two monthly installments and links to the patient’s ledger. Select **Open payment plan draft** to review the amounts in the patient file. The existing form opens with the proposed installment terms filled in when Stripe is connected and the patient has a saved card.
 
-Agree the amount and first charge date with the patient, then record their explicit authorization and where it is kept. Opening a draft creates no plan, charge or message. If a payment changes the posted balance, return to **Cases** for a fresh proposal.
+Agree the proposed amounts and first charge date with the patient, then record their explicit authorization and where it is kept. Each charge stays within the authorized amount and the remaining balance. To agree to different amounts, open the ordinary payment-plan form in the patient file. Opening a draft creates no plan, charge or message. If a payment posts or the balance changes, return to **Cases** for a fresh proposal.
 
 ## Wording with your AI key
 

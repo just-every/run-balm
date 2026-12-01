@@ -1,4 +1,4 @@
-import { currentPaymentPlanDraft, stalePaymentPlanDraft } from '../cases/payment-plan'
+import { currentPaymentPlanDraft, paymentPlanCaseSql, paymentPlanRevisionSql, stalePaymentPlanDraft } from '../cases/payment-plan'
 import { clientVisible } from '../domain/clients'
 import { audit, commit, day, guard, human, id, insist, integer, need, now, one, rows, stmt, text, type Actor, type Data } from '../domain/model'
 import { liveCard } from './cards'
@@ -6,8 +6,13 @@ import { availableBalanceSql, availablePlanBalance, clinicDay, MAX_PLAN_CHARGE_C
 import { parseDollars } from './ledger'
 
 const checked = (value: unknown) => value === true || value === 'on'
-export const planAuthorization = (clinic: string, amount: number, months: number, first: string) =>
-  `I authorize ${clinic} to charge my saved card up to $${(amount / 100).toFixed(2)} monthly for ${months} months, starting ${new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(first + 'T12:00:00Z'))}, for my current patient balance. Each charge is limited to the remaining balance. I can ask the clinic to stop future charges at any time.`
+const dollars = (cents: number) => '$' + (cents / 100).toFixed(2)
+export const planAuthorization = (clinic: string, amount: number, months: number, first: string, installments?: readonly [number, number]) => {
+  const terms = installments
+    ? `in two monthly installments of up to ${dollars(installments[0])} and ${dollars(installments[1])}`
+    : `up to ${dollars(amount)} monthly for ${months} months`
+  return `I authorize ${clinic} to charge my saved card ${terms}, starting ${new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(first + 'T12:00:00Z'))}, for my current patient balance. Each charge is limited to the remaining balance. I can ask the clinic to stop future charges at any time.`
+}
 
 export async function planCommand(db: D1Database, who: Actor, name: string, input: Data) {
   human(who); need(who, 'owner', 'reception')
@@ -34,10 +39,11 @@ export async function planCommand(db: D1Database, who: Actor, name: string, inpu
     const amount = integer(input.amountCents ?? parseDollars(input.amount, 'monthly_charge'), 'monthly_amount_cents', MIN_PLAN_CHARGE_CENTS, MAX_PLAN_CHARGE_CENTS), months = integer(input.months, 'months', 1, 60), first = day(input.firstDue, 'first_charge_date')
     const available = await availablePlanBalance(db, clientId)
     const fromCase = input.casePlan !== undefined || input.planDraft !== undefined
+    const source = fromCase ? await currentPaymentPlanDraft(db, clientId, input.casePlan, input.planDraft) : null
     if (fromCase) {
-      const draft = await currentPaymentPlanDraft(db, clientId, input.casePlan, input.planDraft)
-      insist(draft, stalePaymentPlanDraft, 409)
-      insist(available === draft.balanceCents, 'The amount available to charge differs from the posted balance. Review the patient’s billing before creating a plan.', 409)
+      insist(source, stalePaymentPlanDraft, 409)
+      insist(amount === source.draft.installments[0] && months === source.draft.installments.length, 'Use the proposed installments or create a monthly plan from the patient file.', 409)
+      insist(available === source.draft.balanceCents, 'The amount available to charge differs from the posted balance. Review the patient’s billing before creating a plan.', 409)
     }
     const card = await liveCard(db, clientId)
     insist(card, 'save_the_patient_card_first', 409)
@@ -45,10 +51,14 @@ export async function planCommand(db: D1Database, who: Actor, name: string, inpu
     const clinic = (await one(db, 'SELECT clinic_name FROM bm_settings WHERE id=1'))!.clinic_name
     await commit(db, who, [
       guard(db, 'EXISTS(SELECT 1 FROM bm_cards WHERE id=? AND client_id=? AND removed_at IS NULL)', card.id, clientId),
-      ...(fromCase ? [guard(db, `${availableBalanceSql}=?`, clientId, clientId, clientId, clientId, available)] : []),
+      ...(source ? [
+        guard(db, paymentPlanCaseSql, source.draft.caseId, clientId),
+        guard(db, `${paymentPlanRevisionSql}=? AND ${availableBalanceSql}=?`, clientId, source.revision, clientId, clientId, clientId, clientId, available),
+      ] : []),
       stmt(db, `INSERT INTO bm_payment_plans(id,client_id,amount_cents,months,first_due,authorized_by,authorized_on,authorization_evidence,authorization_text,card_id,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'active',?,?)`,
-        recordId, clientId, amount, months, first, authorizedBy, authorizedOn, evidence, planAuthorization(clinic, amount, months, first), card.id, who.email, now()),
-      ...Array.from({ length: months }, (_, offset) => stmt(db, "INSERT INTO bm_plan_installments(id,plan_id,sequence,due_on,status) VALUES(?,?,?,?,'scheduled')", id(), recordId, offset + 1, monthDue(first, offset))),
+        recordId, clientId, amount, months, first, authorizedBy, authorizedOn, evidence, planAuthorization(clinic, amount, months, first, source?.draft.installments), card.id, who.email, now()),
+      ...Array.from({ length: months }, (_, offset) => stmt(db, "INSERT INTO bm_plan_installments(id,plan_id,sequence,due_on,status,amount_cents) VALUES(?,?,?,?,'scheduled',?)",
+        id(), recordId, offset + 1, monthDue(first, offset), source?.draft.installments[offset] ?? null)),
       audit(db, who, 'payment_plan.authorized', clientId, recordId, `${months} monthly installments of up to ${amount} cents`),
     ])
     return { id: recordId, clientId, amountCents: amount, months, firstDue: first }

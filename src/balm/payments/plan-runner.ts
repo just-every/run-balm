@@ -28,7 +28,9 @@ export async function chargeDueInstallments(env: Bindings, db: D1Database, today
     ORDER BY i.due_on LIMIT 50`, today)
   let charged = 0
   for (const installment of due) {
-    const clientId = String(installment.client_id), amount = Math.min(Number(installment.monthly_cents), await availablePlanBalance(db, clientId))
+    // Scheduled case installments carry their authorized caps in amount_cents.
+    // Ordinary plans use the monthly amount until a charge is reserved.
+    const clientId = String(installment.client_id), amount = Math.min(Number(installment.amount_cents ?? installment.monthly_cents), await availablePlanBalance(db, clientId))
     if (amount < MIN_PLAN_CHARGE_CENTS) {
       // A balance under Stripe's minimum stays visible for human handling.
       const unpaid = await one(db, `SELECT ${availableBalanceSql} AS cents`, clientId, clientId, clientId, clientId)
