@@ -10,6 +10,8 @@ export type InstitutionalFacts = {
  occurrences:{code:string;date:string}[]; source:string; enrollmentReference:string; visitSource:string;
  plan:{id:string;version:number;sha256:string;startDate:string;throughDate:string}
 }
+export const ub04Reviewed = (status: string) => ['ready', 'batched', 'exported'].includes(status)
+
 const code=(value:unknown,field:string)=>{const result=text(value,field,2).toUpperCase();insist(/^[A-Z0-9]{2}$/.test(result),'invalid_'+field);return result}
 function list(value:unknown,field:string):Data[]{
  if(typeof value==='string'){try{value=JSON.parse(value)}catch{insist(false,'invalid_'+field)}}

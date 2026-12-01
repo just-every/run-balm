@@ -85,6 +85,12 @@
       ]
     },
     {
+      "id": "institutional-claim-printing",
+      "clauses": [
+        "INS-011"
+      ]
+    },
+    {
       "id": "documentation-compliance",
       "clauses": [
         "CHART-007",
