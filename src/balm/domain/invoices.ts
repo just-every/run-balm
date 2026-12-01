@@ -14,7 +14,7 @@ const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 /** An amount for people, in US dollars grouped the US way: "$2,480.00", "-$12.50". Every screen, document and email uses it. */
 export const dollars = (cents: number) => usd.format(cents / 100)
-export const localTime = (iso: string, zone: string) => new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso))
+export const localTime = (iso: string, zone: string, locale = 'en-US') => new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso))
 /** A YYYY-MM-DD date of birth as Apr 12, 1988. */
 const usBirthDate = (date: unknown) => /^\d{4}-\d\d-\d\d$/.test(String(date ?? '')) ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(date + 'T00:00:00Z')) : date
 export const invoiceNumber = (n: number) => 'INV-' + String(n).padStart(6, '0')

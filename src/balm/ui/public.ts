@@ -1,70 +1,115 @@
 import { cardEntryPanel } from './card-entry'
-// The two pages a client sees: online booking and the private intake link.
-import { coverageFields, estimateNotice } from './estimates'
+import { coverageFields, publicEstimateNotice } from './estimates'
 import { localTime } from '../domain/invoices'
-import { h, money, usDate } from './shared'
+import { h, hidden, money, usDate } from './shared'
 import { frequency } from './plans'
 import { zoneLabel } from './time-zone'
-import { intakePatientEnhancement, patientSignature } from './intake-patient'
+import { intakePatientEnhancement, patientSignature, patientQuestionLabel } from './intake-patient'
+import { publicLanguageLinks, publicText } from './public-language'
+import type { PatientLanguage } from '../patient-language'
 
 const option = (value: unknown, label: unknown, current: unknown) => `<option value="${h(value)}" ${value === current ? 'selected' : ''}>${h(label)}</option>`
 
 export function bookPage(d: any) {
-  if (!d.clinic?.time_zone) return '<h1>Online booking is not open yet</h1><p>The clinic is still setting up online booking. Please contact the clinic to make an appointment.</p>'
-  if (!d.clinic?.booking_open) return '<h1>Online booking is closed</h1><p>Please contact the clinic to make an appointment.</p>'
-  if (!d.services.length || !d.practitioners.length) return '<h1>Online booking is not set up yet</h1><p>The clinic has not published services and practitioners for online booking. Please contact the clinic.</p>'
-  const p = d.params ?? {}, zone = d.slots?.timeZone ?? d.clinic.time_zone
-  if (p.booked === '1') return `<h1>You're booked.</h1><p>${p.intake === 'link_open' ? 'Please use your existing private intake link before your visit.' : 'Your current intake form is already on file. No new intake form is needed.'}</p><p><a href="/book">Book another appointment</a></p>`
-  const chooser = `<section class="panel"><h2>1. Choose a service and practitioner</h2><form method="get" action="/book">
-    <label>Service<select name="serviceId" required><option value="">Choose a service</option>${d.services.map((s: any) => option(s.id, `${s.name} · ${s.duration_minutes} min · ${money(s.price_cents)}`, p.serviceId)).join('')}</select></label>
-    <label>Practitioner<select name="practitionerId" required><option value="">Choose a practitioner</option>${d.practitioners.map((s: any) => option(s.id, s.profession ? `${s.name} (${s.profession})` : s.name, p.practitionerId)).join('')}</select></label>
-    ${d.rooms?.length?`<label>Location / room<select name="roomId"><option value="">No location selected</option>${d.rooms.map((r:any)=>option(r.id,r.location+' · '+r.name,p.roomId)).join('')}</select></label>`:''}
-    <label>From date<input type="date" name="from" value="${h(p.from ?? '')}"></label><button type="submit">Show available times</button></form></section>`
+  const t = publicText(d.language), p = d.params ?? {}
+  // Keep the selected visit when switching languages. The link contains no patient fields.
+  const selection = Object.fromEntries(['serviceId', 'practitionerId', 'roomId', 'from', 'start', 'booked', 'intake'].filter(key => p[key]).map(key => [key, p[key]]))
+  const languageLinks = publicLanguageLinks('/book', selection, d.language)
+  const lang: Record<string, string> = d.languageChoice ? { lang: d.languageChoice } : {}
+  const bookPath = d.languageChoice ? '/book?lang=' + d.languageChoice : '/book'
+  const contact = t('Please contact the clinic to make an appointment.', 'Comuníquese con la clínica para pedir una cita.')
+  if (!d.clinic?.time_zone) return `${languageLinks}<h1>${t('Online booking is not open yet', 'Las citas en línea aún no están disponibles')}</h1><p>${t('The clinic is still setting up online booking.', 'La clínica todavía está configurando las citas en línea.')} ${contact}</p>`
+  if (!d.clinic?.booking_open) return `${languageLinks}<h1>${t('Online booking is closed', 'Las citas en línea están cerradas')}</h1><p>${contact}</p>`
+  if (!d.services.length || !d.practitioners.length) return `${languageLinks}<h1>${t('Online booking is not set up yet', 'Las citas en línea aún no están configuradas')}</h1><p>${t('The clinic has not published services and practitioners for online booking. Please contact the clinic.', 'La clínica aún no ha publicado los servicios y profesionales disponibles. Comuníquese con la clínica.')}</p>`
+  if (p.booked === '1') return `${languageLinks}<h1>${t("You're booked.", 'Su cita está reservada.')}</h1><p>${p.intake === 'link_open' ? t('Please use your existing private intake link before your visit.', 'Antes de su visita, use el enlace privado que ya recibió para completar su formulario de admisión.') : t('Your current intake form is already on file. No new intake form is needed.', 'Su formulario de admisión ya está en su expediente.')}</p><p><a href="${bookPath}">${t('Book another appointment', 'Reservar otra cita')}</a></p>`
+
+  const zone = d.slots?.timeZone ?? d.clinic.time_zone
+  const locale = t('en-US', 'es-US')
+  const visitTime = (start: string) => localTime(start, zone, locale)
+  const chooser = `<section class="panel"><h2>${t('1. Choose a service and practitioner', '1. Elija un servicio y un profesional')}</h2><form method="get" action="/book">
+    ${d.languageChoice ? hidden('lang', d.languageChoice) : ''}
+    <label>${t('Service', 'Servicio')}<select name="serviceId" required><option value="">${t('Choose a service', 'Elija un servicio')}</option>${d.services.map((s: any) => option(s.id, `${s.name} · ${s.duration_minutes} min · ${money(s.price_cents)}`, p.serviceId)).join('')}</select></label>
+    <label>${t('Practitioner', 'Profesional')}<select name="practitionerId" required><option value="">${t('Choose a practitioner', 'Elija un profesional')}</option>${d.practitioners.map((s: any) => option(s.id, s.profession ? `${s.name} (${s.profession})` : s.name, p.practitionerId)).join('')}</select></label>
+    ${d.rooms?.length ? `<label>${t('Location / room', 'Ubicación o sala')}<select name="roomId"><option value="">${t('No location selected', 'Sin ubicación seleccionada')}</option>${d.rooms.map((r: any) => option(r.id, r.location + ' · ' + r.name, p.roomId)).join('')}</select></label>` : ''}
+    <label>${t('From date', 'A partir del')}<input type="date" name="from" value="${h(p.from ?? '')}"></label><button type="submit">${t('Show available times', 'Mostrar horarios disponibles')}</button></form></section>`
   let times = ''
   if (d.slots && !d.retime) {
     const byDay = new Map<string, any[]>()
     for (const slot of d.slots.slots) byDay.set(slot.hostDate, [...(byDay.get(slot.hostDate) ?? []), slot])
-    const link = (start: string) => `/book?${new URLSearchParams({ serviceId: p.serviceId, practitionerId: p.practitionerId, roomId:p.roomId??'', from: d.slots.from, start })}`
-    times = `<section class="panel"><h2>2. Choose a time</h2><p>Times are in the appointment location’s time zone: ${h(zoneLabel(zone))}.</p>${byDay.size ? [...byDay].map(([day, slots]) => `<h3>${h(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day + 'T00:00:00Z')))}</h3><div class="slots">${slots.map(s => `<a class="slot${s.startAt === p.start ? ' chosen' : ''}" href="${h(link(s.startAt))}">${h(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(s.startAt)))}</a>`).join('')}</div>`).join('') : '<p class="empty">No times are available this week.</p>'}
-      <p><a href="/book?${h(new URLSearchParams({ serviceId: p.serviceId, practitionerId: p.practitionerId, roomId:p.roomId??'', from: d.slots.next }))}">Show the next week</a></p></section>`
+    const link = (from: string, start?: string) => '/book?' + new URLSearchParams({ ...lang, serviceId: p.serviceId, practitionerId: p.practitionerId, roomId: p.roomId ?? '', from, ...(start ? { start } : {}) })
+    const dateFormat = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })
+    const timeFormat = new Intl.DateTimeFormat(locale, { timeZone: zone, hour: 'numeric', minute: '2-digit' })
+    times = `<section class="panel"><h2>${t('2. Choose a time', '2. Elija un horario')}</h2><p>${t('Times are in the appointment location’s time zone:', 'Los horarios corresponden a la zona horaria del lugar de la cita:')} ${h(d.language === 'es' ? zone : zoneLabel(zone))}.</p>${byDay.size ? [...byDay].map(([day, slots]) => `<h3>${h(dateFormat.format(new Date(day + 'T00:00:00Z')))}</h3><div class="slots">${slots.map(s => `<a class="slot${s.startAt === p.start ? ' chosen' : ''}" href="${h(link(d.slots.from, s.startAt))}#details">${h(timeFormat.format(new Date(s.startAt)))}</a>`).join('')}</div>`).join('') : `<p class="empty">${t('No times are available this week.', 'No hay horarios disponibles esta semana.')}</p>`}
+      <p><a href="${h(link(d.slots.next))}">${t('Show the next week', 'Mostrar la semana siguiente')}</a></p></section>`
   }
   // After a refusal the patient's typed details come back filled in; a taken time is swapped for a list of open times.
   const typed = d.typed ?? {}, value = (name: string) => h(typed[name] ?? '')
   const retime = d.retime && d.slots
   const timeChoice = retime ? (d.slots.slots.length
-    ? `<label>Time<select name="start" required><option value="">Choose another time</option>${d.slots.slots.map((s: any) => option(s.startAt, localTime(s.startAt, zone), '')).join('')}</select></label>`
-    : '<p class="empty">No other times are open this week. Choose another week above; your details stay here.</p>')
-    : `<input type="hidden" name="start" value="${h(p.start)}">`
-  const heading = retime ? `<p>Booking <strong>${h(d.slots.service.name)}</strong> with <strong>${h(d.slots.practitioner.name)}</strong>.</p>`
-    : `<p>Booking <strong>${h(d.slots?.service.name)}</strong> with <strong>${h(d.slots?.practitioner.name)}</strong> on <strong>${h(p.start ? localTime(p.start, zone) : '')}</strong>.</p>`
-  const details = (p.start || retime) && d.slots ? `<section class="panel" id="details"><h2>3. Your details</h2>${heading}
-    <form method="post" action="/book#details" target="_top"><input type="hidden" name="roomId" value="${h(p.roomId??'')}"><input type="hidden" name="serviceId" value="${h(p.serviceId)}"><input type="hidden" name="practitionerId" value="${h(p.practitionerId)}">${timeChoice}
-    <div class="pair"><label>First name<input name="firstName" required maxlength="80" autocomplete="given-name" value="${value('firstName')}"></label><label>Last name<input name="lastName" required maxlength="80" autocomplete="family-name" value="${value('lastName')}"></label></div>
-    <div class="pair"><label>Date of birth<input type="date" name="dateOfBirth" required autocomplete="bday" value="${value('dateOfBirth')}"></label><label>Mobile (optional)<input name="phone" type="tel" placeholder="+1 (312) 555-0100" maxlength="40" autocomplete="tel" value="${value('phone')}"></label></div>
-    <label>Email<input type="email" name="email" required maxlength="254" autocomplete="email" value="${value('email')}"></label>
-    ${coverageFields(typed)}
-    ${d.slots.service.prepay_mode!=='none'?`<input type="hidden" name="serviceVersion" value="${h(d.slots.service.version)}"><input type="hidden" name="confirmedAmountCents" value="${h(d.slots.service.prepay_mode==='full'?d.slots.service.price_cents:d.slots.service.deposit_cents)}"><label class="check"><input type="checkbox" name="confirmPayment" value="on"><span>If I choose cash payment, I confirm a ${d.slots.service.prepay_mode==='full'?'full prepayment':'deposit'} of ${money(d.slots.service.prepay_mode==='full'?d.slots.service.price_cents:d.slots.service.deposit_cents)} toward the ${money(d.slots.service.price_cents)} visit. My appointment is confirmed only after payment.</span></label>`:''}
+    ? `<label>${t('Time', 'Horario')}<select name="start" required><option value="">${t('Choose another time', 'Elija otro horario')}</option>${d.slots.slots.map((s: any) => option(s.startAt, visitTime(s.startAt), '')).join('')}</select></label>`
+    : `<p class="empty">${t('No other times are open this week. Choose another week above; your details stay here.', 'No hay otros horarios disponibles esta semana. Elija otra semana arriba. Sus datos permanecen aquí.')}</p>`)
+    : hidden('start', p.start)
+  const hasStart = p.start && Number.isFinite(Date.parse(p.start))
+  const service = d.slots?.service
+  const heading = `<p>${t('Booking', 'Reserva de')} <strong>${h(service?.name)}</strong> ${t('with', 'con')} <strong>${h(d.slots?.practitioner.name)}</strong>${!retime && hasStart ? ` ${t('on', 'el')} <strong>${h(visitTime(p.start))}</strong>` : ''}.</p>`
+  const fullPayment = service?.prepay_mode === 'full'
+  const amount = fullPayment ? service?.price_cents : service?.deposit_cents
+  const prepayment = service && service.prepay_mode !== 'none'
+    ? hidden('serviceVersion', service.version) + hidden('confirmedAmountCents', amount) + `<label class="check"><input type="checkbox" name="confirmPayment" value="on"><span>${t(
+      `If I choose cash payment, I confirm a ${fullPayment ? 'full prepayment' : 'deposit'} of ${money(amount)} toward the ${money(service.price_cents)} visit. My appointment is confirmed only after payment.`,
+      `Si elijo pagar por mi cuenta, confirmo ${fullPayment ? 'un pago anticipado completo' : 'un depósito'} de ${money(amount)} para la visita de ${money(service.price_cents)}. Mi cita se confirma después del pago.`
+    )}</span></label>` : ''
+  const details = (hasStart || retime) && d.slots ? `<section class="panel" id="details"><h2>${t('3. Your details', '3. Sus datos')}</h2>${heading}
+    <form method="post" action="${bookPath}#details" target="_top">${hidden('roomId', p.roomId ?? '')}${hidden('serviceId', p.serviceId)}${hidden('practitionerId', p.practitionerId)}${timeChoice}
+    <div class="pair"><label>${t('First name', 'Nombre')}<input name="firstName" required maxlength="80" autocomplete="given-name" value="${value('firstName')}"></label><label>${t('Last name', 'Apellido')}<input name="lastName" required maxlength="80" autocomplete="family-name" value="${value('lastName')}"></label></div>
+    <div class="pair"><label>${t('Date of birth', 'Fecha de nacimiento')}<input type="date" name="dateOfBirth" required autocomplete="bday" value="${value('dateOfBirth')}"></label><label>${t('Mobile (optional)', 'Celular (opcional)')}<input name="phone" type="tel" placeholder="+1 (312) 555-0100" maxlength="40" autocomplete="tel" value="${value('phone')}"></label></div>
+    <label>${t('Email', 'Correo electrónico')}<input type="email" name="email" required maxlength="254" autocomplete="email" value="${value('email')}"></label>
+    ${coverageFields(typed, d.language)}
+    ${prepayment}
     <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
-    <label class="check"><input type="checkbox" name="privacy" value="on" required${typed.privacy === 'on' ? ' checked' : ''}><span>I agree that ${h(d.clinic.clinic_name)} keeps my details and health information in its own clinic records to provide my care.</span></label>
-    <button type="submit">Book this appointment</button></form><p class="help">Next you will get a private link to your intake form.</p></section>` : ''
-  return `${estimateNotice}<h1>Book an appointment</h1><p>New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.</p>${chooser}${times}${details}`
+    <label class="check"><input type="checkbox" name="privacy" value="on" required${typed.privacy === 'on' ? ' checked' : ''}><span>${t(
+      `I agree that ${h(d.clinic.clinic_name)} keeps my details and health information in its own clinic records to provide my care.`,
+      `Acepto que ${h(d.clinic.clinic_name)} guarde mis datos personales y de salud en su expediente clínico para brindarme atención.`
+    )}</span></label>
+    <button type="submit">${t('Book this appointment', 'Reservar esta cita')}</button></form><p class="help">${t('Next you will get a private link to your intake form.', 'A continuación recibirá un enlace privado a su formulario de admisión.')}</p></section>` : ''
+  return `${languageLinks}${publicEstimateNotice(d.language)}<h1>${t('Book an appointment', 'Reservar una cita')}</h1><p>${t(
+    'New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.',
+    'Los pacientes nuevos y los que ya tienen expediente pueden reservar en línea. Use el mismo nombre, fecha de nacimiento y correo electrónico para seguir usando su expediente. Los pacientes nuevos completan el formulario de admisión antes de su primera visita.'
+  )}</p>${chooser}${times}${details}`
 }
 
-function question(q: any) {
-  const name = 'q_' + q.id, req = q.required ? ' required' : '', label = h(q.label) + (q.required ? '' : ' <span class="help">(optional)</span>')
-  if(q.type==='number')return `<label>${label}<input name="${h(name)}" type="number" min="${q.min}" max="${q.max}" step="1"${req}><span class="help">Whole number ${q.min}–${q.max} from the questionnaire supplied by your clinic.</span></label>`
+function question(q: any, language: PatientLanguage) {
+  const t = publicText(language)
+  const name = 'q_' + q.id, req = q.required ? ' required' : ''
+  const label = h(patientQuestionLabel(q, language)) + (q.required ? '' : ` <span class="help">${t('(optional)', '(opcional)')}</span>`)
+  if (q.type === 'number') return `<label>${label}<input name="${h(name)}" type="number" min="${q.min}" max="${q.max}" step="1"${req}><span class="help">${t('Whole number', 'Número entero entre')} ${q.min}–${q.max} ${t('from the questionnaire supplied by your clinic.', 'según el cuestionario de la clínica.')}</span></label>`
   if (q.type === 'yes') return `<label class="check"><input type="checkbox" name="${h(name)}" value="yes"${req}><span>${label}</span></label>`
   if (q.type === 'long') return `<label>${label}<textarea name="${h(name)}" maxlength="5000"${req}></textarea></label>`
   return `<label>${label}<input name="${h(name)}" type="${q.type === 'date' ? 'date' : 'text'}" maxlength="300"${req}></label>`
 }
 
 export function intakePage(d: any) {
-  const a = d.appointment, when = localTime(a.start_at, a.time_zone)
-  const booked = d.booked ? `<div class="notice" role="status"><strong>You're booked.</strong> ${h(a.service_name)} with ${h(a.practitioner_name)} on ${h(when)}. ${d.mail === 'sent' ? 'We emailed you this private link.' : 'Keep this page’s address: it is your private link to the form.'}</div>` : ''
-  const paymentCard = cardEntryPanel(d.cardEntry, '?do=card')
-  if (d.submittedAt) return `${paymentCard}${booked}<h1>Thank you, ${h(a.first_name)}</h1><p>${h(a.clinic_name)} received your intake form on ${h(localTime(d.submittedAt, a.time_zone))}. Your practitioner will read it before your visit.</p><p>Appointment: ${h(a.service_name)} with ${h(a.practitioner_name)}, ${h(when)}.</p>`
-  return `${booked}<h1>Intake form</h1><p>Hello ${h(a.first_name)}. Please complete this before your ${h(a.service_name)} appointment with ${h(a.practitioner_name)} on ${h(when)}. Only your treating practitioner and the clinic owner can read your answers.</p>
-    <section class="panel"><h2>${h(d.form.title)}</h2><form method="post" enctype="multipart/form-data" action=""><input type="hidden" name="formId" value="${h(d.form.id)}">${d.form.questions.map(question).join('')}${intakePatientEnhancement(d)}<button type="submit">Send my intake form</button></form></section>${paymentCard}`
+  const { appointment: a, language, path, params } = d
+  const t = publicText(language), locale = t('en-US', 'es-US')
+  const links = publicLanguageLinks(path, params, language)
+  const when = h(localTime(a.start_at, a.time_zone, locale))
+  const service = h(a.service_name), practitioner = h(a.practitioner_name)
+  const visit = t(`${service} with ${practitioner} on ${when}`, `${service} con ${practitioner} el ${when}`)
+  const booked = d.booked ? `<div class="notice" role="status"><strong>${t("You're booked.", 'Su cita está reservada.')}</strong> ${visit}. ${d.mail === 'sent' ? t('We emailed you this private link.', 'Le enviamos este enlace privado por correo electrónico.') : t('Keep this page’s address: it is your private link to the form.', 'Guarde la dirección de esta página. Es su enlace privado al formulario.')}</div>` : ''
+  const lang: Record<string, string> = d.languageChoice ? { lang: d.languageChoice } : {}
+  const query = new URLSearchParams({ ...params, ...lang })
+  const action = query.size ? path + '?' + query : path
+  const paymentCard = cardEntryPanel(d.cardEntry, '?' + new URLSearchParams({ do: 'card', ...lang }), false, language)
+  if (d.submittedAt) return `${links}${paymentCard}${booked}<h1>${t('Thank you', 'Gracias')}, ${h(a.first_name)}</h1><p>${t(
+    `${h(a.clinic_name)} received your intake form on ${h(localTime(d.submittedAt, a.time_zone, locale))}. Your practitioner will read it before your visit.`,
+    `${h(a.clinic_name)} recibió su formulario de admisión el ${h(localTime(d.submittedAt, a.time_zone, locale))}. Su profesional lo leerá antes de su visita.`
+  )}</p><p>${t('Appointment:', 'Cita:')} ${visit}.</p>`
+  const title = d.form.id === 'intake-v1' ? t(d.form.title, 'Admisión de pacientes nuevos') : d.form.title
+  return `${links}${booked}<h1>${t('Intake form', 'Formulario de admisión')}</h1><p>${t(
+    `Hello ${h(a.first_name)}. Please complete this before your ${service} appointment with ${practitioner} on ${when}. Only your treating practitioner and the clinic owner can read your answers.`,
+    `Hola, ${h(a.first_name)}. Complete el formulario antes de su cita de ${visit}. Solo el profesional que le atiende y el titular de la clínica pueden leer sus respuestas.`
+  )}</p>
+    <section class="panel"><h2>${h(title)}</h2><form method="post" enctype="multipart/form-data" action="${h(action)}">${hidden('formId', d.form.id)}${d.form.questions.map((q: any) => question(q, language)).join('')}${intakePatientEnhancement(d)}<button type="submit">${t('Send my intake form', 'Enviar mi formulario de admisión')}</button></form></section>${paymentCard}`
 }
 
 export function offerPage(d: any) {
@@ -84,7 +129,10 @@ export const localLinkPage = () => `<h1>Open this link in a browser that already
 
 /** A signed-in person Balm refuses outright, such as staff the owner set inactive. */
 export const refusedPage = (d: any) => `<h1>You can’t open Balm right now</h1><p>${h(d.reason)}</p>`
-export const missingPage = () => '<h1>This link is not available</h1><p>The link may be mistyped, or the appointment was canceled. Please contact the clinic.</p>'
+export const missingPage = (language: PatientLanguage) => publicText(language)(
+  '<h1>This link is not available</h1><p>The link may be mistyped, or the appointment was canceled. Please contact the clinic.</p>',
+  '<h1>Este enlace no está disponible</h1><p>Es posible que el enlace sea incorrecto o que se haya cancelado la cita. Comuníquese con la clínica.</p>',
+)
 
 /** The referring physician's page: read the plan of care and sign it, no account needed. */
 export function planPage(d: any) {

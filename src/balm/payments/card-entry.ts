@@ -1,3 +1,4 @@
+import type { PatientLanguage } from '../patient-language'
 import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, id, insist, now, one, sha256, stmt, type Data } from '../domain/model'
 import { intakeView } from '../domain/intake'
@@ -26,10 +27,12 @@ async function begin(env: Bindings, clientId: string, source: string, actor: { e
   return startCardSetup(env, db, { id: linkId, client_id: clientId, source, actor }, returnUrl, input, authority)
 }
 
-export async function intakeCardEntry(env: Bindings, token: string, input: Data) {
+export async function intakeCardEntry(env: Bindings, token: string, input: Data, language?: PatientLanguage) {
   const { appointment } = await intakeView(env.DB, token)
   const tokenHash = await sha256(token), at = now()
-  return begin(env, appointment.client_id, 'intake', { email: 'intake link holder', role: 'patient' }, appointment.end_at, new URL('/intake/' + token, env.AUTH_ORIGIN).href, input, [
+  const returnUrl = new URL('/intake/' + token, env.AUTH_ORIGIN)
+  if (language) returnUrl.searchParams.set('lang', language)
+  return begin(env, appointment.client_id, 'intake', { email: 'intake link holder', role: 'patient' }, appointment.end_at, returnUrl.href, input, [
     guard(env.DB, "EXISTS(SELECT 1 FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id WHERE a.id=? AND a.client_id=? AND a.intake_token_hash=? AND a.status='booked' AND a.end_at>? AND c.erased_at IS NULL)", appointment.id, appointment.client_id, tokenHash, at),
   ])
 }

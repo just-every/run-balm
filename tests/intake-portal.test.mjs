@@ -201,3 +201,57 @@ test('INTAKE-002: service and discipline packets score standard outcomes, isolat
  const ped=await bookOnline(h,pediatric.id,priya.id,(await slots(h,pediatric.id,priya.id))[12],{firstName:'Pediatric',email:'pediatric@patient.example'})
  assert.match((await h.send(ped.location)).text,/Pediatric packet/)
 }))
+
+test('PORTAL-005: public booking and private intake keep Spanish and save it only on submission', () => run(async h => {
+  await h.finishSetup()
+  const { service, practitioners: [priya] } = await clinic(h)
+  const start = (await slots(h, service.id, priya.id))[0]
+  const booking = { serviceId: service.id, practitionerId: priya.id, start, firstName: 'Marisol', lastName: 'Díaz', dateOfBirth: '1988-04-02', email: 'marisol@client.example' }
+  const refused = await h.form('/book?lang=es', booking)
+  assert.equal(refused.status, 400)
+  assert.match(refused.text, /<html lang="es">/)
+  assert.match(refused.text, /marque la casilla de privacidad/)
+  assert.match(refused.text, /value="Marisol"/)
+
+  const booked = await h.form('/book?lang=es', { ...booking, privacy: 'on' })
+  assert.equal(booked.status, 303)
+  const intakeUrl = new URL(booked.location, h.origin)
+  assert.equal(intakeUrl.searchParams.get('lang'), 'es')
+  assert.ok(h.mail.some(mail => mail.to.includes(booking.email) && mail.text.includes(intakeUrl.pathname + '?lang=es')))
+  const page = await h.send(booked.location)
+  assert.match(page.text, /<html lang="es">/)
+  assert.match(page.text, /¿Cuál es el motivo de su consulta\?/)
+  assert.match(page.text, /Nombre y teléfono del contacto de emergencia/)
+  assert.match(page.text, /Consentimiento para el tratamiento/)
+  const english = await h.send(intakeUrl.pathname + '?lang=en')
+  assert.match(english.text, /<html lang="en-US">/)
+  assert.match(english.text, /What brings you in\?/)
+
+  const patient = (await h.state()).clients.find(c => c.first_name === 'Marisol')
+  const preference = async () => (await h.db.prepare('SELECT portal_language FROM bm_clients WHERE id=?').bind(patient.id).first()).portal_language
+  assert.equal(await preference(), 'en')
+  // A practice can reuse a built-in field ID with its own wording.
+  const draft = await h.cmd('intake.prepare', { title: 'Clinic questionnaire', questions: [{ id: 'reason', label: 'What activities matter to you?', type: 'long', required: true }] })
+  const form = await h.cmd('intake.publish', { id: draft.id })
+  const current = await h.send(booked.location)
+  assert.match(current.text, /What activities matter to you\?/)
+  assert.match(current.text, /Enviar mi formulario de admisión/)
+
+  const answers = { formId: form.id, q_reason: 'Volver a caminar', signerName: 'Marisol Díaz', signerRelationship: 'patient', signatureTyped: 'Marisol Díaz', ...consentFields(current.text) }
+  const invalid = await h.form(booked.location, { ...answers, q_reason: ' ' })
+  assert.equal(invalid.status, 400)
+  assert.match(invalid.text, /<html lang="es">/)
+  assert.match(invalid.text, /Responda todas las preguntas obligatorias/)
+  assert.equal(await preference(), 'en')
+
+  const sent = await h.form(booked.location, answers)
+  assert.equal(sent.status, 303)
+  assert.equal(sent.location, intakeUrl.pathname)
+  const receipt = await h.send(sent.location)
+  assert.match(receipt.text, /<html lang="es">/)
+  assert.match(receipt.text, /Gracias, Marisol/)
+  assert.doesNotMatch(receipt.text, /Volver a caminar/)
+  assert.equal(await preference(), 'es')
+  assert.equal((await h.form(intakeUrl.pathname + '?lang=en', answers)).status, 409)
+  assert.equal(await preference(), 'es', 'a replay cannot change the saved choice')
+}))

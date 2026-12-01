@@ -1,3 +1,4 @@
+import type { PatientLanguage } from './patient-language'
 import { baaBlock } from './domain/readiness'
 // Mail Balm sends to clients through the clinic's own mail provider: the
 // intake link, waitlist offers, "that time is taken" notices, the
@@ -30,11 +31,12 @@ const clinicRow = (env: Bindings) => env.DB.prepare('SELECT clinic_name,time_zon
 const link = (env: Bindings, path: string) => new URL(path, env.AUTH_ORIGIN).href
 
 /** The intake link for a booking, to the file's address or `to`: the address a public booking typed, which a new file may hold back (bookOnline). */
-export async function sendIntake(env: Bindings, clientId: string, token: string, startAt: string, opening = 'Your appointment is booked', appointmentIds: string[] = [], to?: string): Promise<Delivery> {
+export async function sendIntake(env: Bindings, clientId: string, token: string, startAt: string, opening = 'Your appointment is booked', appointmentIds: string[] = [], to?: string, language?: PatientLanguage): Promise<Delivery> {
   const row = await env.DB.prepare('SELECT c.email,c.first_name,s.clinic_name,s.time_zone FROM bm_clients c, bm_settings s WHERE c.id=?').bind(clientId).first<any>()
   if (!row) return 'no_email'
+  const path = '/intake/' + token + (language ? '?lang=' + language : '')
   return submissionDelivery(await dispatchPatientMail(env, to ?? row.email, `Your appointment at ${row.clinic_name}: intake form`,
-    `Hello ${row.first_name},\n\n${opening} for ${localTime(startAt, row.time_zone)}.\n\nPlease complete your intake form before your visit:\n${link(env, '/intake/' + token)}\n\nThis link is private to you.\n`, { clientId, appointmentIds, kind: 'intake' }))
+    `Hello ${row.first_name},\n\n${opening} for ${localTime(startAt, row.time_zone)}.\n\nPlease complete your intake form before your visit:\n${link(env, path)}\n\nThis link is private to you.\n`, { clientId, appointmentIds, kind: 'intake' }))
 }
 
 /** A booking for a client whose intake is already on file or already asked for: the time only. */
