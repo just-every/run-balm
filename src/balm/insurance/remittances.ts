@@ -8,7 +8,7 @@ import { clientGuard } from './access'
 import { parseRemittance, type RemitClaim } from './remittance-parser'
 
 const postableStatuses=['batched','exported','submitted','accepted','rejected','denied']
-type RemittanceSource={id:string;payerId:string;trace:string;importedAt:string}
+type RemittanceSource={id:string;payerId:string;trace:string}
 
 export async function importRemittance(db:D1Database,who:Actor,input:Data) {
   const payerId=text(input.payerId,'payer',100),parsed=parseRemittance(input.x12),hash=await sha256(parsed.body)
@@ -18,7 +18,7 @@ export async function importRemittance(db:D1Database,who:Actor,input:Data) {
   if(duplicate){insist(duplicate.payer_id===payerId,'remittance_payer_does_not_match');return {id:duplicate.id,duplicate:true}}
   insist(!await one(db,"SELECT id FROM bm_insurance_imports WHERE kind='835' AND payer_id=? AND trace=?",payerId,parsed.trace),'remittance_trace_already_imported_with_different_content',409)
   const key=id(),at=now(),statements:D1PreparedStatement[]=[payerAuthority(db,who),stmt(db,"INSERT INTO bm_insurance_imports(id,kind,sha256,trace,payer_id,amount_cents,imported_by,imported_at) VALUES(?,'835',?,?,?,?,?,?)",key,hash,parsed.trace,payerId,parsed.amountCents,who.email,at)]
-  const source={id:key,payerId,trace:parsed.trace,importedAt:at},outcomes=[]
+  const source={id:key,payerId,trace:parsed.trace},outcomes=[]
   for(let r of parsed.claims) {
     if(!await one(db,'SELECT 1 FROM bm_claims WHERE id=?',r.id)){
       insist(who.role==='owner','unmatched_remittance_requires_owner_review',403)
@@ -98,7 +98,7 @@ export async function resolveRemittance(db:D1Database,who:Actor,input:Data) {
   insist(who.role==='owner','remittance_resolution_requires_owner',403)
   insist(input.attest===true||input.attest==='on','confirm_matching_original_remittance')
   const key=text(input.id,'suspense',100),claimId=text(input.claimId,'claim',100)
-  const held=await one(db,`SELECT q.*,i.trace,i.imported_at FROM bm_remittance_suspense q
+  const held=await one(db,`SELECT q.*,i.trace FROM bm_remittance_suspense q
     JOIN bm_insurance_imports i ON i.id=q.import_id AND i.kind='835' AND i.payer_id=q.payer_id
     WHERE q.id=? AND ${unresolvedRemittance}`,key)
   insist(held,'unmatched_remittance_not_open',409)
@@ -109,7 +109,7 @@ export async function resolveRemittance(db:D1Database,who:Actor,input:Data) {
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldVisitMatch}`,claimId,key),'remittance_claim_service_or_charge_does_not_match',409)
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPayerMatch}`,claimId,key),'remittance_claim_payer_does_not_match')
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPayeeMatch}`,claimId,key),'remittance_claim_payee_does_not_match')
-  const posting=await nativePosting(db,who,r,{id:held.import_id,payerId:held.payer_id,trace:held.trace,importedAt:held.imported_at},at,claimId)
+  const posting=await nativePosting(db,who,r,{id:held.import_id,payerId:held.payer_id,trace:held.trace},at,claimId)
   await commit(db,who,[
     guard(db,`EXISTS(SELECT 1 ${matchFrom} AND ${heldPatientMatch} AND ${heldVisitMatch} AND ${heldPayerMatch} AND ${heldPayeeMatch})`,claimId,key),
     ...posting.statements,
@@ -153,9 +153,9 @@ async function nativePosting(db:D1Database,who:Actor,r:RemitClaim,source:Remitta
     ...(!crossover?[
     // This row projects the current result; immutable adjudications and events above retain every original.
     stmt(db,'INSERT INTO bm_remittance_claims(import_id,claim_id,paid_cents,co_cents,pr_cents,payer_control,adjustments) VALUES(?,?,?,?,?,?,?) ON CONFLICT(claim_id) DO UPDATE SET import_id=excluded.import_id,paid_cents=excluded.paid_cents,co_cents=excluded.co_cents,pr_cents=excluded.pr_cents,payer_control=excluded.payer_control,adjustments=excluded.adjustments',source.id,claim.id,r.paidCents,co,r.prCents,r.control,JSON.stringify({adjustments:r.adjustments,remarks:r.remarks,lines:r.lines}))]:[]),
-    // Book the cash and adjustment with the original deposit. Events and audit use the review time.
-    ...(r.paidCents?[stmt(db,'INSERT INTO bm_payments(id,invoice_id,amount_cents,reference,recorded_by,recorded_at) VALUES(?,?,?,?,?,?)',id(),claim.invoice_id,r.paidCents,`era:${source.payerId}:${source.trace}:${claim.id}`,who.email,source.importedAt)]:[]),
-    ...(writeoff?[stmt(db,'INSERT INTO bm_insurance_adjustments(id,invoice_id,amount_cents,reason,remittance_id,recorded_by,recorded_at) VALUES(?,?,?,?,?,?,?)',id(),claim.invoice_id,writeoff,r.adjustments.filter(a=>a.group==='CO').map(a=>adjustmentLabel(a.group,a.reason)).join('; '),source.id,who.email,source.importedAt)]:[]),
+    // Keep the original deposit reference and record cash and adjustments on the posting day.
+    ...(r.paidCents?[stmt(db,'INSERT INTO bm_payments(id,invoice_id,amount_cents,reference,recorded_by,recorded_at) VALUES(?,?,?,?,?,?)',id(),claim.invoice_id,r.paidCents,`era:${source.payerId}:${source.trace}:${claim.id}`,who.email,at)]:[]),
+    ...(writeoff?[stmt(db,'INSERT INTO bm_insurance_adjustments(id,invoice_id,amount_cents,reason,remittance_id,recorded_by,recorded_at) VALUES(?,?,?,?,?,?,?)',id(),claim.invoice_id,writeoff,r.adjustments.filter(a=>a.group==='CO').map(a=>adjustmentLabel(a.group,a.reason)).join('; '),source.id,who.email,at)]:[]),
     guard(db,`(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_payments WHERE invoice_id=?)+(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_adjustments WHERE invoice_id=?)<=(SELECT amount_cents FROM bm_invoices WHERE id=? AND status='approved')`,claim.invoice_id,claim.invoice_id,claim.invoice_id),
     ...(!crossover?[stmt(db,'UPDATE bm_claims SET status=?,errors=?,payer_control=?,updated_at=?,version=version+1 WHERE id=? AND version=?',status,JSON.stringify(errors),r.control,at,claim.id,claim.version),guard(db,'changes()=1')]:[]),
     stmt(db,'INSERT INTO bm_claim_events(id,claim_id,kind,detail,created_at) VALUES(?,?,?,?,?)',id(),claim.id,'835',JSON.stringify(r),at),audit(db,who,'insurance.remittance_posted',claim.client_id,claim.id)]

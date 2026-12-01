@@ -133,6 +133,11 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     const imported = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12 }, owner)
     const id = imported.claims[0].id, selection = { id, claimId: claim.id, attest: true }
     assert.equal(imported.claims[0].suspense, true)
+    const earlier = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    await h.db.batch([
+      h.db.prepare('UPDATE bm_insurance_imports SET imported_at=? WHERE id=?').bind(earlier, imported.id),
+      h.db.prepare('UPDATE bm_remittance_suspense SET created_at=? WHERE id=?').bind(earlier, id),
+    ])
 
     const amounts = async clientId => {
       const file = await patientFile(h, clientId), ledger = file.billing.ledger
@@ -141,13 +146,16 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
         adjustments: ledger.adjustmentsCents, patientBalance: ledger.patientBalanceCents, balance: ledger.balanceCents }
     }
     const runout = () => h.cmd('insurance.runout.read', {}, owner)
-    const depositReport = async () => {
-      const response = await h.send('/api/balm/reports/financial', undefined, owner)
+    const financialReport = async (from = '', to = from) => {
+      const response = await h.send('/api/balm/reports/financial' + (from ? `?from=${from}&to=${to}` : ''), undefined, owner)
       assert.equal(response.status, 200, response.text)
-      return response.value.deposits.rows.find(d => d.reference === 'EFT-HELD')
+      return response.value
     }
+    const depositReport = report => report.deposits.rows.find(d => d.reference === 'EFT-HELD')
+    const { timeZone, to: postingDay } = await financialReport()
+    const originalDay = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' }).format(new Date(earlier))
     const before = await amounts(c.patient.id), otherBefore = await amounts(otherPatient.id), held = await runout()
-    const priorDeposit = await depositReport()
+    const priorDeposit = depositReport(await financialReport(originalDay, postingDay))
     assert.deepEqual(before, { status: 'exported', payerPaid: 0, payments: 0, adjustments: 0, patientBalance: 0, balance: 9500 })
     assert.deepEqual(held.deposits.find(d => d.id === imported.id), { id: imported.id, trace: 'EFT-HELD', depositCents: 6000, nativeCents: 0, migratedCents: 0, suspenseCents: 6000 })
     assert.equal(priorDeposit.unpostedCents, 6000)
@@ -201,10 +209,17 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     assert.deepEqual(state.deposits.filter(d => d.id !== imported.id), held.deposits.filter(d => d.id !== imported.id))
     const after = { status: 'paid', payerPaid: 6000, payments: 6000, adjustments: 2000, patientBalance: 1500, balance: 1500 }
     assert.deepEqual(await amounts(c.patient.id), after)
-    const updatedDeposit = await depositReport()
+    const updatedDeposit = depositReport(await financialReport(originalDay, postingDay))
+    assert.equal(updatedDeposit.date, priorDeposit.date)
     assert.equal(updatedDeposit.receivedCents, 6000)
     assert.equal(updatedDeposit.postedCents, 6000)
     assert.equal(updatedDeposit.unpostedCents, 0)
+    const onDepositDay = await financialReport(originalDay), onPostingDay = await financialReport(postingDay)
+    assert.deepEqual(depositReport(onDepositDay), priorDeposit)
+    assert.equal(onDepositDay.summary.insurancePaymentsCents, 0)
+    assert.equal(onDepositDay.summary.adjustmentsCents, 0)
+    assert.equal(onPostingDay.summary.insurancePaymentsCents, 6000)
+    assert.equal(onPostingDay.summary.adjustmentsCents, 2000)
     const updatedPage = await h.send(posted.location, undefined, owner)
     assert.doesNotMatch(updatedPage.text, /UNKNOWN-EFT-HELD/)
     assert.match(updatedPage.text, /EFT-HELD · deposit \$60\.00 = Balm \$60\.00 \+ migrated \$0\.00 \+ suspense \$0\.00/)
