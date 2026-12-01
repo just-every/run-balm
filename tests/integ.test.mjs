@@ -209,6 +209,36 @@ test('INTEG-001: a recorded check queues one opaque payment webhook for explicit
   const updated=await h.send('/app/agent',undefined,h.owner)
   assert.match(updated.text,/Delivery history/)
   assert.doesNotMatch(updated.text,/Send approved payment notification/)
+
+  const queued = []
+  for(let n=0;n<31;n++){
+   const check = await h.cmd('payment.record',{...input,amountCents:1,reference:'queue-check-'+n},reception.cookie)
+   queued.push('payment:'+check.id)
+  }
+  const latest = await h.send('/app/agent',undefined,h.owner)
+  assert.equal(latest.status,200)
+  assert.ok(latest.text.includes(`value="${queued.at(-1)}"`))
+  assert.ok(!latest.text.includes(`value="${queued[0]}"`))
+  const olderLink = latest.text.match(/href="([^"]+)">Older notifications<\/a>/)
+  assert.ok(olderLink,'the owner can reach pending payments beyond the first page')
+  const older = await h.send(olderLink[1].replaceAll('&amp;','&').split('#')[0],undefined,h.owner)
+  assert.equal(older.status,200)
+  assert.ok(older.text.includes(`value="${queued[0]}"`))
+  assert.ok(!older.text.includes(`value="${eventId}"`),'approved events stay outside the queue')
+  const request = {hookId:hook.id,eventId:queued[0],confirm:'on'}
+  const responses = await Promise.all([h.form(sendPath,request,h.owner),h.form(sendPath,request,h.owner)])
+  assert.deepEqual(responses.map(result=>result.status).sort(),[303,409])
+  assert.equal(received.length,2,'simultaneous approvals send the older event once')
+  assert.equal(JSON.parse(received[1].body).paymentId,queued[0])
+
+  const otherClinic=await harness({auth:{OWNER_EMAIL:'other-owner@clinic.example'}})
+  try{
+   const otherHook=await otherClinic.cmd('integration.hook.create',consent)
+   assert.deepEqual((await otherClinic.state()).integrations.events,[])
+   await otherClinic.cmd('integration.hook.deliver',{...delivery,hookId:otherHook.id},otherClinic.owner,404)
+   assert.equal((await otherClinic.send('/api/balm/agent/payments',undefined,'',headers)).status,401)
+   assert.equal((await h.send('/api/balm/state',undefined,otherClinic.owner)).status,401)
+  }finally{await otherClinic.close()}
  }finally{await h.close()}
 })
 

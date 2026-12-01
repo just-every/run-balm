@@ -870,6 +870,12 @@
       "name": "0143_balm_payment_webhooks.sql",
       "sha256": "5b61b5f6430c7e00f7578d343ddb1c60b5e13675efaa392041989bb590529855",
       "sql": "-- Preserve booking-only consent and the existing booking and delivery history.\nALTER TABLE bm_integration_hooks ADD COLUMN event_type TEXT NOT NULL DEFAULT 'appointment.booked'\n CHECK(event_type IN ('appointment.booked','payment.posted'));\n\n-- NULL identifies the existing booking events. Recorded invoice payments already\n-- have an appointment through their invoice and share the same event custody.\nALTER TABLE bm_integration_events ADD COLUMN payment_id TEXT REFERENCES bm_payments(id);\nCREATE UNIQUE INDEX bm_integration_payment_event ON bm_integration_events(payment_id) WHERE payment_id IS NOT NULL;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0144_balm_webhook_delivery_authority.sql",
+      "sha256": "f4cca8b7bb985a69b03ab594a993e4ca9e61e03f6905ad914afe02858a1ebb97",
+      "sql": "-- Keep restored event and attempt history without permitting old events to send.\nALTER TABLE bm_integration_events ADD COLUMN delivery_authority INTEGER NOT NULL DEFAULT 1\n CHECK(delivery_authority IN (0,1));\nCREATE INDEX bm_integration_event_review ON bm_integration_events(created_at DESC,id DESC)\n WHERE delivery_authority=1;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

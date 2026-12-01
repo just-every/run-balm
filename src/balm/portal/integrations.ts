@@ -43,9 +43,12 @@ type Delivery = { id: string; hook_id: string; event_id: string; outcome: string
 
 const eventTypeSql = `CASE WHEN e.payment_id IS NULL THEN '${bookingPosted}' ELSE '${paymentPosted}' END`
 const liveEvents = 'bm_integration_events e JOIN bm_clients c ON c.id=e.client_id'
+const eligibleEvent = `c.erased_at IS NULL AND e.delivery_authority=1 AND e.created_at>=h.consent_at AND h.event_type=(${eventTypeSql})`
+const eventFields = `e.id,CASE WHEN e.payment_id IS NULL THEN e.appointment_id END AS appointment_id,e.created_at,${eventTypeSql} AS type`
+const reviewLimit = 30
 
 const owner=(who:Actor)=>{human(who);insist(who.role==='owner','only_the_owner_manages_integrations',403)}
-export async function integrationState(db:D1Database,who:Actor) {
+export async function integrationState(db:D1Database,who:Actor,review?:URLSearchParams) {
  if(who.role!=='owner')return null
  const [hooks, bookings, payments, deliveries] = await Promise.all([
   rows<Hook>(db, 'SELECT id,url,consent_at,created_at,revoked_at,event_type FROM bm_integration_hooks WHERE owner_id=? ORDER BY created_at DESC', who.id),
@@ -53,7 +56,21 @@ export async function integrationState(db:D1Database,who:Actor) {
   rows<IntegrationEvent>(db, `SELECT e.id,NULL AS appointment_id,e.created_at,'${paymentPosted}' AS type FROM ${liveEvents} WHERE c.erased_at IS NULL AND e.payment_id IS NOT NULL ORDER BY e.created_at DESC,e.id LIMIT 30`),
   rows<Delivery>(db, 'SELECT d.id,d.hook_id,d.event_id,d.outcome,d.response_status,d.approved_at FROM bm_integration_deliveries d JOIN bm_integration_hooks h ON h.id=d.hook_id WHERE h.owner_id=? ORDER BY d.approved_at DESC LIMIT 100', who.id),
  ])
- return {hooks,events:[...bookings,...payments],deliveries}
+ const pending = review ? await Promise.all(hooks.filter(hook=>!hook.revoked_at).map(async hook=>{
+  const cursor = review.get('webhook')===hook.id ? review.get('before') : null
+  const [beforeAt,beforeId] = (cursor ?? '').slice(0,150).split(',')
+  const before = beforeAt && beforeId
+  const found = await rows<IntegrationEvent>(db,`SELECT ${eventFields}
+    FROM bm_integration_hooks h CROSS JOIN ${liveEvents}
+    WHERE h.id=? AND h.owner_id=? AND h.owner_version=? AND h.revoked_at IS NULL AND ${eligibleEvent}
+      AND NOT EXISTS(SELECT 1 FROM bm_integration_deliveries d WHERE d.hook_id=h.id AND d.event_id=e.id)
+      ${before ? 'AND (e.created_at,e.id)<(?,?)' : ''}
+    ORDER BY e.created_at DESC,e.id DESC LIMIT ?`,hook.id,who.id,who.operatorVersion,
+    ...(before ? [beforeAt,beforeId] : []),reviewLimit+1)
+  const events = found.slice(0,reviewLimit), last = events.at(-1)
+  return {hookId:hook.id,events,older:found.length>reviewLimit && last ? `${last.created_at},${last.id}` : null,hasCursor:!!before}
+ })) : []
+ return {hooks,events:[...bookings,...payments],deliveries,pending}
 }
 function destination(value:unknown) {
  let url:URL
@@ -86,9 +103,9 @@ export async function integrationCommand(env:Bindings,who:Actor,name:string,inpu
  const hookId=text(input.hookId,'webhook',100),eventId=text(input.eventId,'webhook_event',100)
  const available = `EXISTS(SELECT 1 FROM bm_integration_hooks h JOIN oa_operators o ON o.id=h.owner_id, ${liveEvents}
    WHERE h.id=? AND h.owner_id=? AND h.owner_version=o.version AND o.role='owner' AND o.status='active'
-   AND h.revoked_at IS NULL AND e.id=? AND c.erased_at IS NULL AND e.created_at>=h.consent_at AND h.event_type=(${eventTypeSql}))`
+   AND h.revoked_at IS NULL AND e.id=? AND ${eligibleEvent})`
  const hook=await one<Pick<Hook, 'url' | 'consent_at' | 'event_type'> & { secret_sealed: string }>(db,'SELECT url,consent_at,event_type,secret_sealed FROM bm_integration_hooks WHERE id=? AND owner_id=? AND revoked_at IS NULL',hookId,who.id)
- const event=await one<IntegrationEvent & { client_id: string }>(db,`SELECT e.id,e.appointment_id,e.client_id,e.created_at,${eventTypeSql} AS type FROM ${liveEvents} WHERE e.id=? AND c.erased_at IS NULL`,eventId)
+ const event=await one<IntegrationEvent & { client_id: string }>(db,`SELECT ${eventFields},e.client_id FROM ${liveEvents} WHERE e.id=? AND c.erased_at IS NULL AND e.delivery_authority=1`,eventId)
  insist(hook&&event&&event.type===hook.event_type&&event.created_at>=hook.consent_at,'webhook_notification_not_available',404)
  const deliveryId=id(),at=now()
  // One durable attempt. Unknown outcomes need review and are never retried.

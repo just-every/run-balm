@@ -44,13 +44,13 @@ Read responses contain `records`, `limit` (100 by default, at most 300) and `nex
 
 Under **Agent access → Webhooks**, the owner adds a public HTTPS destination, selects **Booking** or **Payment posted**, and records consent for that type. Balm shows the signing secret once and seals it at rest. Copy it directly into the receiving tool's secret manager. Existing destinations retain their booking consent.
 
-New bookings and invoice payments recorded by staff with **Record a payment received** create events. Under the destination, select the event and confirm the send. Balm sends each approved event to that destination once. Webhook sending is unavailable on RER Managed.
+New bookings and invoice payments recorded by staff with **Record a payment received** create events. Under the destination, select the event and confirm the send. Use **Older notifications** to page through pending events. Balm sends each approved event to that destination once. Webhook sending is unavailable on RER Managed.
 
 Booking JSON contains `id`, `type` (`appointment.booked`), `createdAt` and `appointmentId`. Payment JSON contains `id`, `type` (`payment.posted`), `createdAt` and `paymentId`. The payment ID is an opaque value that matches the event ID and the record ID in the separately authorized `payments.read` feed. The webhook carries no amount, tender, reference, invoice or patient details.
 
 `Balm-Signature` contains `t=<Unix seconds>,v1=<hex HMAC-SHA256>`. Verify the HMAC over the exact UTF-8 bytes of `t + "." + body`, compare in constant time, reject timestamps outside five minutes, and deduplicate by event ID. `Idempotency-Key` identifies the one durable attempt. A 2xx means receiving-server acceptance only. A redirect or 4xx is `refused`. A 5xx, timeout or network exception is `uncertain`. Pending or uncertain attempts stay in delivery history. Balm checks current owner authority, the destination's consent and event type before sending.
 
-Native commands are `integration.hook.create` (`url`, `consent:true`, optional `eventType` defaulting to `appointment.booked`), `integration.hook.revoke` (`id`), and `integration.hook.deliver` (`hookId`, `eventId`, `confirm:true`). Only the signed-in owner can run them. Restores require new destination consent. Delivery history stays with the patient and participates in approved retention destruction.
+Native commands are `integration.hook.create` (`url`, `consent:true`, optional `eventType` defaulting to `appointment.booked`), `integration.hook.revoke` (`id`), and `integration.hook.deliver` (`hookId`, `eventId`, `confirm:true`). Only the signed-in owner can run them. CLI archive restores retain events and delivery history with sending disabled. Set up and authorize a new destination for future events. Delivery history stays with the patient and participates in approved retention destruction.
 
 ## Reviewed record exports
 

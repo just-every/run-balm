@@ -73,7 +73,9 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     for (const path of (erasureOnly ? [source,erased,refused] : [source,restored,erased,refused])) await checkout(path,{migrate:erasureOnly&&path===erased})
     // Apply fixture SQL and its ledger in the existing Worker; public transfers below still use the CLI.
     const webhookKey='whsec_'+Buffer.from('synthetic-balm-1').toString('base64')
-    h=await harness({root:source,migrate:true,outbound:modelEdge().outbound,auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
+    const webhookUrl='https://archive.synthetic-balm.com/events'
+    const modelOutbound=modelEdge().outbound
+    h=await harness({root:source,migrate:true,outbound:request=>request.url===webhookUrl ? new Response(null,{status:204}) : modelOutbound(request),auth:{BALM_RESEND_WEBHOOK_KEY:webhookKey,BALM_RESEND_EVENT_NAMESPACE:'archive-clinic-account'}})
     const p=await h.cmd('client.save',{firstName:'Temporary',lastName:'Enquiry',dateOfBirth:'2000-01-01'})
     const {service,practitioners:[priya]}=await clinic(h)
     if (erasureOnly) {
@@ -119,7 +121,13 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const beforePayment=(await h.send('/api/balm/clients/'+maya.id,undefined,h.owner)).value.billing.ledger
     assert.equal(beforePayment.insurancePendingCents,0,'the archived cash visit was explicitly booked as self-pay')
     assert.equal(beforePayment.patientBalanceCents,9500)
-    await h.cmd('payment.record',{invoiceId:invoice.id,amountCents:9500,reference:'Backup-EFTPOS-1'})
+    const hook=await h.cmd('integration.hook.create',{url:webhookUrl,eventType:'payment.posted',consent:true})
+    const payment=await h.cmd('payment.record',{invoiceId:invoice.id,amountCents:9500,reference:'Backup-EFTPOS-1'})
+    const paymentEvent='payment:'+payment.id
+    // Simulate a source clock ahead of the restored installation.
+    await h.db.prepare('UPDATE bm_integration_events SET created_at=? WHERE id=?').bind('2099-01-01T00:00:00.000Z',paymentEvent).run()
+    const webhookDelivery=await h.cmd('integration.hook.deliver',{hookId:hook.id,eventId:paymentEvent,confirm:true})
+    assert.equal(webhookDelivery.outcome,'accepted')
     const {historicalFunctionalReceipt}=await import('./functional-ack-fixture.mjs')
     const archivePolicy=(await h.send('/api/balm/clients/'+maya.id,undefined,h.owner)).value.insurance.policies[0]
     const syntaxReceipt=await historicalFunctionalReceipt(h,{clientId:maya.id,policyId:archivePolicy.id,appointmentId:visit,invoiceId:invoice.id},true)
@@ -156,15 +164,14 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const libraryCsv='title,title_es,instructions,instructions_es,discipline,region,position,equipment,sets,reps,hold_seconds,frequency,media\nArchive practice exercise,Ejercicio de archivo,Move as directed.,Muévase según la indicación.,ot,hand,seated,none,1,5,0,Daily,archive.png'
     await h.cmd('exercise.library.import',{csv:libraryCsv,media:{'archive.png':card},rights:true},priya.cookie)
     const tie = signedTie ? await prepareSignedTie(h) : null
-    const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,payment,webhookDelivery,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,payment,webhookDelivery,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -202,6 +209,13 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal((await restoredClinic.send('/api/balm/records/'+recordPackage.packageId+'.json',undefined,cookie)).text,recordOriginal,'reviewed FHIR original survives CLI restore byte-for-byte')
       assert.ok((await restoredClinic.state(cookie)).recordRequests.some(r=>r.id===recordRequest.id&&r.released_at))
       assert.equal((await restoredClinic.state(cookie)).integrations.hooks.length,0,'hook credentials and consent are not transplanted into a restored installation')
+      const eventId='payment:'+payment.id
+      const event=await restoredClinic.db.prepare('SELECT client_id,payment_id,created_at,delivery_authority FROM bm_integration_events WHERE id=?').bind(eventId).first()
+      assert.deepEqual(event,{client_id:maya.id,payment_id:payment.id,created_at:'2099-01-01T00:00:00.000Z',delivery_authority:0})
+      const attempt=await restoredClinic.db.prepare('SELECT event_id,outcome,response_status FROM bm_integration_deliveries WHERE id=?').bind(webhookDelivery.id).first()
+      assert.deepEqual(attempt,{event_id:eventId,outcome:'accepted',response_status:204})
+      const newHook=await restoredClinic.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',eventType:'payment.posted',consent:true},cookie)
+      await restoredClinic.cmd('integration.hook.deliver',{hookId:newHook.id,eventId,confirm:true},cookie,404)
       const restoredLibrary=await restoredClinic.send('/api/balm/exercises?q=Archive%20practice',undefined,cookie)
       assert.equal(restoredLibrary.value.total,1,'practice library originals travel in CLI archives')
       const chartBeforeEdit=(await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,cookie)).value

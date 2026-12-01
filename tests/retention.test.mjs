@@ -268,7 +268,11 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   await h.cmd('appointment.attend',{id:visit},priya.cookie)
   const invoice=await h.cmd('invoice.prepare',{appointmentId:visit})
   await h.cmd('invoice.approve',{id:invoice.id})
-  await h.cmd('payment.record',{invoiceId:invoice.id,amountCents:9500,reference:'Historical-payment'})
+  const hook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',eventType:'payment.posted',consent:true})
+  const payment=await h.cmd('payment.record',{invoiceId:invoice.id,amountCents:9500,reference:'Historical-payment'})
+  const eventId='payment:'+payment.id
+  const delivery=await h.cmd('integration.hook.deliver',{hookId:hook.id,eventId,confirm:true})
+  assert.equal(delivery.outcome,'accepted')
   const cohort=await recordedCohort(h,patient.id)
   await h.db.prepare("UPDATE bm_eligibility SET created_at='1990-01-02T03:00:00.000Z',checked_at='1990-01-02T03:00:00.000Z' WHERE id=?").bind(cohort.requestId).run()
 
@@ -357,6 +361,8 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   assert.equal(preview.records.bm_eligibility_cohort_items,1);assert.equal(preview.records.bm_eligibility,1)
   assert.equal(preview.records.bm_functional_acknowledgments,1,'999 original joins the reviewed patient custody scope')
   assert.equal(preview.records.bm_calls,1,'COMM-003 call records join reviewed destruction scope')
+  assert.equal(preview.records.bm_integration_events,2,'booking and payment events join reviewed destruction scope')
+  assert.equal(preview.records.bm_integration_deliveries,1)
   assert.equal(preview.records.bm_inbox_preparations,1);assert.equal(preview.records.bm_inbox_approvals,1)
   await assert.rejects(h.db.prepare('DELETE FROM bm_inbox_preparations WHERE id=?').bind(oldInbox.preparationId).run(),/inbox_requires_retention_review/)
   await assert.rejects(h.db.prepare('DELETE FROM bm_inbox_approvals WHERE preparation_id=?').bind(oldInbox.preparationId).run(),/inbox_requires_retention_review/)
@@ -376,6 +382,9 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   const before=await h.db.prepare('SELECT sequence,at,actor_email,actor_role,action,client_id,subject_id FROM bm_audit WHERE client_id=?').bind(patient.id).all()
   const destroyed=await h.cmd('retention.destroy',{previewId:preview.previewId,digest:preview.digest,confirm:true})
   assert.equal(destroyed.destroyed,true)
+  await h.cmd('integration.hook.deliver',{hookId:hook.id,eventId,confirm:true},h.owner,404)
+  assert.equal(await h.db.prepare('SELECT id FROM bm_integration_events WHERE id=?').bind(eventId).first(),null)
+  assert.equal(await h.db.prepare('SELECT id FROM bm_integration_deliveries WHERE id=?').bind(delivery.id).first(),null)
   assert.equal((await h.send('/api/balm/insurance/999/'+syntaxReceipt.id,undefined,h.owner)).status,404)
   await h.cmd('insurance.functional_acknowledgment.import',{batchId:syntaxReceipt.batchId,x12:syntaxReceipt.body},h.owner,404)
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_functional_acknowledgments WHERE id=?').bind(syntaxReceipt.id).first()).n,0)
@@ -433,7 +442,10 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   await assert.rejects(h.db.prepare('DELETE FROM bm_audit WHERE client_id=?').bind(patient.id).run(),/audit_append_only/)
   await h.cmd('retention.destroy',{...preview,confirm:true},h.owner,409)
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_retention_permits').first()).n,0)
-}))
+}, {outbound: request=>{
+  assert.equal(request.url,'https://archive.synthetic-balm.com/events')
+  return new Response(null,{status:204})
+}}))
 
 // New financial record kinds retain anonymous arithmetic when their chart is destroyed.
 test('PAY-002 PAY-004 HIPAA-002: Stripe and external refunds retain totals without private originals',()=>{
