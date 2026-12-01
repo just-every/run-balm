@@ -118,7 +118,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a3b26c982baed131d4f3bbb349cf2c2b906efaa487f1ba08758c5919b3c2333c",
+      "sha256": "650b4ad723637b9a625315fed30b8dc1be1c2662c784ef3c1e3fc1d77cb26df1",
       "executable": false
     },
     ".gitignore": {
@@ -142,7 +142,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "b98ac4c205d1c85c3bc94a58363414d848cd6d9c35882a11322b9b87232a483b",
+      "sha256": "2353d64a26188997f405fee28e851b6a68b39fd99882db2fdc6e13688d9602f3",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -1545,6 +1545,10 @@
       "sha256": "6d29ec73cbf7e11a22928208155b7526d6b3816a0b3e4909e2d40975afb709d8",
       "executable": false
     },
+    "scripts/check-test-budget.mjs": {
+      "sha256": "93f48278f9710e7b2a293f8df1065b021ebb5a2f20e47c604be8a27a6fbe1cfd",
+      "executable": false
+    },
     "scripts/contract-docs.mjs": {
       "sha256": "0d180459579da3e7100d21fe97e494b8a95ba9d562821d6b19495753b3a99b5c",
       "executable": false
@@ -2690,7 +2694,7 @@
       "executable": false
     },
     "src/balm/domain/payer-note-releases.ts": {
-      "sha256": "c218807d12bed709c4ad210ebb5707808ecef60184aa6f68c0c63f1f6c6a1ef5",
+      "sha256": "e18f246e043a8b9f7959b5bfbd2c42142cee9785267516a86a6f675199968c8e",
       "executable": false
     },
     "src/balm/domain/plans.ts": {
@@ -6614,7 +6618,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "4758319395811bd0a063f5f67ef499c43b57ffc43377f2da178e761f6d6448be",
+      "sha256": "9b4c835c38d43cbd012b541789adec2f165242805b7934ec11a344954ed7ebbf",
       "executable": false
     },
     "tests/account-ledger-journey.mjs": {
@@ -7230,11 +7234,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "b9b1c0c4979e9ee7ca647b5680d55b591398402b01ac5cca489b7681d9503e56",
+      "sha256": "ceb8358b43b522ac9292941ee4e5675a8f3a387efcd0ebb321192a558cdea55a",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "0bca1c165ebef17587ddcd4f9241df63b0051d3ae9651b2dbcb32677f1bcafc4",
+      "sha256": "41d1db8ffd3a9bf3a563b3f187b1d9fbb4df1ef0a691ee3a3ff39c2858bc31f0",
       "executable": false
     },
     "vite.config.ts": {
