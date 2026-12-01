@@ -6,6 +6,8 @@ import { destinationGuard, staffScope } from '../messages/routing'
 const enabled = (who: Actor) => who.role === 'owner' || ['reception', 'practitioner'].includes(who.staffKind ?? who.staffRole ?? '')
 const canSend = (who: Actor) => who.role === 'owner' || who.staffKind === 'reception'
 const replyPrefix = 'inbox-'
+const replyJoin = `r.id=? || p.id AND r.client_id=p.client_id AND r.reply_to=p.message_id
+  AND r.sender='clinic' AND r.route='front_desk' AND r.practitioner_id IS NULL`
 async function reader(db: D1Database, who: Actor) {
   const live = await messageActor(db, who)
   insist(enabled(live), 'inbox_native_staff_required', 403)
@@ -70,7 +72,7 @@ export async function inboxFor(db: D1Database, who: Actor, clientId: string) {
   const found = await rows(db, `SELECT p.*,a.approved_at,a.approved_by,r.id AS reply_id,r.sent_at AS reply_sent_at FROM bm_inbox_preparations p
     JOIN bm_messages m ON m.id=p.message_id AND m.client_id=p.client_id
     LEFT JOIN bm_inbox_approvals a ON a.preparation_id=p.id
-    LEFT JOIN bm_messages r ON r.id=? || p.id AND r.client_id=p.client_id AND r.reply_to=m.id AND r.sender='clinic'
+    LEFT JOIN bm_messages r ON ${replyJoin}
     WHERE p.client_id=? AND (${scope.sql}) ORDER BY p.rowid DESC`, replyPrefix, clientId, ...scope.values)
   await commit(db, live, [clientAuthority(db, live, client.id), audit(db, live, 'inbox.read', clientId),
     ...found.flatMap(p => [audit(db, live, 'inbox.preparation_read', clientId, p.id), audit(db, live, 'message.read', clientId, p.message_id)])])
@@ -80,6 +82,13 @@ export async function inboxFor(db: D1Database, who: Actor, clientId: string) {
 function preparationGuard(db: D1Database, saved: Data) {
   return guard(db, "EXISTS(SELECT 1 FROM bm_inbox_preparations WHERE id=? AND client_id=? AND digest=? AND authority=1 AND state='prepared')",
     saved.id, saved.client_id, saved.digest)
+}
+
+// A newer conversation watermark permits fresh review of an unanswered original.
+// A sent original already has its reply, including when restored from an archive.
+function unansweredSourceGuard(db: D1Database, clientId: string, sourceId: string) {
+  return guard(db, `NOT EXISTS(SELECT 1 FROM bm_inbox_preparations p JOIN bm_messages r ON ${replyJoin}
+    WHERE p.client_id=? AND p.message_id=?)`, replyPrefix, clientId, sourceId)
 }
 
 async function sendApprovedReply(db: D1Database, live: Actor, saved: Data) {
@@ -93,19 +102,22 @@ async function sendApprovedReply(db: D1Database, live: Actor, saved: Data) {
     const current = await sourceFor(db, live, clientId, saved.message_id)
     insist(current.sourceDigest === saved.source_digest, 'conversation_changed_prepare_again', 409)
     const writes = await clinicMessageWrites(db, live, {
-      id: messageId, clientId, body: draft.reply, sentAt: now(), notification: 'shown', replyTo: current.source.id,
+      id: messageId, clientId, body: draft.reply, sentAt: now(), notification: 'no_email', replyTo: current.source.id,
       target: { route: current.source.route, practitionerId: current.source.practitioner_id },
     })
-    await commit(db, live, [...sourceGuards(db, live, current), preparationGuard(db, saved), approval, ...writes,
+    await commit(db, live, [...sourceGuards(db, live, current), preparationGuard(db, saved), approval,
+      unansweredSourceGuard(db, clientId, saved.message_id), ...writes,
       audit(db, live, 'inbox.reply_sent', clientId, saved.id, saved.digest)])
   } catch (error) {
     if (!(error instanceof DomainError && error.status === 409)) throw error
     // The immutable message is the receipt. A successful send advances the watermark,
     // so only that exact receipt can turn a stale attempt into a successful retry.
-    const sent = await one(db, `SELECT 1 FROM bm_messages WHERE id=? AND client_id=? AND reply_to=? AND sender='clinic' AND route='front_desk'`,
-      messageId, clientId, saved.message_id)
-    if (!sent) throw error
-    await commit(db, live, [clientAuthority(db, live, clientId), preparationGuard(db, saved), approval])
+    const receipt = `SELECT 1 FROM bm_messages WHERE id=? AND client_id=? AND reply_to=?
+      AND sender='clinic' AND route='front_desk' AND practitioner_id IS NULL AND body=?`
+    const receiptValues = [messageId, clientId, saved.message_id, draft.reply]
+    if (!await one(db, receipt, ...receiptValues)) throw error
+    await commit(db, live, [clientAuthority(db, live, clientId), preparationGuard(db, saved), approval,
+      guard(db, `EXISTS(${receipt})`, ...receiptValues)])
   }
   return { id: saved.id, digest: saved.digest, sent: true, messageId }
 }
@@ -119,7 +131,7 @@ export async function inboxCommand(db: D1Database, who: Actor, name: string, inp
       citation: { messageId: current.source.id, href: `/app/clients/${clientId}#message-${current.source.id}`, label: 'Original incoming portal message', body: current.source.body },
       destination: { route: current.source.route, practitionerId: current.source.practitioner_id } }
     const digest = await sha256(JSON.stringify(payload)), key = id()
-    await commit(db, live, [...sourceGuards(db, live, current),
+    await commit(db, live, [...sourceGuards(db, live, current), unansweredSourceGuard(db, clientId, current.source.id),
       stmt(db, `INSERT INTO bm_inbox_preparations(id,client_id,message_id,source_digest,digest,payload,state,prepared_by,prepared_at)
         VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(message_id,source_digest) DO NOTHING`, key, clientId, current.source.id, current.sourceDigest, digest, JSON.stringify(payload), payload.state, live.id, now()),
       audit(db, live, 'message.read', clientId, current.source.id), audit(db, live, 'inbox.prepared', clientId, current.source.id, digest)])

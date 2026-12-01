@@ -129,6 +129,7 @@ try {
  const captureInbox=async(name,target)=>{
   for(const width of [1440,390]){
    await page.setViewportSize({width,height:1100});await target.scrollIntoViewIfNeeded();await page.evaluate(()=>document.fonts.ready)
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' fits '+width)
    await target.screenshot({path:root+'/'+name+'-'+width+'.png'})
   }
   await page.setViewportSize({width:1440,height:1100})
@@ -168,9 +169,11 @@ try {
    await captureInbox('AGENT-007-approved-preparation',review)
    const exactReply=await review.locator('textarea[readonly]').inputValue()
    assert.ok(!(await h.send('/portal/home',undefined,portal)).text.includes(exactReply))
+   await page.setViewportSize({width:390,height:1100})
    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),sendReply.click()])
    assert.match(await review.innerText(),/Reply sent/)
    assert.equal(await sendReply.count(),0)
+   assert.equal(await review.getByRole('button',{name:'Prepare from this message',exact:true}).count(),0)
    const sentLink=await review.getByRole('link',{name:'View sent reply',exact:true}).getAttribute('href')
    assert.ok((await page.locator(sentLink).innerText()).includes(exactReply))
    assert.equal((await h.send('/portal/home',undefined,portal)).text.split(exactReply).length-1,1)
@@ -180,5 +183,5 @@ try {
  }
  await login(c.reception.cookie);await page.goto(h.origin+'/app/clients/'+c.patient.id)
  assert.equal(await page.locator('#message-'+inboxMessages.find(m=>m.intent==='clinical').message.id).count(),0,'front desk sees no clinical message, preparation, snippet or count')
- console.log('PASS AGENT-007 native preparation, approval and separate portal Send, four administrative intents, mixed pause and untouched clinical conversation; assertions at 1440; screens at 1440 and 390 head='+head)
+ console.log('PASS AGENT-007 native preparation and approval, four administrative intents, mixed pause and untouched clinical conversation at 1440; separate portal Send at 390; screens at both widths head='+head)
 } finally {await context?.close();await h.close();await browser.close()}

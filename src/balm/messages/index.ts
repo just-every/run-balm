@@ -12,7 +12,7 @@ export type { MessageFile, SecureMessage, MessageAccess } from './thread'
 /** Add the message and its audit entry to the caller's guarded batch. */
 export async function clinicMessageWrites(db: D1Database, who: Actor, message: {
   id: string; clientId: string; target: Destination; body: string; sentAt: string
-  notification: 'shown' | 'pending'; replyTo: string | null
+  notification: 'shown' | 'pending' | 'no_email'; replyTo: string | null
 }) {
   const author = who.staffId ? await one(db, 'SELECT name FROM bm_staff WHERE id=?', who.staffId) : null
   return [
