@@ -1,7 +1,7 @@
 import { hostDateAt } from '../availability/timezone'
 import type { Bindings } from '../../auth.server'
 import { openSlots, patientPlacement, placementGuards, resourceBusy } from '../domain/booking'
-import { audit, commit, DomainError, guard, insist, now, one, sha256, stmt, text, type Data } from '../domain/model'
+import { audit, commit, DomainError, guard, insist, integer, now, one, sha256, stmt, text, type Data } from '../domain/model'
 import { prepareFreedSlot } from '../domain/waitlist'
 import { liveVisitLink, visitReplyView } from '../reminders/replies'
 import { getVisitPolicy } from './policy'
@@ -56,6 +56,9 @@ export async function moveOwnAppointment(db: D1Database, clientId: string, input
   const unchanged = await selfServiceSnapshot(db)
   const a = await one(db, "SELECT * FROM bm_appointments WHERE id=? AND client_id=? AND status='booked'", text(input.id, 'appointment', 100), clientId)
   insist(a, 'appointment_not_found', 404)
+  if (input.version !== undefined) {
+    insist(integer(input.version, 'version', 1, Number.MAX_SAFE_INTEGER) === a.version, 'changed_refresh_and_retry', 409)
+  }
   const policy = await getVisitPolicy(db), threshold = new Date(Date.now() + policy.noticeHours * 3600_000).toISOString()
   insist(a.start_at >= threshold, 'contact_clinic_inside_cancellation_notice', 409)
   const eligibility = await checkSelfService(db, { clientId, practitionerId: a.practitioner_id, serviceId: a.service_id, startAt: input.start, excludeAppointmentId: a.id })

@@ -32,7 +32,7 @@ export function portalScheduleContent(d: any) {
     params.set('practitionerId', p.practitionerId)
     params.set('roomId',p.roomId??'')
   }
-  const fields = moving ? hidden('id', moving.id) : hidden('serviceId', p.serviceId) + hidden('practitionerId', p.practitionerId)+hidden('roomId',p.roomId??'')
+  const fields = moving ? hidden('id', moving.id) + hidden('version', moving.version) : hidden('serviceId', p.serviceId) + hidden('practitionerId', p.practitionerId)+hidden('roomId',p.roomId??'')
   const times = d.slots.slots.length
     ? `<form method="post" action="/portal/action">${hidden('name', moving ? 'appointment.move' : 'appointment.book')}${fields}<label>Available appointment times<select name="start" required><option value="">Choose a time</option>${timeOptions(d.slots.slots, zone)}</select></label><button type="submit">${moving ? 'Move my appointment' : 'Book my follow-up'}</button></form>`
     : '<p class="empty">No appointment times are available this week. Try another week or contact the clinic.</p>'

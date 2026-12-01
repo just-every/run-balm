@@ -107,8 +107,8 @@ export async function prepareFreedSlot(db: D1Database, slot: Data, next?: { star
   const zone = (await settings(db)).time_zone
   const date = hostDateAt(new Date(slot.start_at), zone)
   const candidates = await rows(db, `SELECT w.*,s.duration_minutes FROM bm_waitlist w JOIN bm_clients c ON c.id=w.client_id JOIN bm_services s ON s.id=w.service_id
-    WHERE w.status='waiting' AND (w.practitioner_id IS NULL OR w.practitioner_id=?) AND w.earliest_date<=? AND w.latest_date>=? AND s.active=1
-    AND c.erased_at IS NULL AND c.email IS NOT NULL AND w.client_id<>? ORDER BY w.created_at,w.rowid`, slot.practitioner_id, date, date, slot.client_id)
+    WHERE w.status='waiting' AND w.service_id=? AND (w.practitioner_id IS NULL OR w.practitioner_id=?) AND w.earliest_date<=? AND w.latest_date>=? AND s.active=1
+    AND c.erased_at IS NULL AND c.email IS NOT NULL AND w.client_id<>? ORDER BY w.created_at,w.rowid`, slot.service_id, slot.practitioner_id, date, date, slot.client_id)
   const fits = candidates.filter(entry => preferencesFit(entry, slot.start_at, entry.duration_minutes, zone, slot.practitioner_id))
   if (!fits.length) return null
 

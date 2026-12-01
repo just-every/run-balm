@@ -884,6 +884,8 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   await h.cmd('waitlist.remove',{id:removed.id})
   await h.cmd('waitlist.add',{...entryInput,weekdays:[1,3],timeFrom:'14:00',timeUntil:'16:00'})
   const secondVisit=await h.cmd('appointment.book',{clientId:sourcePatient.id,practitionerId:priya.id,serviceId:service.id,date:'2099-03-02',time:'14:00'})
+  await h.cmd('appointment.move',{id:secondVisit.appointmentId,date:'2099-03-04',time:'14:00'})
+  const movedOfferPath=new URL(h.mail.findLast(m=>m.subject.startsWith('A time opened up')).text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
   await h.cmd('appointment.cancel',{id:secondVisit.appointmentId,reason:'Synthetic live archive offer'})
   const openOfferPath=new URL(h.mail.findLast(m=>m.subject.startsWith('A time opened up')).text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
   assert.match((await h.send(openOfferPath)).text,/A time opened up/)
@@ -930,7 +932,10 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   assert.equal(original.inbox.length,2);assert.equal(original.inboxApprovals.length,1)
   assert.deepEqual(original.waitlist.map(e=>e.status).sort(),['booked','removed','waiting'])
   assert.equal(original.recipients.filter(r=>r.outcome==='accepted').length,1)
-  assert.equal(original.recipients.filter(r=>r.outcome===null).length,1)
+  assert.equal(original.recipients.filter(r=>r.outcome===null).length,2)
+  assert.deepEqual(original.offers.filter(o=>o.source_appointment_id===secondVisit.appointmentId).map(o=>o.start_at).sort(),
+   [secondVisit.startAt,'2099-03-04T04:00:00.000Z'],'the move and cancellation record distinct openings from the same visit')
+  assert.notEqual(movedOfferPath,openOfferPath)
   assert.equal(original.calls.length,2)
   assert.equal(original.eligibility.length,1);assert.equal(original.eligibility[0].response,cohort.x12)
   assert.ok(original.eligibility[0].request.includes('ST*270*'))
@@ -958,7 +963,7 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   h=await harness({root:restored,...identity,codeSets:false})
   assert.deepEqual(await snapshot(h.db,patient.id),original,'every call field, patient zone, recorded quiet policy, waitlist preference, offer outcome and patient custody audit row survives unchanged')
   assert.equal((await h.send(path,undefined,identity.owner)).status,401,'archive does not transplant a live staff session')
-  for(const stale of [offerPath,openOfferPath]){
+  for(const stale of [offerPath,movedOfferPath,openOfferPath]){
    assert.equal((await h.send(stale)).status,404,'archive does not revive an offer bearer')
    assert.equal((await h.form(stale,{})).status,404,'an archived offer cannot place a booking')
   }

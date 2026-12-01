@@ -2734,7 +2734,7 @@
       "executable": false
     },
     "src/balm/domain/waitlist.ts": {
-      "sha256": "ea787e7c3e4c1a4667416c2324a2c8470c54139b7a94007caa7ba07774621558",
+      "sha256": "ba11ca54b88e0a1eae9974642446bdba5b8ab62ee8a7b2cfc7a10cc35be09d00",
       "executable": false
     },
     "src/balm/episodes/index.ts": {
@@ -3510,7 +3510,7 @@
       "executable": false
     },
     "src/balm/scheduling/patient.ts": {
-      "sha256": "6e8f2b8d332e748c19a569bd1138ae7615a39cf817f937506d7718d3ad66f453",
+      "sha256": "3e3bacc62dca2a74be983884a2150ba7653ba4db2ee2cfbe9a783b80df971f6f",
       "executable": false
     },
     "src/balm/scheduling/policy.ts": {
@@ -3930,7 +3930,7 @@
       "executable": false
     },
     "src/balm/ui/portal-scheduling.ts": {
-      "sha256": "713c404b9f97b1c411d84bbbd608bfe6e192cbd04d24bc65849451a4bfb04256",
+      "sha256": "0e4978202d9e9c965d18e737696adabab866ae7589f17c24f269a83c8cd7905e",
       "executable": false
     },
     "src/balm/ui/portal-style.ts": {
@@ -6686,7 +6686,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "30ac5d8a65f9666639b078ad4b858b633faa1df2ed6bc1decf2806c7c6a3d116",
+      "sha256": "ff15ffe8d3332e77ea41f8bfa007b86a471392d94a12b2a151bc8f3e0347fc27",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7170,7 +7170,7 @@
       "executable": false
     },
     "tests/schedule.test.mjs": {
-      "sha256": "ed9d99e6cd0d1ecfe11d18c716ce5de819157fa97eb091d3a84c4ad791ad4438",
+      "sha256": "ecddb5ee5ec60848fb571c73ea5506efa7684236b14bee9cab9f2f47b49d7853",
       "executable": false
     },
     "tests/security-clinic.mjs": {

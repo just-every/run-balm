@@ -260,6 +260,9 @@ test('BALM-002: staff and patient moves refill the old slot through one waitlist
   const visit = await h.cmd('appointment.book', { clientId: patient.id, serviceId: service.id, practitionerId: priya.id, roomId: gym.id, date, time: '09:00' })
   const id = visit.appointmentId
   const wait = (clientId, practitionerId) => h.cmd('waitlist.add', { clientId, practitionerId, serviceId: service.id, latestDate: date })
+  const unrelatedService = await h.cmd('service.save', { name: 'Another 45-minute service', durationMinutes: 45, priceCents: 9500 })
+  const unrelated = await client('Dev')
+  await h.cmd('waitlist.add', { clientId: unrelated.id, serviceId: unrelatedService.id, latestDate: date })
   await wait(patient.id, '') // A patient never gets their own former time.
   await wait(first.id, priya.id)
   await wait(second.id, sam.id)
@@ -306,13 +309,23 @@ test('BALM-002: staff and patient moves refill the old slot through one waitlist
 
   await wait(second.id, sam.id)
   const portal = await portalLogin(h, email('Ava'))
-  const portalMove = { name: 'appointment.move', id, start: new Date(Date.parse(noon) + 3600_000).toISOString() }
+  const form = await h.send('/portal/appointments/' + id + '/move?from=' + date, undefined, portal)
+  assert.equal(form.status, 200)
+  const version = form.text.match(/name="version" value="(\d+)"/)?.[1]
+  assert.ok(version, 'the patient submits the version of the visit shown on the form')
+  const portalMove = { name: 'appointment.move', id, version, start: new Date(Date.parse(noon) + 3600_000).toISOString() }
   assert.equal((await h.form('/portal/action', portalMove, portal)).status, 303)
-  assert.equal((await h.form('/portal/action', portalMove, portal)).status, 303)
+  assert.equal((await h.form('/portal/action', portalMove, portal)).status, 409)
   await assertOffers('Ben', 'Cara', 'Cara')
   const state = await h.state()
   assert.equal(state.waitlist.offers.find(o => o.status === 'open').start_at, noon)
   assert.equal(state.appointments.find(a => a.id === id).start_at, portalMove.start)
+  await acceptLastOffer()
+  const later = await h.cmd('appointment.move', { id, date, time: '14:00' })
+  await wait(second.id, sam.id)
+  assert.equal((await h.form('/portal/action', portalMove, portal)).status, 409, 'a delayed replay cannot undo the later move')
+  assert.deepEqual(await bookingAt(later.startAt), [[patient.id, sam.id, studio.id]])
+  await assertOffers('Ben', 'Cara', 'Cara')
   await h.cmd('appointment.cancel', { id, reason: 'Patient requested cancellation' })
   await assertOffers('Ben', 'Cara', 'Cara', 'Cara')
 }))
