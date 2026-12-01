@@ -82,13 +82,13 @@ export function written(input: Data, t: Template | undefined, catalog: Code[] = 
 
 export async function ownAppointment(db: D1Database, who: Actor, clientId: string, appointmentId: unknown) {
   if (!appointmentId) return null
-  const appointment = await one(db, 'SELECT a.id,s.note_template FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id WHERE a.id=? AND a.client_id=? AND a.practitioner_id=?', text(appointmentId, 'appointment', 100), clientId, practitionerId(who) ?? '')
+  const appointment = await one(db, 'SELECT a.id,a.status,s.note_template FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id WHERE a.id=? AND a.client_id=? AND a.practitioner_id=?', text(appointmentId, 'appointment', 100), clientId, practitionerId(who) ?? '')
   insist(appointment, 'appointment_not_found', 404)
   return appointment
 }
 
 /** Starts a note from the visit's template (or the one chosen), as a draft. */
-export async function createNote(db: D1Database, who: Actor, input: Data, draftedBy: 'author' | 'scribe' = 'author', scribeNote = '', request: DraftRequest | null = null) {
+export async function createNote(db: D1Database, who: Actor, input: Data, draftedBy: 'author' | 'scribe' = 'author', scribeNote = '', request: DraftRequest | null = null, extraGuards: D1PreparedStatement[] = []) {
   human(who)
   const author = practitionerId(who)
   insist(author, 'only_practitioners_write_notes', 403)
@@ -110,7 +110,7 @@ export async function createNote(db: D1Database, who: Actor, input: Data, drafte
   assistantNote(who, t ? `${t.discipline}.${t.kind}` : '', content.charges)
   const diagnoses = await diagnosisGuards(db, appointment?.id, content.charges)
   await commit(db, who, [
-    catalog.guard, ...diagnoses, ...carry.guards, ...filing,
+    catalog.guard, ...extraGuards, ...diagnoses, ...carry.guards, ...filing,
     // A practitioner writes only for a client they are booked with.
     guard(db, 'EXISTS(SELECT 1 FROM bm_appointments WHERE client_id=? AND practitioner_id=?)', client.id, author),
     ...(starter ? [

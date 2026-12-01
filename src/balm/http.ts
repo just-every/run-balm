@@ -71,7 +71,8 @@ import { acceptOffer, offerView, recordDelivery, takenNotices } from './domain/w
 import { certifyPlan, planView, resendPlan, sendPlan } from './domain/plans'
 import { sendBooked, sendCanceled, sendIntake, sendPlanLink, sendTaken } from './mail-out'
 import { checkDefensibility } from './charting/defensibility'
-import { scribeCommand, scribeStatus } from './scribe'
+import { draftRecording, scribeCommand, scribeStatus } from './scribe'
+import { RECORDING_PATH } from './scribe/recording'
 import { backupCommand, backupState } from './backup'
 import { importCommand, importOriginal, undoCounts } from './movein'
 import { estimateContributorsFromForm, builderRows, editRows, fileFromField, hoursFromForm, questionsFromRows } from './forms'
@@ -650,6 +651,10 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       const reminder = path.match(/^\/api\/balm\/reminders\/([\w-]+)\.txt$/)
       if (reminder) return new Response(await reminderDownload(env.DB, who, reminder[1]), { headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="balm-reminder-${reminder[1]}.txt"` } })
     } else {
+      if (path === RECORDING_PATH) {
+        roleCommand(who, 'scribe.recording.start')
+        return json({ result: await draftRecording(env, who, Object.fromEntries(url.searchParams), request) })
+      }
       if (path === '/app/action') {
         const name = url.searchParams.get('name') ?? ''; let input = (name.startsWith('message.') || name === 'chart.document.upload' || name === 'estimate.aeob.prepare') ? await parseMessageInput(request) : await inputBody(request)
         if (name === 'session.signout') {

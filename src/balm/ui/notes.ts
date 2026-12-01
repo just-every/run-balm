@@ -6,6 +6,7 @@ import { clinicalFields, clinicalSummary, composeCarry } from './clinical-fields
 import { evaluationCodes } from '../domain/role-access'
 import { defensibility } from './defensibility'
 import { alertBadges } from './alerts'
+import { visitRecording } from './visit-recording'
 import { noteMeasures, progressChanges } from './measures'
 // Treatment notes on a client file: start from the visit's template, draft with
 // the scribe, edit the draft, review and sign, then add signed addenda.
@@ -56,7 +57,7 @@ function noteEntry(s: any, f: any, n: any) {
   const t = n.templateDefinition ?? template(n.template), values = Object.fromEntries((latest.sections ?? []).map((x: any) => [x.id, x.text]))
   const context = t?.bodyRegion || t?.diagnosisVariant ? `<p class="help">${h(t.bodyRegion ?? '')}${t.diagnosisVariant ? ' · '+h(t.diagnosisVariant) : ''} · template version ${h(t.version)}</p>` : ''
   const head = context + `<p>${n.status === 'signed' ? status('Signed') : status('Draft · not signed')} ${visit ? `${h(visit.service)} · ${when(s, visit.start_at)}` : ''}<br><span class="help">By ${h(n.authorName)} · started ${stamp(s, n.createdAt)} · revision ${latest.number}</span></p>`
-  const scribe = n.status !== 'signed' && latest.draftedBy === 'scribe' ? `<div class="notice" role="note"><strong>Drafted by the scribe from your dictation.</strong> Review and correct every section and code before you sign. The scribe never signs.${latest.reason.length > 21 ? ` <br>${h(latest.reason)}` : ''}</div>` : ''
+  const scribe = n.status !== 'signed' && latest.draftedBy === 'scribe' ? `<div class="notice" role="note"><strong>Drafted by the scribe.</strong> Review and correct every section and code before you sign. The scribe never signs.${latest.reason.length > 21 ? ` <br>${h(latest.reason)}` : ''}</div>` : ''
   const signature = n.signature ? `<p class="signature">Electronically signed by <strong>${h(n.signature.name)}, ${h(n.signature.credentials)}</strong> · ${stamp(s, n.signature.signedAt)} · revision ${h(n.signature.revision)}<br><span class="help">Locked. Signature digest ${h(String(n.signature.sha256).slice(0, 16))}…</span></p>` : ''
   const addenda = n.addenda.length ? `<h4>Addenda</h4>${n.addenda.map((a: any) => `<div class="note">${h(a.body)}</div><p class="help">Addendum signed by ${h(a.name)}, ${h(a.credentials)} · ${stamp(s, a.writtenAt)}</p>`).join('')}` : ''
   const history = older.length ? `<details><summary>Earlier revisions (${older.length})</summary>${older.map((r: any) => `<p class="help">Revision ${r.number} · ${stamp(s, r.writtenAt)}${r.reason ? ' · ' + h(r.reason) : ''}</p>${content(r)}${clinicalSummary(r.clinical)}`).join('')}</details>` : ''
@@ -99,7 +100,7 @@ function compose(s: any, f: any, ask: any) {
     + `${visit ? templateSelect('template', 'Template', chosen, assistant, f.clinicalTemplates ?? templates) : '<p class="help">The note starts from the template set on the visit’s service; you can choose another next.</p>'}<button type="submit" class="secondary">${visit ? 'Use this template' : 'Start a note'}</button></form>`
   if (!visit) return `<details><summary>Write a note</summary>${start}</details>`
   const scribe = !t || ['assistant','student','fellow'].includes(s.actor.staffKind) ? '' : s.scribe?.ready
-    ? `<details open><summary>Draft with the scribe</summary>${form('note.scribe', path, hidden('clientId', f.client.id) + hidden('appointmentId', visit.id) + hidden('template', t.key) + textarea('dictation', 'Dictation or bullet points for this visit', '', 'required maxlength="20000" placeholder="Pt reports... Ther ex 23 min: ... Manual 10 min: ... Plan: ..."') + '<p class="help">The scribe drafts the sections and CPT minutes from what you write here, using this clinic’s own AI model. You review and sign; it never signs.</p>', 'Draft the note')}</details>`
+    ? `<details open><summary>Draft with the scribe</summary>${s.scribe.recording?.ready ? visitRecording(f.client.id, visit.id, t.key) : ''}${form('note.scribe', path, hidden('clientId', f.client.id) + hidden('appointmentId', visit.id) + hidden('template', t.key) + textarea('dictation', 'Dictation or bullet points for this visit', '', 'required maxlength="20000" placeholder="Pt reports... Ther ex 23 min: ... Manual 10 min: ... Plan: ..."') + '<p class="help">The scribe drafts the sections and CPT minutes from what you write here, using this clinic’s own AI model. You review and sign; it never signs.</p>', 'Draft the note')}</details>`
     : `<p class="help">${h(s.scribe?.line ?? 'Add a key to use the scribe.')}${s.actor.role === 'owner' && !s.scribe?.managed ? ' <a href="/app/clinic#scribe">Add it in Clinic</a>.' : ''}</p>`
   const carry = composeCarry(f, visit, t)
   const body = t ? sectionFields(t, carry.sections) : textarea('body', 'Treatment note', '', 'required maxlength="20000"')

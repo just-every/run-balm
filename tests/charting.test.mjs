@@ -204,6 +204,159 @@ test('billed CPT units follow the 8-minute rule onto the invoice, and the scribe
   }, { outbound: model })
 })
 
+test('CHART-012: consent opens the microphone, local transcription discards audio, and the treating clinician edits and signs', async () => {
+  const modelOrigin = 'http://127.0.0.1:11080'
+  const transcript = 'Synthetic recorded transcript: stairs hurt yesterday; therapeutic exercise for 23 minutes, manual therapy for 10.'
+  const sections = { ...daily, subjective: 'Stairs hurt yesterday.', objective: 'Therapeutic exercise 23 min. Manual therapy 10 min.' }
+  const charges = [{ code: '97110', minutes: 23 }, { code: '97140', minutes: 10 }]
+  const wave = Buffer.alloc(44 + 16000 * 2)
+  wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4); wave.write('WAVEfmt ', 8)
+  wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22)
+  wave.writeUInt32LE(16000, 24); wave.writeUInt32LE(32000, 28); wave.writeUInt16LE(2, 32); wave.writeUInt16LE(16, 34)
+  wave.write('data', 36); wave.writeUInt32LE(wave.length - 44, 40)
+  for (let i = 0; i < 16000; i++) wave.writeInt16LE(Math.round(1000 * Math.sin(2 * Math.PI * 440 * i / 16000)), 44 + i * 2)
+  const transcribed = [], prompted = []
+  const outbound = async request => {
+    const url = new URL(request.url)
+    assert.equal(url.origin, modelOrigin)
+    if (url.pathname === '/v1/audio/transcriptions') {
+      const data = await request.formData(), audio = data.get('file')
+      assert.deepEqual([...data.keys()].sort(), ['file', 'model'])
+      assert.equal(data.get('model'), 'whisper-1')
+      const bytes = Buffer.from(await audio.arrayBuffer())
+      if (audio.type === 'audio/wav') assert.ok(bytes.equals(wave), 'the transcription server received the synthetic recording')
+      else {
+        assert.equal(audio.type, 'audio/webm')
+        assert.equal(bytes.subarray(0, 4).toString('hex'), '1a45dfa3')
+      }
+      transcribed.push(audio.type)
+      return Response.json({ text: transcript })
+    }
+    assert.equal(url.pathname, '/v1/chat/completions')
+    const body = await request.json()
+    prompted.push(body.messages.at(-1).content)
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ sections, charges, note: '' }) } }] })
+  }
+  const browserProof = !!process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+  await run(async h => {
+    await h.finishSetup()
+    const { service } = await clinic(h, [])
+    await h.cmd('service.save', { id: service.id, noteTemplate: 'pt.daily' })
+    const email = h.auth.OWNER_EMAIL
+    const priya = { ...await h.cmd('staff.save', { name: 'Priya', email, role: 'practitioner', credentials: 'PT', active: true }), email, cookie: h.owner }
+    await h.cmd('hours.save', { practitionerId: priya.id, hours: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start: '00:00', end: '24:00' })) })
+    const patient = await h.cmd('client.save', { firstName: 'Ava', lastName: 'Ng', dateOfBirth: '1992-06-15' })
+    const visit = await pastVisit(h, patient.id, priya, service.id)
+    const otherVisit = await pastVisit(h, patient.id, priya, service.id, h.owner, 5)
+    const path = '/app/clients/' + patient.id
+    const input = { clientId: patient.id, appointmentId: visit, template: 'pt.daily' }
+    const compose = path + '?compose=' + visit
+    const capture = (recordingId, appointmentId = visit, cookie = priya.cookie, type = 'audio/wav') => h.mf.dispatchFetch(
+      h.origin + '/api/balm/scribe/recording?' + new URLSearchParams({ ...input, appointmentId }),
+      { method: 'POST', headers: { origin: h.origin, cookie, 'content-type': type, ...(recordingId ? { 'x-balm-recording': recordingId } : {}) }, body: wave },
+    )
+    const config = await h.cmd('scribe.save', { provider: 'openai', endpoint: modelOrigin + '/v1/chat/completions', model: 'local-draft', key: 'synthetic-local-scribe' })
+    assert.equal(config.ok, true, config.message)
+    assert.doesNotMatch((await h.send(compose, undefined, priya.cookie)).text, /<details data-visit-recording /)
+    await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie, 409)
+    const baa = await h.cmd('readiness.baa.record', {
+      processor: 'scribe', provider: modelOrigin, plan: 'Synthetic local model plan', reference: 'Synthetic signed agreement',
+      signedOn: '2026-09-01', attest: true,
+    })
+    const page = (await h.send(compose, undefined, priya.cookie)).text
+    assert.ok(/disabled data-start>Start recording/.test(page), 'the visit page renders a disabled recording button before consent')
+    assert.doesNotMatch((await h.send(compose)).text, /<details data-visit-recording /)
+    await h.cmd('scribe.recording.start', input, priya.cookie, 409)
+    assert.equal((await capture()).status, 409)
+    assert.equal((await view(h, patient.id, priya.cookie)).notes.length, 0)
+    assert.equal(transcribed.length, 0)
+
+    const { recordingId } = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
+    assert.deepEqual(await h.cmd('scribe.recording.check', { ...input, recordingId }, priya.cookie), { active: true })
+    assert.equal((await capture(recordingId, otherVisit)).status, 409, 'consent cannot be reused for a different visit')
+    assert.equal((await capture(recordingId, visit, '')).status, 401)
+    assert.equal((await capture(recordingId, visit, priya.cookie, 'text/plain')).status, 415)
+    assert.equal(transcribed.length, 0)
+    const recorded = await capture(recordingId)
+    assert.equal(recorded.status, 200)
+    const drafted = (await recorded.json()).result
+    assert.equal((await capture(recordingId)).status, 409, 'the recording and consent are never replayed')
+    assert.deepEqual(transcribed, ['audio/wav'])
+    assert.equal(prompted.length, 2)
+    assert.ok(prompted[1].includes(transcript) && !prompted[1].includes(wave.toString('base64')))
+    assert.ok(!prompted[1].includes('1992-06-15'))
+    const file = await view(h, patient.id, priya.cookie)
+    const draft = file.notes.find(n => n.id === drafted.id)
+    assert.deepEqual([draft.status, draft.signature, draft.authorId, draft.appointmentId, draft.template],
+      ['draft', null, priya.id, visit, 'pt.daily'])
+    assert.equal(draft.revisions[0].draftedBy, 'scribe')
+    assert.deepEqual(draft.revisions[0].charges.map(c => ({ code: c.code, minutes: c.minutes })), charges)
+    const audit = (await h.db.prepare("SELECT action, actor_email, subject_id, detail FROM bm_audit WHERE client_id=? AND action LIKE 'note.recording_%' ORDER BY sequence").bind(patient.id).all()).results
+    assert.deepEqual(audit, ['consented', 'submitted'].map(action => ({ action: 'note.recording_' + action, actor_email: priya.email, subject_id: visit, detail: recordingId })))
+    const stored = await h.db.prepare('SELECT * FROM bm_note_revisions WHERE note_id=?').bind(drafted.id).first()
+    assert.ok(Object.values(stored).every(value => value === null || ['string', 'number'].includes(typeof value)))
+    assert.ok(!JSON.stringify({ file, stored }).includes(transcript) && !JSON.stringify({ file, stored }).includes(wave.toString('base64')))
+    assert.ok(!file.chartHistory?.items?.some(item => item.kind === 'document'), 'the recording is absent from chart history')
+    const reviewed = 'Stairs hurt this morning, corrected during review.'
+    await h.cmd('note.amend', { ...chartFixture(), id: drafted.id, revision: 1, totalTimedMinutes: 33, totalTreatmentMinutes: 33,
+      sections: { ...sections, subjective: reviewed }, charges: charges.map(c => ({ ...c, parameters: 'Synthetic clinician-reviewed intervention details' })) }, priya.cookie)
+    await h.cmd('note.sign', { id: drafted.id, revision: 2, signature: 'Priya', credentials: 'PT', attest: true }, priya.cookie)
+    const signed = (await view(h, patient.id, priya.cookie)).notes.find(n => n.id === drafted.id)
+    assert.deepEqual([signed.status, signed.authorName, signed.signature.name, signed.signature.revision], ['signed', 'Priya', 'Priya', 2])
+    assert.equal(signed.revisions[0].sections.find(s => s.id === 'subjective').text, reviewed)
+    assert.equal(signed.revisions[1].sections.find(s => s.id === 'subjective').text, sections.subjective)
+
+    if (browserProof) {
+      const { chromium } = await import('@playwright/test')
+      const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+        args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
+      try {
+        const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 900 } })
+        const [name, ...value] = priya.cookie.split('=')
+        await context.addCookies([{ name, value: value.join('='), url: h.origin, secure: true }])
+        await context.addInitScript(() => {
+          window.scribeTracks = []
+          const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+          navigator.mediaDevices.getUserMedia = async constraints => {
+            const stream = await original(constraints)
+            window.scribeTracks.push(...stream.getTracks())
+            return stream
+          }
+        })
+        const tab = await context.newPage()
+        await tab.goto(h.origin + path + '?compose=' + otherVisit)
+        const panel = tab.locator('details[data-visit-recording]')
+        await panel.getByText('Record the visit', { exact: true }).click()
+        const start = panel.getByRole('button', { name: 'Start recording' })
+        assert.ok(await start.isDisabled())
+        assert.equal(await tab.evaluate(() => window.scribeTracks.length), 0)
+        const startWithConsent = async () => {
+          await panel.getByRole('checkbox').check()
+          await start.click()
+          await panel.getByText('Recording…', { exact: true }).waitFor()
+        }
+        await startWithConsent()
+        await panel.getByRole('button', { name: 'Discard recording' }).click()
+        assert.ok(await start.isDisabled())
+        assert.ok(await tab.evaluate(() => window.scribeTracks.length === 1 && window.scribeTracks.every(track => track.readyState === 'ended')))
+        assert.equal(transcribed.length, 1, 'discard stops the microphone before any audio is sent')
+        await startWithConsent()
+        await tab.waitForTimeout(1100)
+        await Promise.all([tab.waitForURL(url => url.hash.startsWith('#note-')), panel.getByRole('button', { name: 'Stop and draft' }).click()])
+        assert.equal(transcribed.at(-1), 'audio/webm')
+        assert.match(await tab.locator(new URL(tab.url()).hash).innerText(), /Drafted by the scribe/)
+        assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+      } finally { await browser.close() }
+    }
+    const unused = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
+    await h.cmd('readiness.baa.revoke', { id: baa.id })
+    const before = transcribed.length
+    assert.equal((await capture(unused.recordingId)).status, 409)
+    assert.equal(transcribed.length, before, 'revocation blocks audio even after consent was recorded')
+    assert.doesNotMatch((await h.send(compose, undefined, priya.cookie)).text, /<details data-visit-recording /)
+  }, { auth: { AUTH_LOCAL: 'true' }, browserHttps: browserProof, outbound })
+})
+
 test('documentation warnings follow imported treatment days and payer requirements block an incomplete signature', () => run(async h => {
   await h.finishSetup()
   const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])

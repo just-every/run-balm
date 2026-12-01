@@ -7,11 +7,12 @@ import { resolveTemplate } from '../charting/template-catalog'
 // Without a key the scribe says so and drafts nothing; RER Managed hosting has
 // no outbound connection for providers yet, so there it says that in one line.
 import type { Bindings } from '../../auth.server'
-import { template } from '../charting/templates'
+import { template, type Template } from '../charting/templates'
 import { audit, commit, human, insist, need, now, one, optional, practitionerId, text, type Actor, type Data } from '../domain/model'
 import { createNote, ownAppointment } from '../domain/notes'
 import { clientVisible } from '../domain/clients'
 import { DEFAULTS, draftNote, ScribeError, type Provider, type ScribeConfig } from './model'
+import { acceptAudio, recordConsent, recordingClinician, recordingGuard, recordingSetup, requireRecordingConsent, transcribeRecording } from './recording'
 import { seal, unseal } from './seal'
 
 const PURPOSE = 'scribe-model-key'
@@ -49,7 +50,9 @@ export async function scribeStatus(env: Bindings, who: Actor) {
   const state = await scribeState(env)
   const saved = who.role === 'owner' ? await one(env.DB, 'SELECT provider,endpoint,model,workspace,key_hint,updated_by,updated_at,checked_at,check_ok,check_message FROM bm_scribe WHERE id=1') : null
   const ready = 'config' in state && !!state.checked
-  return { ready, line: 'line' in state ? state.line : ready ? null : UNTESTED_LINE, managed: managed(env), saved, defaults: DEFAULTS }
+  const recording = 'config' in state && state.checked && (who.role === 'owner' || recordingClinician(who)) ? await recordingSetup(env, state.config) : null
+  return { ready, line: 'line' in state ? state.line : ready ? null : UNTESTED_LINE, managed: managed(env), saved, defaults: DEFAULTS,
+    recording: recording && { ready: 'endpoint' in recording, line: recording.line ?? null } }
 }
 
 async function save(env: Bindings, who: Actor, input: Data) {
@@ -109,8 +112,7 @@ async function check(env: Bindings, who: Actor) {
   return { ok, message }
 }
 
-/** Drafts a note from the practitioner's dictation; the draft is unsigned and stays the practitioner's to review. */
-async function draft(env: Bindings, who: Actor, input: Data) {
+async function draftContext(env: Bindings, who: Actor, input: Data) {
   human(who)
   insist(practitionerId(who), 'only_practitioners_write_notes', 403)
   const client = await clientVisible(env.DB, who, input.clientId)
@@ -118,15 +120,53 @@ async function draft(env: Bindings, who: Actor, input: Data) {
   insist(appointment, 'choose_the_visit')
   const t = await resolveTemplate(env.DB, input.template || appointment.note_template)
   insist(t, 'choose_a_template')
-  const dictation = text(input.dictation, 'dictation', 20_000)
+  return { visit: { id: appointment.id as string, clientId: client.id as string }, status: appointment.status, t }
+}
+
+async function checkedConfig(env: Bindings) {
   const state = await scribeState(env)
   insist('config' in state, ('line' in state ? state.line : MISSING_LINE).replace(/\W+/g, '_').replace(/^_|_$/g, '').toLowerCase(), 409)
   insist(state.checked, 'the_scribe_has_not_passed_its_test', 409)
-  const minutes = (await one<{ m: number }>(env.DB, 'SELECT s.duration_minutes AS m FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id WHERE a.id=?', appointment.id))!.m
+  return state.config
+}
+
+async function recordingContext(env: Bindings, who: Actor, input: Data) {
+  insist(recordingClinician(who), 'only_treating_clinicians_record_visits', 403)
+  const context = await draftContext(env, who, input)
+  insist(context.status !== 'cancelled', 'cancelled_visits_cannot_be_recorded', 409)
+  const config = await checkedConfig(env)
+  const setup = await recordingSetup(env, config)
+  insist(setup.endpoint, setup.line ?? 'local_recording_is_unavailable', 409)
+  return { ...context, config, origin: setup.origin, endpoint: setup.endpoint }
+}
+
+async function startRecording(env: Bindings, who: Actor, input: Data) {
+  insist(input.consent === true, 'patient_recording_consent_required', 409)
+  const { visit, origin } = await recordingContext(env, who, input)
+  return recordConsent(env, who, visit, origin)
+}
+
+export async function draftRecording(env: Bindings, who: Actor, input: Data, request: Request) {
+  const { visit, t, config, origin, endpoint } = await recordingContext(env, who, input)
+  const transcript = await transcribeRecording(endpoint, config.key, await acceptAudio(env, who, visit, origin, request))
+  const current = await checkedConfig(env)
+  insist(current.endpoint === config.endpoint && current.model === config.model && current.key === config.key &&
+    current.provider === config.provider && (await recordingSetup(env, current)).endpoint, 'local_recording_configuration_changed', 409)
+  // Recheck live authority before sending the transcript and again when storing the draft.
+  await commit(env.DB, who, [recordingGuard(env.DB, who, visit, origin)])
+  return saveDraft(env, who, visit, t, config, text(transcript, 'transcript', 100_000), [recordingGuard(env.DB, who, visit, origin)])
+}
+
+/** Drafts from typed dictation or a local transcript. Both use the existing unsigned note workflow. */
+async function saveDraft(env: Bindings, who: Actor, visit: { id: string; clientId: string }, t: Template, config: ScribeConfig, dictation: string, guards: D1PreparedStatement[] = []) {
+  const minutes = (await one<{ m: number }>(env.DB, 'SELECT s.duration_minutes AS m FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id WHERE a.id=?', visit.id))!.m
   let result
-  try { result = await draftNote(state.config, t, minutes, dictation, (await noteChargeCatalog(env.DB, appointment.id)).items) }
-  catch (e) { insist(false, (e instanceof ScribeError ? e.message : 'The AI model could not be reached.').replace(/\W+/g, '_').replace(/^_|_$/g, '').toLowerCase(), 424) }
-  const note = await createNote(env.DB, who, { clientId: client.id, appointmentId: appointment.id, template: t.key, sections: result!.sections, charges: result!.charges }, 'scribe', result!.note)
+  try { result = await draftNote(config, t, minutes, dictation, (await noteChargeCatalog(env.DB, visit.id)).items) }
+  catch (e) {
+    if (guards.length) insist(false, 'The local scribe could not draft the note.', 424)
+    insist(false, (e instanceof ScribeError ? e.message : 'The AI model could not be reached.').replace(/\W+/g, '_').replace(/^_|_$/g, '').toLowerCase(), 424)
+  }
+  const note = await createNote(env.DB, who, { clientId: visit.clientId, appointmentId: visit.id, template: t.key, sections: result!.sections, charges: result!.charges }, 'scribe', result!.note, null, guards)
   return { ...note, scribeNote: result!.note }
 }
 
@@ -134,5 +174,14 @@ export async function scribeCommand(env: Bindings, who: Actor, name: string, inp
   if (name === 'scribe.save') return save(env, who, input)
   if (name === 'scribe.remove') return remove(env, who)
   if (name === 'scribe.check') return check(env, who)
-  return draft(env, who, input)
+  if (name === 'scribe.recording.start') return startRecording(env, who, input)
+  if (name === 'scribe.recording.check') {
+    const { visit } = await recordingContext(env, who, input)
+    await requireRecordingConsent(env.DB, who, visit, input.recordingId)
+    return { active: true }
+  }
+  insist(name === 'note.scribe', 'unknown_command', 404)
+  const { visit, t } = await draftContext(env, who, input)
+  const dictation = text(input.dictation, 'dictation', 20_000)
+  return saveDraft(env, who, visit, t, await checkedConfig(env), dictation)
 }

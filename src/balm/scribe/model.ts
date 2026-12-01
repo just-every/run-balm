@@ -16,6 +16,13 @@ export const DEFAULTS: Record<Provider, { endpoint: string; model: string }> = {
 
 export class ScribeError extends Error {}
 
+export function loopbackModelUrl(endpoint: string) {
+  try {
+    const url = new URL(endpoint)
+    if (['http:', 'https:'].includes(url.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !url.username && !url.password) return url
+  } catch { /* The saved endpoint is not a URL. */ }
+}
+
 export const WORKSPACE_LINE = 'Anthropic needs to know which workspace this key belongs to. Enter the workspace ID below (Clinic → Scribe, step 2), or create the key inside a workspace instead.'
 /** A provider's message in full sentences: never cut mid-word. */
 const whole = (text: string) => {
@@ -72,7 +79,7 @@ export async function draftNote(c: ScribeConfig, t: Template, visitMinutes: numb
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 90_000)
   let response: Response
   try {
-    response = await fetch(c.endpoint, { method: 'POST', signal: controller.signal, headers: { 'content-type': 'application/json', ...r.headers }, body: JSON.stringify(r.body) })
+    response = await fetch(c.endpoint, { method: 'POST', redirect: loopbackModelUrl(c.endpoint) ? 'manual' : 'follow', signal: controller.signal, headers: { 'content-type': 'application/json', ...r.headers }, body: JSON.stringify(r.body) })
   } catch {
     throw new ScribeError(controller.signal.aborted ? 'The AI model did not answer within 90 seconds.' : 'The AI model could not be reached.')
   } finally { clearTimeout(timer) }
