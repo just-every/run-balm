@@ -109,6 +109,19 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
 
     const visit=await pastVisit(h,maya.id,priya,service.id,h.owner,2,{coverageChoice:'self_pay',deliveryMethod:'portal'})
     await h.cmd('appointment.attend',{id:visit})
+    const outcomeEpisode=await h.cmd('episode.open',{clientId:maya.id,title:'Archived outcome episode',start:'direct_access'})
+    const outcomeDraft=await h.cmd('intake.prepare',{title:'Archived outcome questionnaire',questions:[{id:'reason',label:'Reason',type:'short',required:false}],instruments:[{kind:'psfs',items:['Climb stairs']}]})
+    const outcomeForm=await h.cmd('intake.publish',{id:outcomeDraft.id})
+    const outcomeSchedule=await h.cmd('outcome.enroll',{clientId:maya.id,episodeId:outcomeEpisode.id,formId:outcomeForm.id,cadenceDays:7,responseDays:0,maxCycles:1,consent:true,consentRecord:'Patient opted in to episode updates.'},priya.cookie)
+    const outcomeRequest=await h.cmd('outcome.prepare',{id:outcomeSchedule.id},priya.cookie)
+    const outcomeRead=()=>h.cmd('outcome.read',{clientId:maya.id},priya.cookie)
+    const outcomeProposal=(await outcomeRead()).requests[0].proposal
+    await h.cmd('outcome.approve',{id:outcomeRequest.id,digest:outcomeProposal.digest,consent:true,consentRecord:'Patient confirmed this send.'},priya.cookie)
+    await h.cmd('followups.settings',{kind:'missed',enabled:false,delayDays:0,repeatDays:1,maxSends:1,contactLimit:2})
+    const worker=await h.mf.getWorker()
+    await worker.scheduled({scheduledTime:Date.now(),cron:'* * * * *'})
+    const outcomeAttempt=(await outcomeRead()).requests[0].proposal.attempts[0]
+    assert.ok(outcomeAttempt.followup_queued_at)
     await h.cmd('call.log',{clientId:maya.id,recipient:priya.id,direction:'incoming',occurredAt:'2000-01-02T00:30:00Z',disposition:'Archived call disposition'},priya.cookie)
     const archivedCalls=(await h.send('/api/balm/clients/'+maya.id+'/communications?communicationChannel=call',undefined,h.owner)).value
     const checkedNote=await h.cmd('note.write',{clientId:maya.id,appointmentId:visit,body:'Restored treatment note'},priya.cookie)
@@ -159,12 +172,12 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie,outcomeAttempt}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
-test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+test('CHART-006 INS-001 AGENT-003 AGENT-006 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie,outcomeAttempt}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -220,12 +233,18 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal(runout.totals.importedCents,1000);assert.equal(runout.totals.remainingCents,0)
       assert.equal(runout.posted.paidCents,500);assert.equal(runout.deposits[0].depositCents,500)
       const clinicianCookie=await restoredClinic.signIn('priya@clinic.example')
+      const restoredOutcomes=await restoredClinic.cmd('outcome.read',{clientId:maya.id},clinicianCookie)
+      assert.deepEqual(restoredOutcomes.requests[0].proposal.attempts,[outcomeAttempt],'The pending outcome review and exact initial approval survive the archive.')
+      assert.equal(restoredClinic.mail.filter(m=>m.to.includes('maya@client.example')).length,0,'Restoring a review does not send a follow-up.')
       await restoredClinic.cmd('note.amend',{id:checkedNote.id,revision:1,body:'Synthetic treatment after restore.',charges:[{code:'97110',minutes:30},{code:'97140',minutes:8}]},clinicianCookie)
       const restoredPreview=(await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,clinicianCookie)).value.notes.find(n=>n.id===checkedNote.id).billing
       assert.deepEqual(restoredPreview.lines.map(l=>l.units),[2,0],'CHART-006 / INS-001 restored payer threshold controls newly saved clinical minutes')
       assert.equal(restoredPreview.fixedUnitMinutes,15)
       const setup=await restoredClinic.form('/setup',{confirm:'yes'},cookie)
       assert.equal(setup.status,303);assert.equal(setup.location,'/app')
+      const schedule=await restoredClinic.send('/app',undefined,clinicianCookie)
+      assert.equal(schedule.status,200,schedule.text)
+      assert.ok(schedule.text.includes(`/app/clients/${maya.id}#outcome-${outcomeAttempt.request_id}`),'The pending review is visible to its treating clinician after restore.')
       const restoredEntry=(await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,cookie)).value.billing.account.entries.find(e=>e.id===external.id)
       assert.equal(restoredEntry.sha256,external.sha256,'PAY-004 exact approved proposal survives CLI archive')
       assert.ok(restoredEntry.approved_by)

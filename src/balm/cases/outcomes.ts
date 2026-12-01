@@ -9,6 +9,7 @@ const yes=(v:unknown)=>v===true||v==='on'
 const scheduler={email:'Balm scheduler',role:'system'}
 const contactRoom=(client:string,since:string)=>`((SELECT COUNT(*) FROM bm_followup_attempts WHERE client_id=${client} AND attempted_at>${since})
   +(SELECT COUNT(*) FROM bm_outcome_attempts WHERE client_id=${client} AND attempted_at>${since}))<(SELECT followup_contact_limit FROM bm_settings WHERE id=1)`
+const contactWindowStart=(at:number)=>new Date(at-DAY).toISOString()
 const liveCadence="s.stopped_at IS NULL AND e.closed_at IS NULL AND c.erased_at IS NULL AND c.email<>''"
 const initialDue=`FROM bm_outcome_schedules s JOIN bm_episodes e ON e.id=s.episode_id JOIN bm_clients c ON c.id=s.client_id
   WHERE ${liveCadence} AND s.next_due<=?
@@ -29,7 +30,7 @@ function insertRequest(db:D1Database,key:string,schedule:Data,at:string){
 
 /** A tick prepares reviews only. Approval rechecks the live chart and consent. */
 export async function queueOutcomeReviews(env:Bindings,scheduledTime:number){
- const db=env.DB,at=new Date(scheduledTime).toISOString(),since=new Date(scheduledTime-DAY).toISOString()
+ const db=env.DB,at=new Date(scheduledTime).toISOString(),since=contactWindowStart(scheduledTime)
  const due=await rows(db,`SELECT s.id,s.client_id,s.episode_id,s.form_id,s.next_due ${initialDue} ORDER BY s.next_due,s.id LIMIT 10`,at)
  const overdue=await rows(db,`SELECT a.id,r.id AS request_id,r.client_id ${followupDue} ORDER BY ${replyDue},a.id LIMIT 10`,at,since,since)
  for(const s of due){
@@ -57,14 +58,15 @@ export async function outcomeReviewQueue(db:D1Database,who:Actor){
  if(!practitionerId(who)||who.role==='agent')return []
  const live={...await actor(db,who.id),sessionId:who.sessionId},staffId=practitionerId(live)
  if(!staffId)return []
+ const since=contactWindowStart(Date.now())
  const pending=await rows(db,`SELECT r.id,r.client_id,c.first_name,c.last_name,e.title AS episode_title,
    CASE WHEN a.id IS NULL THEN 'initial' ELSE 'followup' END AS kind, COALESCE(${replyDue},r.due_at) AS due_at
   FROM bm_outcome_requests r JOIN bm_outcome_schedules s ON s.id=r.schedule_id
   JOIN bm_episodes e ON e.id=r.episode_id JOIN bm_clients c ON c.id=r.client_id
   LEFT JOIN bm_outcome_attempts a ON a.request_id=r.id AND a.kind='initial'
   WHERE ${liveCadence} AND ${treatingScope} AND ${unanswered}
-  AND (a.id IS NULL OR (a.state='accepted' AND a.followup_queued_at IS NOT NULL))
-  ORDER BY due_at,r.id LIMIT 20`,staffId)
+  AND (a.id IS NULL OR (a.state='accepted' AND a.followup_queued_at IS NOT NULL AND ${contactRoom('r.client_id','?')}))
+  ORDER BY due_at,r.id LIMIT 20`,staffId,since,since)
  if(pending.length)await commit(db,live,pending.flatMap(r=>[
   guard(db,`EXISTS(SELECT 1 FROM bm_clients c WHERE c.id=? AND c.erased_at IS NULL AND ${treatingScope})`,r.client_id,staffId),
   audit(db,live,'outcome.queue_read',r.client_id,r.id),
@@ -121,13 +123,16 @@ async function prepare(db:D1Database,who:Actor,input:Data){
  return {id:key}
 }
 export async function outcomeProposal(db:D1Database,request:Data,origin:string){
- const source=await one(db,`SELECT s.*,c.email,c.version AS client_version,e.closed_at FROM bm_outcome_schedules s JOIN bm_clients c ON c.id=s.client_id JOIN bm_episodes e ON e.id=s.episode_id WHERE s.id=? AND c.erased_at IS NULL`,request.schedule_id)
+ const since=contactWindowStart(Date.now())
+ const source=await one(db,`SELECT s.*,c.email,c.version AS client_version,e.closed_at,${contactRoom('c.id','?')} AS contact_room
+  FROM bm_outcome_schedules s JOIN bm_clients c ON c.id=s.client_id JOIN bm_episodes e ON e.id=s.episode_id
+  WHERE s.id=? AND c.erased_at IS NULL`,since,since,request.schedule_id)
  insist(source,'outcome_request_not_found',404)
  const attempts=await rows(db,'SELECT * FROM bm_outcome_attempts WHERE request_id=? ORDER BY attempted_at,id',request.id)
  const answered=await one(db,'SELECT id FROM bm_outcome_responses WHERE request_id=?',request.id)
  const initial=attempts.find(a=>a.kind==='initial'),kind=initial?'followup':'initial'
  const due=initial?new Date(Date.parse(initial.attempted_at)+source.response_days*DAY).toISOString():request.due_at
- const blocked=source.stopped_at||source.closed_at?'Episode or cadence stopped':answered?'Response received':attempts.some(a=>a.kind==='followup')?'Follow-up limit reached':initial&&initial.state!=='accepted'?'Provider outcome needs human review; no resend':due>now()?'Response window is still open':!source.email?'Patient has no email address':null
+ const blocked=source.stopped_at||source.closed_at?'Episode or cadence stopped':answered?'Response received':attempts.some(a=>a.kind==='followup')?'Follow-up limit reached':initial&&initial.state!=='accepted'?'Provider outcome needs human review; no resend':due>now()?'Response window is still open':!source.email?'Patient has no email address':!source.contact_room?'Clinic contact limit reached':null
  const payload={requestId:request.id,episodeId:request.episode_id,formId:request.form_id,kind,to:source.email,clientVersion:source.client_version,scheduleVersion:source.version,dueAt:due,
   subject:'A request from your clinic',message:'Your clinic has requested an update. Please sign in to your patient portal to respond. Contact the clinic to stop these requests.\n\n'+new URL('/portal',origin).href}
  return {...payload,digest:await sha256(JSON.stringify(payload)),blocked,attempts,source}
@@ -137,7 +142,7 @@ async function approve(env:Bindings,who:Actor,input:Data){
  insist(!p.blocked,p.blocked??'outcome_send_blocked',409)
  insist(input.digest===p.digest,'outcome_changed_review_again',409)
  insist(yes(input.consent),'confirm_current_patient_opt_in')
- const consent=text(input.consentRecord,'current_consent_record',500),key=id(),at=now(),since=new Date(Date.now()-DAY).toISOString()
+ const consent=text(input.consentRecord,'current_consent_record',500),key=id(),at=now(),since=contactWindowStart(Date.parse(at))
  await commit(db,live.who,[...outcomeAuthority(db,live.who,live.client.id,live.episode.id),
   guard(db,'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND version=? AND email=?)',live.client.id,p.clientVersion,p.to),
   guard(db,'EXISTS(SELECT 1 FROM bm_outcome_schedules WHERE id=? AND version=? AND stopped_at IS NULL)',live.schedule.id,p.scheduleVersion),
