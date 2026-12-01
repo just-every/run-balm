@@ -88,7 +88,7 @@ export const missingPage = () => '<h1>This link is not available</h1><p>The link
 
 /** The referring physician's page: read the plan of care and sign it, no account needed. */
 export function planPage(d: any) {
-  if (d.status === 'certified') return `<h1>Plan of care signed</h1><p>Thank you, ${h(d.certifierName)}. You signed this plan of care on ${h(usDate(d.certifiedAt, d.timeZone))}. The clinic has your certification; you can close this page.</p>`
+  if (d.status === 'certified') return `<h1>Plan of care signed</h1><p>${h(d.certifierName)} signed this plan of care on ${h(usDate(d.signedOn ?? d.certifiedAt, d.timeZone))}. The clinic has the certification. You can close this page.</p>`
   const c = d.content
   return `<h1>Plan of care to sign</h1><p>${h(c.clinic.name)} asks you, ${h(d.physicianName)}, to review and certify this therapy plan of care.</p>
     <section class="panel"><h2>${h(c.patient.name)}</h2><p>${c.patient.dateOfBirth ? `Date of birth ${h(usDate(c.patient.dateOfBirth, d.timeZone))}<br>` : ''}${h(c.clinic.name)}${c.clinic.address ? ` · ${h(c.clinic.address)}` : ''}</p>

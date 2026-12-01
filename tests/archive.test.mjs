@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getPlatformProxy } from 'wrangler'
 import { harness } from './harness.mjs'
-import { mriUpload, mriReport } from './chart-document-fixtures.mjs'
+import { mriUpload, mriReport, signedPlanFixture } from './chart-document-fixtures.mjs'
 import { modelEdge } from './defensibility-clinic.mjs'
 import { clinic, pastVisit, slots, bookOnline } from './clinic.mjs'
 import { fakeProviders } from './fakes/stripe.mjs'
@@ -834,6 +834,43 @@ test('prior authorization signed packets and recorded payer decisions survive a 
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
 
+
+test('CHART-003: the signed scan and exact episode survive a public CLI archive round trip', { timeout: 600_000 }, async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'balm-signed-plan-archive-')), source = join(temporary, 'source'), restored = join(temporary, 'restored')
+  let h
+  try {
+    await checkout(source)
+    await checkout(restored, { migrate: true })
+    h = await harness({ root: source, migrate: true })
+    const c = await signedPlanFixture(h)
+    const result = await h.cmd('plan.certify_scan', c.upload, c.practitioners[0].cookie)
+    const identity = { auth: h.auth, owner: h.owner }
+    await h.close()
+    h = null
+    const archive = join(temporary, 'signed-plan.rer')
+    await command(source, ['export', '--output', archive, '--no-queue'])
+    await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
+    h = await harness({ root: restored, ...identity })
+    const clinician = await h.signIn(c.practitioners[0].email)
+    const path = '/api/balm/clients/' + c.patient.id
+    const file = await h.send(path, undefined, clinician)
+    assert.equal(file.status, 200)
+    const plan = file.value.plans.find(p => p.id === c.plan.id)
+    assert.deepEqual([plan.status, plan.certifierName, plan.signedOn, plan.certifiedAt, plan.signedScanId, plan.episodeId],
+      ['certified', c.fields.name, c.fields.signedOn, result.certifiedAt, result.documentId, c.episode.id])
+    const history = await h.send(path + '/history?' + new URLSearchParams({ historyType: 'signed_plan', historyEpisode: c.episode.id }), undefined, clinician)
+    assert.equal(history.status, 200)
+    assert.deepEqual(history.value.entries.map(d => [d.id, d.planId, d.episodeId, d.filename]),
+      [[result.documentId, c.plan.id, c.episode.id, c.attachmentName]])
+    const download = await h.mf.dispatchFetch(h.origin + history.value.entries[0].url, { headers: { cookie: clinician } })
+    assert.equal(download.status, 200)
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), c.original)
+    await h.cmd('plan.certify_scan', c.upload, clinician, 409)
+  } finally {
+    await h?.close()
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  }
+})
 
 // Keep call custody independent of the large clinical archive fixture. Both
 // installations start from the real migrations; only public CLI transfer moves data.

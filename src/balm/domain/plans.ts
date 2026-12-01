@@ -76,7 +76,8 @@ function physicianNpi(value: unknown) {
 }
 
 async function byToken(db: D1Database, link: string) {
-  const plan = await one(db, 'SELECT * FROM bm_plans_of_care WHERE sign_token_hash=?', await sha256(link))
+  const plan = await one(db, `SELECT p.*,d.document_date AS signed_on FROM bm_plans_of_care p
+    LEFT JOIN bm_chart_documents d ON d.signed_plan_id=p.id WHERE p.sign_token_hash=?`, await sha256(link))
   insist(plan, 'plan_not_found', 404)
   if (plan.status === 'sent') insist(Date.parse(plan.sign_token_expires_at as string) > Date.now(), 'plan_not_found', 404)
   return plan
@@ -87,7 +88,7 @@ export async function planView(db: D1Database, link: string) {
   const plan = await byToken(db, link)
   if (plan.status === 'sent') await commit(db, null, [audit(db, physician(plan), 'plan.opened', plan.client_id as string, plan.id as string)])
   const zone = (await one(db, 'SELECT time_zone FROM bm_settings WHERE id=1'))!.time_zone
-  return { timeZone: zone, status: plan.status, physicianName: plan.physician_name, certifiedAt: plan.certified_at, certifierName: plan.certifier_name, content: plan.status === 'sent' ? JSON.parse(plan.content as string) : null }
+  return { timeZone: zone, status: plan.status, physicianName: plan.physician_name, certifiedAt: plan.certified_at, signedOn: plan.signed_on, certifierName: plan.certifier_name, content: plan.status === 'sent' ? JSON.parse(plan.content as string) : null }
 }
 
 export async function certifyPlan(db: D1Database, link: string, input: Data) {
@@ -112,7 +113,8 @@ export async function certifyPlanFromScan(db: D1Database, who: Actor, input: Dat
   const clientId = text(input.clientId, 'client', 100), planId = text(input.id, 'plan', 100)
   const treating = `EXISTS(SELECT 1 FROM bm_appointments a JOIN bm_staff s ON s.id=a.practitioner_id
     JOIN bm_clients c ON c.id=a.client_id WHERE a.client_id=? AND s.id=? AND s.active=1 AND s.erased_at IS NULL
-    AND s.role='practitioner' AND c.erased_at IS NULL)`
+    AND s.role='practitioner' AND c.erased_at IS NULL
+    AND NOT EXISTS(SELECT 1 FROM bm_staff_access x WHERE x.staff_id=s.id AND x.kind IN ('assistant','student','fellow')))`
   insist(await one(db, 'SELECT 1 WHERE '+treating, clientId, practitioner), 'client_not_found', 404)
   const plan = await one(db, `SELECT p.status,p.version,r.episode_id FROM bm_plans_of_care p LEFT JOIN bm_episode_records r
     ON r.record_kind='plan' AND r.record_id=p.id WHERE p.id=? AND p.client_id=?`, planId, clientId)

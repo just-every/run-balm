@@ -15,6 +15,12 @@ The link opens the plan: the patient, diagnoses, goals, frequency and duration, 
 
 The certification period runs from the start of care for the plan's duration, up to 90 days.
 
+## File a returned signed scan
+
+In the client's file, find the exact plan the physician signed and open **File a returned signed scan**. A treating clinician enters the signer and the date written on the signature, adds any credentials and NPI shown on the scan, and uploads the original PDF or image. Confirm that it matches the plan and select **File scan and certify plan**.
+
+Balm records when the clinic certified the plan and who filed it. The **Chart history** result links the original to that plan and its episode. Filing clears the plan's pending or late item in the owner's **Daily close**. Each plan accepts one certification across the scan and private link.
+
 ## Signed or not, on the case
 
 The client's file shows each plan as **Plan of care signed** by the physician on the date they signed, or **Plan of care not signed yet** with who it was sent to and when. The **Schedule** shows the same line on each of the client's visits. Reception sees this status and the dates, but not the plan itself.
