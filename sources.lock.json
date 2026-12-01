@@ -226,7 +226,7 @@
       "executable": false
     },
     "docs/exercise-library.md": {
-      "sha256": "40d8022c5e64173b1635ad09aecca7855e4eb036177691f17d7a0382b79ec868",
+      "sha256": "248832c3dfc5f1599b46f276e1bb84d3fb26dd977402d6e993a02aa558601cc1",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -1474,7 +1474,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "6d04bc445ee56c9c47377ea8cc2e6f2392a1b37c8ae03380456f8e720fcba4ce",
+      "sha256": "e35a301161ccc05ff4b51c9a1987eb40cd7ea73c650401d1410e8b988f5d47df",
       "executable": false
     },
     "release-history/0.1.0.json": {
