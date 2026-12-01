@@ -61,6 +61,15 @@ export const videoScript = String.raw`
     return result;
   }
 
+  async function sendSignaling(action, fields) {
+    try {
+      return await send(action, fields);
+    } catch (error) {
+      if (stopping || (error.status && error.status < 500)) throw error;
+      return send(action, fields);
+    }
+  }
+
   function release() {
     clearTimeout(timer);
     peer?.close();
@@ -149,7 +158,20 @@ export const videoScript = String.raw`
       status.textContent = 'Opening your camera and microphone…';
       stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       local.srcObject = stream;
-      peer = new RTCPeerConnection({ iceServers: JSON.parse(room.dataset.ice) });
+      let offer;
+      let iceServers = JSON.parse(room.dataset.ice);
+      if (!clinician) {
+        const result = await send('join', {
+          consent: fields.has('consent'), location: fields.get('location'), state: fields.get('state'),
+        });
+        joined = true;
+        token = result.token;
+        endpoint = result.session;
+        history.replaceState(null, '', endpoint);
+        offer = result.offer;
+        iceServers = result.ice;
+      }
+      peer = new RTCPeerConnection({ iceServers });
       stream.getTracks().forEach((track) => peer.addTrack(track, stream));
       peer.ontrack = (event) => { remote.srcObject = event.streams[0]; };
       peer.onconnectionstatechange = async () => {
@@ -158,7 +180,7 @@ export const videoScript = String.raw`
         if (peer.connectionState !== 'connected' || connected) return;
         connected = true;
         try {
-          if (clinician) await send('connected');
+          if (clinician) await sendSignaling('connected');
           if (!stopping) status.textContent = 'Video connected.';
         } catch {
           finish('The video room closed or the connection was lost.', false);
@@ -172,16 +194,9 @@ export const videoScript = String.raw`
         invite.hidden = false;
         status.textContent = 'Waiting for the patient.';
       } else {
-        const result = await send('join', {
-          consent: fields.has('consent'), location: fields.get('location'), state: fields.get('state'),
-        });
-        joined = true;
-        token = result.token;
-        endpoint = result.session;
-        history.replaceState(null, '', endpoint);
-        await peer.setRemoteDescription({ type: 'offer', sdp: result.offer });
+        await peer.setRemoteDescription({ type: 'offer', sdp: offer });
         await peer.setLocalDescription(await peer.createAnswer());
-        await send('answer', { sdp: await localSdp() });
+        await sendSignaling('answer', { sdp: await localSdp() });
         if (!connected) status.textContent = 'Connecting the video…';
       }
       if (stopping) return;

@@ -52,9 +52,13 @@ In the client file, clinicians assign their own home exercises with sets, reps, 
 
 Choose **Video visit** as the visit type when booking from the schedule. The treating clinician selects the appointment and opens the video room up to 30 minutes before the start. Once they start the room, the patient can join without an account using the private link from their reminder or the link the clinician copies. Patients can also join from **Your next visits** in the portal. The patient enters their current state or territory, confirms whether they are at home, and consents before joining.
 
-Both browsers need a camera, microphone and HTTPS (localhost also works). Balm handles signaling and the browsers exchange encrypted media. On networks that block direct connections, the clinic can run its own coturn relay and provide `BALM_VIDEO_TURN_URL` and `BALM_VIDEO_TURN_SECRET` as private Worker settings. Use coturn's shared-secret authentication. Balm gives each participant a relay credential that expires at the scheduled room cutoff. Browsers that restrict UDP may need TURN over TCP or TLS.
+Both browsers need a camera, microphone and HTTPS (localhost also works). Balm handles signaling and the browsers exchange encrypted media. On networks that block direct connections, the clinic can run a coturn relay with shared-secret authentication. Provide `BALM_VIDEO_TURN_URL` and `BALM_VIDEO_TURN_SECRET` as private Worker settings and record the active video BAA for the relay's hosting or service account in **Clinic readiness**. Each participant's relay credential expires at the scheduled room cutoff. Browsers that restrict UDP may need TURN over TCP or TLS.
+
+If setup fails before video connects, the clinician can reopen the room from the calendar and share a fresh invite. The patient can also reopen the reminder or portal link and consent again.
 
 After the video visit, document and sign the note and follow the usual insurance claim workflow. Professional claims use POS 10 when the patient was at home and POS 02 otherwise. In the payer settings, enter the **Telehealth modifier** from the payer's billing rules, such as 95.
+
+Clinic archives preserve the visit's consent, location and timing, the payer modifier and exported claims. A restored clinic starts with empty video rooms and requires fresh invitations.
 
 ## Back up and restore
 

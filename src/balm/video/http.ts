@@ -1,13 +1,24 @@
 import type { Bindings } from '../../auth.server'
+import { requireBaa } from '../domain/readiness'
 import { DomainError, insist, sha256, type Actor, type Data } from '../domain/model'
 import { portalPatient } from '../portal/auth'
 import { takeAddressRate, takePatientRate } from '../public-rates'
 import { renderVideo } from '../ui'
-import { clinicianVisit, closesAt, joinVideo, opensAt, startVideo, videoIce, videoPatientVisit, videoSessionVisit, videoSignal } from './rooms'
+import { clinicianVisit, closesAt, joinVideo, opensAt, startVideo, videoIce, videoPatientVisit, videoRelayConfigured, videoSessionVisit, videoSignal } from './rooms'
 
 const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
 const privateToken = /^[A-Za-z0-9_-]{43}$/
 const bodyLimit = 36_000
+
+function requireVideoMethod(request: Request) {
+  insist(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405)
+}
+
+async function relayRequired(env: Bindings) {
+  const configured = videoRelayConfigured(env)
+  if (configured) await requireBaa(env.DB, 'video')
+  return configured
+}
 
 async function videoInput(request: Request): Promise<Data> {
   insist(request.headers.get('content-type')?.split(';')[0] === 'application/json' && request.body, 'Expected video connection data.', 415)
@@ -40,6 +51,7 @@ async function refusal(request: Request, error: unknown) {
 
 export async function clinicianVideoResponse(request: Request, env: Bindings, who: Actor, id: string) {
   try {
+    requireVideoMethod(request)
     const visit = await clinicianVisit(env.DB, who, id)
     const path = new URL(request.url).pathname
     if (request.method === 'GET') {
@@ -49,13 +61,15 @@ export async function clinicianVideoResponse(request: Request, env: Bindings, wh
       return renderVideo({ clinician: true, path, ice: await videoIce(env, visit) })
     }
     const input = await videoInput(request)
-    const result = input.action === 'start' ? await startVideo(env.DB, who, visit, input) : await videoSignal(env.DB, who, visit, '', input)
+    const relay = input.action !== 'leave' && await relayRequired(env)
+    const result = input.action === 'start' ? await startVideo(env.DB, who, visit, input, relay) : await videoSignal(env.DB, who, visit, '', input)
     return Response.json(result, { headers })
   } catch (error) { return refusal(request, error) }
 }
 
 export async function patientVideoResponse(request: Request, env: Bindings, path: string) {
   try {
+    requireVideoMethod(request)
     insist(request.method !== 'POST' || (request.headers.get('origin') === env.AUTH_ORIGIN && request.headers.get('sec-fetch-site') !== 'cross-site'),
       'Open this page again before submitting.', 403)
     insist(await takeAddressRate(env, request, 'video'), 'Too many requests. Try again later.', 429)
@@ -66,6 +80,7 @@ export async function patientVideoResponse(request: Request, env: Bindings, path
       insist(input && typeof input.token === 'string' && privateToken.test(input.token), 'Video visit unavailable.', 404)
       const hash = await sha256(input.token), visit = await videoSessionVisit(env.DB, key, hash)
       insist(await takePatientRate(env, 'video', { id: visit.client_id, email: visit.email }), 'Too many requests. Try again later.', 429)
+      if (input.action !== 'leave') await relayRequired(env)
       return Response.json(await videoSignal(env.DB, null, visit, hash, input), { headers })
     }
     insist(kind === 'link' || kind === 'reminder' || kind === 'appointment', 'Video visit unavailable.', 404)
@@ -74,9 +89,10 @@ export async function patientVideoResponse(request: Request, env: Bindings, path
     insist(await takePatientRate(env, 'video', { id: visit.client_id, email: visit.email }), 'Too many requests. Try again later.', 429)
     if (input) {
       insist(input.action === 'join', 'Unknown video action.')
-      return Response.json(await joinVideo(env.DB, door, visit, input), { headers })
+      const ice = await videoIce(env, visit)
+      return Response.json({ ...await joinVideo(env.DB, door, visit, input, ice.length > 0), ice }, { headers })
     }
     if (Date.now() < +opensAt(visit)) return renderVideo({ notice: 'The video room opens 30 minutes before your appointment. Return here when it is time to join.' })
-    return renderVideo({ path, ice: await videoIce(env, visit) })
+    return renderVideo({ path })
   } catch (error) { return refusal(request, error) }
 }
