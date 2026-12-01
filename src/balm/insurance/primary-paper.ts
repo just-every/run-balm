@@ -22,7 +22,7 @@ async function primaryPaperClaim(db: D1Database, initial: Actor, key: unknown) {
 export async function printPrimaryPaper(db: D1Database, initial: Actor, key: string) {
   const { who, claim, facts } = await primaryPaperClaim(db, initial, key)
   const fresh = await refreshClaimFacts(db, who, claim)
-  insist(JSON.stringify(fresh) === claim.snapshot && !scrubClaim(facts).length, 'refresh_and_review_claim_before_printing', 409)
+  insist(JSON.stringify(fresh) === JSON.stringify(facts) && !scrubClaim(facts).length, 'refresh_and_review_claim_before_printing', 409)
   const coverage = `EXISTS(SELECT 1 FROM bm_policies WHERE client_id=? AND id<>?
     AND starts_on<=? AND (ends_on='' OR ends_on IS NULL OR ends_on>=?))`
   const coverageArgs = [claim.client_id, claim.policy_id, claim.service_date, claim.service_date]

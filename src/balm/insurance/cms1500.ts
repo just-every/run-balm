@@ -13,7 +13,8 @@ export function cms1500(c:ClaimSnapshot,claimId:string,primary?:{otherCoverage:b
  const fields:string[]=[],birth=(date:string)=>date?date.slice(5,7)+' '+date.slice(8,10)+' '+date.slice(0,4):''
  const put=(left:number,top:number,value:unknown,width=2,font=10)=>fields.push(`<span style="left:${left}in;top:${top}in;width:${width}in;font-size:${font}pt">${escape(value)}</span>`)
  put(5.0,.55,c.payer.name,2.9)
- put(c.payer.medicare ? .35 : 4.95,1.5,'X',.16);put(5.25,1.5,c.subscriber.memberId,2.9)
+ if(c.payer.medicare||!primary)put(c.payer.medicare ? .35 : 4.95,1.5,'X',.16)
+ put(5.25,1.5,c.subscriber.memberId,2.9)
  put(.35,1.84,`${c.patient.last}, ${c.patient.first}`,2.8);put(3.35,1.84,birth(c.patient.dob),1.2)
  if(['M','F'].includes(c.patient.sex))put(c.patient.sex==='M'?4.45:4.95,1.84,'X',.16)
  put(5.25,1.84,`${c.subscriber.last}, ${c.subscriber.first}`,2.9)
@@ -39,7 +40,7 @@ export function cms1500(c:ClaimSnapshot,claimId:string,primary?:{otherCoverage:b
  put(.35,9.45,c.billing.taxId,1.3);put(2.55,9.45,claimId,1.4,4.5);put(5.35,9.45,(c.lines.reduce((t,l)=>t+l.amountCents,0)/100).toFixed(2),.8);put(6.5,9.45,((prior?.paidCents??0)/100).toFixed(2),.8)
  put(6.9,9.65,c.billing.phone,1.2);put(5.25,9.78,c.billing.name,2.9);put(5.25,9.95,c.billing.address,2.9);put(5.25,10.12,`${c.billing.city}, ${c.billing.state} ${c.billing.postal}`,2.9);put(5.4,10.3,c.billing.npi,1.5)
  const review = primary
-   ? 'Review each field against your payer’s instructions and complete any required blanks, including the insured’s address (7) and other coverage (9, 11d) where applicable. Mail the signed claim to the payer, then record the mailing reference in Insurance.'
+   ? 'Review each field against your payer’s instructions and complete any required blanks, including plan type (1), the insured’s address (7), and other coverage (9, 11d) where applicable. Mail the signed claim to the payer, then record the mailing reference in Insurance.'
    : 'Review every field against the original EOB and your payer’s instructions. Attach the primary payer’s original EOB downloaded with this packet.'
  return `<!doctype html><html><head><meta charset="utf-8"><title>CMS-1500 · ${escape(claimId)}</title><style>@page{size:letter;margin:0}body{margin:0;font:10pt Courier,monospace}.form{position:relative;width:8.5in;height:11in}.form span{position:absolute;white-space:nowrap;overflow:hidden;line-height:.15in}.instructions{font:16px system-ui;padding:20px}@media screen{.form{zoom:calc(min(100vw, 816px) / 816px)}}@media print{.instructions{display:none}}</style></head><body><div class="instructions"><h1>CMS-1500 (02/12)</h1><p>Print at 100% on an approved preprinted red CMS-1500 form. Disable browser headers and footers and check alignment against your stock.</p><p>Complete patient authorization signatures (12–13), assignment election (27), service-facility details (32) when required, and the provider signature (31) before mailing. ${review} Printing records no submission.</p></div><div class="form">${fields.join('')}</div></body></html>`
 }

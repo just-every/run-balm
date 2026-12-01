@@ -85,6 +85,7 @@ test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records 
   assert.doesNotMatch(printed.text, /Attach the primary payer|Synthetic therapy visit|M25561/)
   const overlay = [...printed.text.matchAll(/<span style="left:([^i]+)in;top:([^i]+)in;[^"]+">([^<]*)<\/span>/g)]
   const fields = new Map(overlay.map(([, left, top, value]) => [`${left},${top}`, value]))
+  assert.ok(!overlay.some(([, , top, value]) => top === '1.5' && value === 'X'), 'commercial plan type stays blank for review')
   const serviceDate = `${c.serviceDate.slice(5).replace('-', ' ')} ${c.serviceDate.slice(2, 4)}`
   for (const [position, value] of Object.entries({
     '5,0.55': 'Aetna', '0.35,1.84': 'Lee, Maya', '3.35,1.84': '04 02 1988', '5.25,1.5': 'MEMBER123',

@@ -91,6 +91,8 @@ If the invoice amount is what is wrong, open the invoice and choose **Void this 
 
 On the Insurance page, **Build a claim file** gathers ready claims for one payer into one 837P file. Download it and upload it to your clearinghouse or the payer’s portal. With electronic sending connected, **Send through the clearinghouse** does that for you.
 
+For a payer that takes paper, an owner or biller can open **Primary paper claim** on a ready professional claim with up to six service lines. Select **Print CMS-1500**, then use your browser’s print command at actual size on approved preprinted red stock. Review the form and complete the required signatures and any remaining fields. After mailing, enter the reference and select **Record paper mailing**. The claim stays on Daily Close until you record the mailing.
+
 The payer answers in two files, which your clearinghouse or the payer’s portal gives you:
 
 - A **277CA** says the claim was received, accepted for review or rejected. It is not a payment.
