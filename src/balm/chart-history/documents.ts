@@ -1,7 +1,7 @@
 import { clinicalClient } from '../intake/records'
 import { episodeChoice } from '../episodes'
 import { breakGlassOpen, openBreakGlass } from '../domain/care-team'
-import { attachment, attachmentResponse } from '../messages/attachments'
+import { attachment, attachmentResponse, type Upload } from '../messages/attachments'
 import { audit, commit, day, guard, human, insist, now, one, optional, practitionerId, rows, stmt, text, type Actor, type Data } from '../domain/model'
 
 export const documentTypes = [['referral','Referral'],['imaging','Imaging report'],['order','Physician order'],['signed_plan','Signed plan of care'],['photo','Photo'],['other','Other document']] as const
@@ -38,18 +38,39 @@ export async function uploadDocument(db: D1Database, who: Actor, input: Data) {
   insist(documentTypes.some(([key]) => key === kind), 'invalid_document_type')
   const date = day(input.documentDate, 'document_date'), search = optional(input.searchText, 'document_search_text', 8000) ?? ''
   const filing = await episodeChoice(db, who, clientId, 'document', upload.id, input.episodeId)
-  await commit(db, who, [documentScope(db, who, clientId), ...filing,
-    stmt(db, `INSERT INTO bm_chart_documents(id,client_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, upload.id, clientId, title, kind, date, search, upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest, now(), who.email),
-    audit(db, who, 'chart.document_uploaded', clientId, upload.id),
-  ])
+  await commit(db, who, [documentScope(db, who, clientId), ...filing, ...documentWrites(db, who, clientId, upload, title, kind, date, search)])
   return { id: upload.id, clientId }
+}
+
+function documentWrites(db: D1Database, who: Actor, clientId: string, upload: Upload, title: string, kind: string, date: string, search: string, referralId: string | null = null) {
+  return [
+    stmt(db, `INSERT INTO bm_chart_documents(id,client_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by,referral_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, upload.id, clientId, title, kind, date, search, upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest, now(), who.email, referralId),
+    audit(db, who, 'chart.document_uploaded', clientId, upload.id),
+  ]
+}
+
+/** File an already received PDF in the same batch that opens its referral. */
+export async function referralFaxWrites(db: D1Database, who: Actor, clientId: string, referralId: string, receivedOn: string, input: Data) {
+  if (input.attachment === undefined || input.attachment === '') return []
+  insist(who.role === 'owner', 'only_the_owner_files_referral_faxes', 403)
+  insist(!input.id, 'file_the_fax_when_opening_a_new_referral')
+  insist(input.faxConfirmed === 'on' || input.faxConfirmed === true, 'confirm_the_fax_matches_this_patient_and_referral')
+  const upload = await attachment(input)
+  insist(upload?.mime === 'application/pdf', 'choose_a_referral_fax_pdf')
+  return [documentScope(db, who, clientId), ...documentWrites(db, who, clientId, upload, 'Received referral fax', 'referral', receivedOn, '', referralId)]
+}
+
+export async function referralFaxLinks(db: D1Database) {
+  const files = await rows<{ id: string; referral_id: string }>(db, `SELECT d.id,d.referral_id
+    FROM bm_chart_documents d JOIN bm_clients c ON c.id=d.client_id WHERE d.referral_id IS NOT NULL AND c.erased_at IS NULL`)
+  return new Map(files.map(file => [file.referral_id, file]))
 }
 
 /** Search reads metadata and entered text, never the original file's bytes. */
 export async function documentsFor(db: D1Database, who: Actor, clientId: string) {
   await documentReader(db, who, clientId)
-  return rows(db, `SELECT f.id,f.title,CASE WHEN EXISTS(SELECT 1 FROM bm_letter_deliveries d WHERE d.document_id=f.id) THEN 'progress_letter' ELSE f.document_type END AS document_type,f.document_date,f.search_text,f.filename,f.mime,f.byte_length,f.sha256,f.created_at,f.created_by
+  return rows(db, `SELECT f.id,f.title,CASE WHEN EXISTS(SELECT 1 FROM bm_letter_deliveries d WHERE d.document_id=f.id) THEN 'progress_letter' ELSE f.document_type END AS document_type,f.document_date,f.search_text,f.filename,f.mime,f.byte_length,f.sha256,f.created_at,f.created_by,f.referral_id IS NOT NULL AS follows_referral
     FROM bm_chart_documents f WHERE f.client_id=? ORDER BY f.document_date DESC,f.id`, clientId)
 }
 

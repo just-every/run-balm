@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { run } from './harness.mjs'
 import { clinic, pastVisit, visitDate } from './clinic.mjs'
-import { mriUpload } from './chart-document-fixtures.mjs'
+import { chartPhoto, mriReport, mriUpload } from './chart-document-fixtures.mjs'
 import { pinSupervisionClock } from './supervision-clock.mjs'
 
 const daily = { ...chartFixture().sections, subjective: 'Knee pain 4/10 after stairs; HEP daily.', objective: 'Ther ex 25 min: step-ups 2x12. Flexion 118 deg.', assessment: 'Improving tolerance to stairs.', plan: 'Progress step height.' }
@@ -513,6 +513,97 @@ test('CHART-005: measures recorded at evaluation and three later visits show the
   assert.ok(audit.some(a => a.action === 'note.break_glass_read' && a.actor_email === lee.email && a.subject_id === progress.id))
   assert.ok(audit.some(a => a.action === 'note.measured' && a.subject_id === evaluation.id))
   assert.ok(audit.some(a => a.action === 'note.measure_removed' && a.subject_id === progress.id))
+}))
+
+test('REF-002: an owner files a received fax from Cases and clinical readers reopen the exact original', () => run(async h => {
+  await h.finishSetup()
+  const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])
+  const reception = await h.staff('Rosa', 'reception')
+  const patient = await h.cmd('client.save', { firstName: 'Ana', lastName: 'Fax' })
+  const earlier = await h.cmd('episode.open', { clientId: patient.id, title: 'Earlier episode', start: 'direct_access' })
+  const visit = await pastVisit(h, patient.id, priya, service.id, h.owner)
+  await h.cmd('appointment.attend', { id: visit }, priya.cookie)
+  const receivedOn = '2026-10-01'
+  const filename = 'orthopedics-referral.pdf'
+  const original = mriReport('Synthetic referral', 'Evaluate and treat the right knee.')
+  const referral = { clientId: patient.id, receivedOn, referringFirst: 'Pia', referringLast: 'Lane' }
+  const cases = async (cookie = h.owner) => (await h.send('/api/balm/cases', undefined, cookie)).value.cases
+  const search = (filters, cookie = priya.cookie) => h.send('/api/balm/clients/' + patient.id + '/history?' + new URLSearchParams({ historyType: 'referral', ...filters }), undefined, cookie)
+  const page = await h.send('/app/cases', undefined, h.owner)
+  const action = page.text.match(/<form enctype="multipart\/form-data" method="post" action="([^"]*name=case\.open[^"]*)">([\s\S]*?)<\/form>/)
+  assert.ok(action, 'the owner’s case form accepts a multipart upload')
+  assert.match(action[2], /name="attachment".*application\/pdf/)
+  assert.match(action[2], /name="faxConfirmed"/)
+  const uploadPath = action[1].replaceAll('&amp;', '&')
+  const upload = async (cookie, fields, bytes = original, type = 'application/pdf') => {
+    const body = new FormData()
+    for (const [key, value] of Object.entries({ ...referral, ...fields })) body.set(key, value)
+    body.set('attachment', new File([bytes], filename, { type }))
+    const encoded = new Request(h.origin + uploadPath, { method: 'POST', body })
+    return h.mf.dispatchFetch(h.origin + uploadPath, { method: 'POST', redirect: 'manual',
+      headers: { origin: h.origin, cookie, 'content-type': encoded.headers.get('content-type') }, body: new Uint8Array(await encoded.arrayBuffer()) })
+  }
+
+  const before = (await cases()).length
+  assert.equal((await upload(h.owner, { episodeTitle: 'Missing confirmation' })).status, 400)
+  assert.equal((await upload(h.owner, { faxConfirmed: 'on', episodeTitle: 'Invalid file' }, Buffer.from('Invalid synthetic fax.'))).status, 400)
+  assert.equal((await upload(h.owner, { faxConfirmed: 'on' }, Buffer.from(chartPhoto.split(',')[1], 'base64'), 'image/png')).status, 400)
+  assert.equal((await upload(reception.cookie, { faxConfirmed: 'on' })).status, 403)
+  assert.equal((await upload(sam.cookie, { faxConfirmed: 'on' })).status, 403)
+  assert.equal((await cases()).length, before)
+  assert.equal((await search({}, h.owner)).value.total, 0)
+  assert.ok(!(await view(h, patient.id, h.owner)).episodes.some(e => ['Missing confirmation', 'Invalid file'].includes(e.title)))
+
+  const saved = await upload(h.owner, { faxConfirmed: 'on', episodeTitle: 'Referred knee treatment' })
+  assert.equal(saved.status, 303, await saved.text())
+  assert.equal(saved.headers.get('location'), '/app/cases')
+  const filed = (await cases()).find(c => c.referralFaxUrl)
+  assert.ok(filed)
+  const episodeId = filed.referral.episode_id
+  assert.ok(episodeId)
+  const casePage = (await h.send('/app/cases', undefined, h.owner)).text
+  assert.ok(casePage.split(`id="case-${filed.referral.id}"`)[1]?.split('</article>')[0]
+    .includes(`href="${filed.referralFaxUrl}">Download original referral fax`))
+  const history = await search({ historyText: 'ORTHOPEDICS', historyEpisode: episodeId, historyFrom: receivedOn, historyTo: receivedOn })
+  assert.equal(history.status, 200, history.text)
+  assert.deepEqual(history.value.entries.map(d => [d.url, d.episodeId, d.filename, d.date]), [[filed.referralFaxUrl, episodeId, filename, receivedOn]])
+  assert.equal((await search({ historyEpisode: earlier.id })).value.total, 0)
+  const chartPage = await h.send('/app/clients/' + patient.id + '?historyEpisode=' + episodeId, undefined, priya.cookie)
+  assert.ok(chartPage.text.includes(`href="${filed.referralFaxUrl}">Download original`))
+
+  for (const [url, cookie] of [[filed.referralFaxUrl, h.owner], [history.value.entries[0].url, priya.cookie]]) {
+    const download = await h.mf.dispatchFetch(h.origin + url, { headers: { cookie } })
+    assert.equal(download.status, 200)
+    assert.equal(download.headers.get('content-type'), 'application/pdf')
+    assert.equal(download.headers.get('cache-control'), 'no-store')
+    assert.match(download.headers.get('content-disposition'), /orthopedics-referral\.pdf/)
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), original)
+  }
+  const deskPage = (await h.send('/app/cases', undefined, reception.cookie)).text
+  assert.doesNotMatch(deskPage, /Received referral fax|Download original referral fax/)
+  const deskCase = (await cases(reception.cookie)).find(c => c.referral.id === filed.referral.id)
+  assert.ok(deskCase)
+  assert.ok(!JSON.stringify(deskCase).includes(history.value.entries[0].id))
+  for (const [cookie, status] of [[reception.cookie, 403], [sam.cookie, 404]]) {
+    assert.equal((await search({ historyEpisode: episodeId }, cookie)).status, status)
+    assert.equal((await h.send(filed.referralFaxUrl, undefined, cookie)).status, status)
+  }
+  assert.equal((await h.send('/api/balm/cases', undefined, sam.cookie)).status, 403)
+  const audit = (await view(h, patient.id, h.owner)).audit
+  for (const [action, email] of [['chart.document_uploaded', h.auth.OWNER_EMAIL], ['chart.document_read', priya.email], ['chart.document_downloaded', priya.email]]) {
+    assert.ok(audit.some(e => e.action === action && e.actor_email === email && e.subject_id === history.value.entries[0].id))
+  }
+
+  await h.cmd('episode.close', { id: earlier.id })
+  assert.equal((await upload(h.owner, { faxConfirmed: 'on', referringLast: 'Later' })).status, 303)
+  const waiting = (await cases()).find(c => !c.referral.episode_id && c.referralFaxUrl)
+  assert.ok(waiting)
+  const unassigned = await search({ historyEpisode: 'none' })
+  assert.deepEqual(unassigned.value.entries.map(d => d.url), [waiting.referralFaxUrl], 'a new referral’s fax never lands in another open episode')
+  const later = await h.cmd('episode.open', { clientId: patient.id, title: 'Later referral treatment', referralId: waiting.referral.id }, reception.cookie)
+  assert.deepEqual((await search({ historyEpisode: later.id })).value.entries.map(d => d.url), [waiting.referralFaxUrl])
+  assert.equal((await search({ historyEpisode: 'none' })).value.total, 0)
+  await h.cmd('episode.assign', { kind: 'document', recordId: unassigned.value.entries[0].id, episodeId }, h.owner, 409)
 }))
 
 test('REF-003: two episodes of one patient keep visits, authorization use, outcomes, plans, reports and chart history apart; earlier records stay not assigned until a person files them', () => run(async h => {

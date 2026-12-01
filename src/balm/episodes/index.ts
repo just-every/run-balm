@@ -17,7 +17,7 @@ const recordOwner: Record<EpisodeKind, string> = {
   note: 'SELECT client_id,author_id AS owner FROM bm_notes WHERE id=? AND appointment_id IS NULL',
   plan: 'SELECT client_id,author_id AS owner FROM bm_plans_of_care WHERE id=?',
   authorization: 'SELECT p.client_id,NULL AS owner FROM bm_authorizations z JOIN bm_policies p ON p.id=z.policy_id WHERE z.id=?',
-  document: 'SELECT client_id,NULL AS owner FROM bm_chart_documents WHERE id=?',
+  document: 'SELECT client_id,NULL AS owner,referral_id FROM bm_chart_documents WHERE id=?',
   message: 'SELECT client_id,NULL AS owner FROM bm_messages WHERE id=?',
   historical_note: 'SELECT client_id,NULL AS owner FROM bm_movein_notes WHERE id=?',
 }
@@ -51,7 +51,10 @@ export async function bookingEpisode(db: D1Database, clientId: string, chosen?: 
 export async function episodeIndex(db: D1Database, clientId: string) {
   const [episodes, links] = await Promise.all([
     rows(db, 'SELECT id,title,opened_at,opened_by,closed_at,closed_by,close_reason FROM bm_episodes WHERE client_id=? ORDER BY opened_at,id', clientId),
-    rows(db, 'SELECT record_kind,record_id,episode_id FROM bm_episode_records WHERE client_id=?', clientId),
+    rows(db, `SELECT record_kind,record_id,episode_id FROM bm_episode_records WHERE client_id=?
+      UNION ALL SELECT 'document', d.id, r.episode_id FROM bm_chart_documents d
+      JOIN bm_referrals r ON r.id=d.referral_id AND r.client_id=d.client_id
+      WHERE d.client_id=? AND r.episode_id IS NOT NULL`, clientId, clientId),
   ])
   const filed = new Map(links.map(l => [l.record_kind + ':' + l.record_id, l.episode_id as string]))
   return { episodes, of: (kind: EpisodeKind, recordId: string) => filed.get(kind + ':' + recordId) ?? '' }
@@ -110,6 +113,7 @@ export async function assignEpisode(db: D1Database, who: Actor, input: Data) {
     if (who.staffRole === 'reception') insist(kind === 'visit' || kind === 'authorization', 'clinical_access_required', 403)
     else insist(kind !== 'authorization' && (record.owner === null || record.owner === practitionerId(who)), 'record_not_found', 404)
   }
+  insist(!record.referral_id, 'fax_episode_follows_referral', 409)
   const episodeId = text(input.episodeId, 'episode', 100)
   const target = await one(db, 'SELECT id,closed_at FROM bm_episodes WHERE id=? AND client_id=?', episodeId, client.id)
   insist(target, 'episode_not_found', 404)

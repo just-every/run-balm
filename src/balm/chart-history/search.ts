@@ -26,7 +26,8 @@ export async function chartHistory(db: D1Database, who: Actor, file: Data, zone:
   const reader = await documentReader(db, who, clientId).catch(() => null)
   const documents = reader ? await documentsFor(db, who, clientId) : []
   const records: Data[] = documents.map(d => ({ id:d.id, title:d.title, type:d.document_type, date:d.document_date, text:[d.title,d.filename,d.search_text].join('\n'),
-    filename:d.filename, byteLength:d.byte_length, filedBy:d.created_by, url:'/api/balm/chart-documents/'+d.id, action:'Download original', audit:'chart.document_read' }))
+    filename:d.filename, byteLength:d.byte_length, filedBy:d.created_by, url:'/api/balm/chart-documents/'+d.id, action:'Download original', audit:'chart.document_read',
+    ...(d.follows_referral ? { followsReferral: true } : {}) }))
   records.push(...existingHistory(file,zone))
   const responses = new Map((await rows(db, `SELECT r.id AS response_id,r.appointment_id,c.id AS consent_id,i.id AS insurance_id,d.id AS identity_id FROM bm_intake_responses r
     LEFT JOIN bm_intake_consents c ON c.response_id=r.id LEFT JOIN bm_intake_insurance i ON i.response_id=r.id LEFT JOIN bm_intake_identity d ON d.response_id=r.id WHERE r.client_id=?`, clientId))

@@ -62,6 +62,7 @@ function referralLine(s: any, c: any) {
   const st = c.referralStage, r = c.referral, source = referralSources.find(([k]) => k === r.source)?.[1] ?? r.source
   const dates = [['received', st.receivedOn], ['scheduled', st.scheduledOn], ['evaluated', st.evaluatedOn], ['discharged', st.dischargedOn], ['lost', st.lostOn]].filter(([, d]) => d).map(([k, d]) => `${k} ${h(usDate(d, zoneOf(s)))}`).join(' · ')
   return `<p class="referral-stage" data-stage="${h(st.stage)}">${status(stageWords[st.stage])} · ${h(source)} · ${h(npiLine(c, zoneOf(s)))}<br><span class="help">${dates}${r.lost_reason ? ` · ${h(r.lost_reason)}` : ''}${r.episode_id || st.stage === 'lost' ? '' : ' · no episode started yet: start one from the patient’s file'}</span></p>`
+    + (c.referralFaxUrl ? `<p><a href="${h(c.referralFaxUrl)}">Download original referral fax</a></p>` : '')
     + (st.stage === 'received' ? `<details><summary>Mark this referral lost</summary>${form('referral.lost', '/app/cases', hidden('id', r.id) + field('reason', 'Reason (optional)', '', 'text', 'maxlength="300" placeholder="Chose another clinic"'), 'Mark lost', true)}</details>` : '')
 }
 
@@ -69,14 +70,17 @@ function openForm(s: any) {
   const choices = s.cases.choices, clients = [...new Map(choices.map((x: any) => [x.id, `${x.first_name} ${x.last_name}`])).entries()] as [unknown, unknown][]
   if (!clients.length) return panel('Open a case', empty('Add the patient first, from Clients.'))
   const policies: [unknown, unknown][] = [['', 'No insurance (self-pay)'], ...choices.filter((x: any) => x.policy_id).map((x: any) => [x.policy_id, `${x.first_name} ${x.last_name} · ${x.payer_name} · member ${x.member_id}`] as [unknown, unknown])]
-  return panel('Open a case from a referral', `<details><summary>New referral</summary>${form('case.open', path, select('clientId', 'Patient', clients) + select('policyId', 'Insurance policy for this case', policies, '', '')
+  const fax = s.actor?.role === 'owner' ? '<label>Received referral fax (optional PDF, up to 1 MB)<input type="file" name="attachment" accept=".pdf,application/pdf"></label>'
+    + check('faxConfirmed', 'If attaching a fax, I confirm it matches this patient and referral.', '') : ''
+  const opening = form('case.open', path, select('clientId', 'Patient', clients) + select('policyId', 'Insurance policy for this case', policies, '', '')
     + field('receivedOn', 'Referral received on', '', 'date', 'required') + `<div class="pair">${field('referringFirst', 'Referring provider first name', '', 'text', 'required maxlength="80"')}${field('referringLast', 'Last name', '', 'text', 'required maxlength="80"')}</div>`
     + select('source', 'Referral source', referralSources.map(([k, v]) => [k, v] as [unknown, unknown]), 'physician')
     + field('referringNpi', 'Referring provider NPI', '', 'text', 'inputmode="numeric" maxlength="10" pattern="[0-9]{10}"')
     + '<p class="help">Balm looks the NPI up in the NPPES registry and keeps the registry’s name for the provider; only the NPI is sent.</p>' + check('npiByHand', 'Record the NPI by hand without checking NPPES (it stays labelled not checked)', '')
     + field('episodeTitle', 'Start its episode of care now (title, optional)', '', 'text', 'maxlength="120" placeholder="Right knee"') + field('diagnosis', 'Diagnosis (ICD-10 and words)', '', 'text', 'maxlength="200" placeholder="M23.611 · right knee ACL"')
     + textarea('reason', 'What was ordered', '', 'maxlength="2000"') + field('authorizationEmail', 'Where this payer takes authorization requests (email)', '', 'email', 'maxlength="254"')
-    + '<p class="help">The case follows the patient’s visits from this date on. Authorization requests go to the address above only after a person approves them.</p>', 'Open case')}</details>`)
+    + fax + '<p class="help">The case follows the patient’s visits from this date on. Authorization requests go to the address above only after a person approves them.</p>', 'Open case')
+  return panel('Open a case from a referral', `<details><summary>New referral</summary>${fax ? opening.replace('<form method="post"', '<form enctype="multipart/form-data" method="post"') : opening}</details>`)
 }
 
 export function casesPage(s: any) {
