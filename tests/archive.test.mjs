@@ -919,15 +919,20 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   const originals = (await h.db.prepare('SELECT id,payload,digest,prepared_at,prepared_by,approved_at,approved_by FROM bm_continuity_proposals ORDER BY id').all()).results
   const portal=await portalLogin(h,['synthetic-balm-510','patient.example'].join('@'))
   const inbox=[]
+  let sentReply
   for(const body of ['I have a billing question about my invoice.','Please review my records request.']){
    assert.equal((await h.form('/portal/action',{name:'message.send',recipient:'front_desk',body},portal)).status,303)
    const message=(await h.db.prepare("SELECT id FROM bm_messages WHERE client_id=? AND sender='patient' ORDER BY sequence DESC LIMIT 1").bind(patient.id).first())
-   inbox.push(await h.cmd('inbox.prepare',{clientId:patient.id,messageId:message.id},desk.cookie))
+   const prepared=await h.cmd('inbox.prepare',{clientId:patient.id,messageId:message.id},desk.cookie)
+   inbox.push(prepared)
+   const revision={clientId:patient.id,id:prepared.id,digest:prepared.digest}
+   await h.cmd('inbox.approve',{...revision,confirm:true},desk.cookie)
+   if(inbox.length===1)sentReply=await h.cmd('inbox.send',revision,desk.cookie)
   }
-  await h.cmd('inbox.approve',{clientId:patient.id,id:inbox[1].id,digest:inbox[1].digest,confirm:true},desk.cookie)
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_inbox_preparations WHERE authority=1').first()).n,2)
   const original=await snapshot(h.db,patient.id)
-  assert.equal(original.inbox.length,2);assert.equal(original.inboxApprovals.length,1)
+  assert.equal(original.inbox.length,2);assert.equal(original.inboxApprovals.length,2)
+  assert.equal(original.messages.find(m=>m.id===sentReply.messageId).body,inbox[0].draft.reply)
   assert.deepEqual(original.waitlist.map(e=>e.status).sort(),['booked','removed','waiting'])
   assert.equal(original.recipients.filter(r=>r.outcome==='accepted').length,1)
   assert.equal(original.recipients.filter(r=>r.outcome===null).length,1)
@@ -994,7 +999,13 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   assert.equal(restoredInbox.total,2)
   assert.ok(restoredInbox.preparations.every(p=>p.historical),'restored preparation confers no review or execution authority')
   assert.equal(restoredInbox.preparations.find(p=>p.id===inbox[1].id).digest,inbox[1].digest)
-  for(const p of inbox)await h.cmd('inbox.approve',{clientId:patient.id,id:p.id,digest:p.digest,confirm:true},cookie,409)
+  assert.equal(restoredInbox.preparations.find(p=>p.id===inbox[0].id).sentReply.messageId,sentReply.messageId)
+  assert.equal(restoredInbox.preparations.find(p=>p.id===inbox[1].id).sentReply,null)
+  for(const p of inbox){
+   const revision={clientId:patient.id,id:p.id,digest:p.digest}
+   await h.cmd('inbox.approve',{...revision,confirm:true},cookie,409)
+   await h.cmd('inbox.send',revision,cookie,409)
+  }
   const repeated=await h.cmd('inbox.prepare',{clientId:patient.id,messageId:inbox[1].messageId},cookie)
   assert.equal(repeated.historical,true,'repeated preparation cannot reactivate an archived original')
   assert.equal(repeated.id,inbox[1].id)
