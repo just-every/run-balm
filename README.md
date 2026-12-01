@@ -14,10 +14,12 @@ npx -y @runeditrun/rer dev just-every/run-balm
 
 No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-balm` does the same and brings its own Node; it changes no shell settings, so if it prints an `export PATH=…` line, run that line to use `rer` again later. To set Balm up without starting it, use `setup` in place of `dev`.
 
+Already cloned Balm to work on it? Run `rer dev` in that checkout. If `rer` is missing and you have Node 22 or later, run `npx -y @runeditrun/rer cli install` and then `export PATH="$HOME/.local/bin:$PATH"` in the shell you will use. If fetching the pinned pnpm or Node release fails, see [the npm recovery commands](RUN-LOCALLY.md#recover-a-runtime-download).
+
 To start it again later, run `cd run-balm && rer dev`. `rer dev` installs the pinned dependencies and Node 22.20.0, prepares the local D1 database and a local owner, and starts the app. The first launch can take several minutes; if it is interrupted, run `rer dev` again. When it is ready it prints:
 
 - `RER_READY http://127.0.0.1:<port>`: the app's address (the port is the first free one from 8787, and is kept for this checkout).
-- `RER_OPEN …`: a private link that opens Balm signed in as the owner. Open it on this computer. **Staff security** first asks you to set up an authenticator and enter its code; save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. Balm then asks for your clinic's time zone, filled in from your browser (US zones first); check it and select **Save and open the schedule**. Treat the link like a password.
+- `RER_OPEN …`: a private link that opens Balm signed in as the owner. The launcher can also print it on the **Open your app, already signed in** line. Keep both lines out of shared logs. Open the link on this computer. **Staff security** first asks you to set up an authenticator and enter its code. Save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. Check the clinic time zone filled in from your browser and select **Save and open the schedule**.
 - `RER_SITE http://127.0.0.1:<port>`: Balm's run site, served locally. Its **Run Balm** page is at `http://127.0.0.1:<port>/run`, using the `RER_SITE` port rer printed.
 
 The public run site is at https://run-balm.com, and its **Run Balm** page is at https://run-balm.com/run. The local copy above serves the same pages.
@@ -25,6 +27,8 @@ The public run site is at https://run-balm.com, and its **Run Balm** page is at 
 To use your own email as the owner, run `npx -y @runeditrun/rer setup just-every/run-balm --owner-email you@example.com` in place of the one line, then `cd run-balm && rer dev`. Development and demo mail is silently suppressed; no messages are stored or shown. Stop with `rer dev --stop` or Ctrl-C. If the saved port is taken, choose a free one, for example `rer dev --port 8899`. Never expose the development server to the internet.
 
 ## Your first week
+
+For a local trial with invented records, open **Clinic → Hosting and patient mode → Change patient mode**. Select **Demo: synthetic data only**, enter the reason, confirm and save. Fresh installations block patient creation until a mode permits it. This applies to staff creation, online booking and move-in.
 
 1. **Clinic**: enter your clinic's name, time zone (chosen at setup; change it here if needed), tax ID and address. Add a service with its length and price in dollars (for example `95.00`). Add each practitioner with their profession and provider number, which appear on invoices, and any reception staff. If you treat clients yourself, add yourself as a practitioner using your own sign-in email. Under each practitioner, **Set weekly hours**: check the days they work, and enter a start time, an end time and any break for each.
 2. **Invite staff**: select **Invite to sign in** next to each person. A deployed Balm emails the invitation, and it opens in any browser. Each person sets up their own authenticator and completes its second step before opening patient information. **Staff security** lists devices; the owner can sign one out and set the idle timeout (15 minutes by default). On your computer, work as a staff member by running `rer dev --as person@example.com` (with their email) in the Balm folder and opening the `RER_OPEN` link it prints, in another browser or profile.
@@ -115,6 +119,8 @@ It deletes the Worker and D1 database rer created for that environment, confirms
 ## Develop
 
 Balm pins `@runeditrun/rer@0.2.140` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).
+
+To change Balm's branding, booking copy, client categories or booking rules, follow [Adapt Balm for your business](docs/adapt-balm.md).
 
 ```sh
 pnpm run test:balm

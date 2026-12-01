@@ -13,6 +13,7 @@ exports/
 *.rer
 
 .rer/local/
+.rer/answers/
 .rer/demo/
 .rer/demo-host/
 

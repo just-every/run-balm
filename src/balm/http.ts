@@ -610,7 +610,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         const doc = kind === 'consents' ? await consentDocument(env.DB, who, id) : kind === 'identity' ? await identityPhoto(env.DB, who, id) : await insurancePhoto(env.DB, who, id, side)
         return new Response(doc.bytes, { headers: { ...headers, 'content-type': doc.mime, 'content-disposition': `${kind === 'consents' ? 'attachment' : 'inline'}; filename="${doc.filename}"`, 'content-security-policy': "default-src 'none'" } })
       }
-      if (pages.test(path)) return await page(env, who, path === '/app' && url.search ? returnTarget(path + url.search) : ['/app/reports','/app/insurance'].includes(path) ? path + url.search : path, path.startsWith('/app/clients/') ? { ask: Object.fromEntries(url.searchParams) } : path === '/app/clinic' && url.searchParams.has('invited') ? { invited: url.searchParams.get('invited') } : {})
+      if (pages.test(path)) return await page(env, who, path === '/app' && url.search ? returnTarget(path + url.search) : ['/app/reports','/app/insurance','/app/clients'].includes(path) ? path + url.search : path, path.startsWith('/app/clients/') ? { ask: Object.fromEntries(url.searchParams) } : path === '/app/clinic' && url.searchParams.has('invited') ? { invited: url.searchParams.get('invited') } : {})
       if (path === '/api/balm/access-refusals' || path === '/api/balm/access-refusals.csv') {
         human(who);insist(who.role==='owner','only_the_owner_reads_access_refusals',403)
         const found=(await env.DB.prepare("SELECT sequence,at,actor_email,actor_role,action,detail FROM bm_audit WHERE action='access.refused' ORDER BY sequence DESC LIMIT 500").all()).results

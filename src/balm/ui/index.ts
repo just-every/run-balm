@@ -56,7 +56,7 @@ export async function renderApp(state: any, path: string, notice: Notice = {}, f
   const content = state.location ? locationPage(state,path) : zoneUnset ? timeZoneStep(state, allowed ? path : '/app') : !allowed ? '<div class="empty-state">' + icon('shield') + '<h1>Page unavailable</h1><p>Your role cannot open this page.</p><a class="button secondary" href="/app">Open the schedule</a></div>'
     : notice.breakGlass ? breakGlassRequest(notice.breakGlass)
     : file ? clientFilePage(state, file, notice)
-      : current === '/app/clients' ? clientList(state)
+      : current === '/app/clients' ? clientList(state, new URLSearchParams(path.split('?')[1]).get('category') ?? '')
         : current === '/app/insurance' ? insurancePage(state, notice)
         : current === '/app/cases' ? casesPage(state)
         : current === '/app/reports' ? reportsPage(state)

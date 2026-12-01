@@ -238,6 +238,81 @@ test('REPORT-003: public CLI archive round trip preserves the signed Measure 182
   }
 })
 
+test('Northwind Freight: public CLI archive round trip for a configured client category', { timeout: 480_000 }, async () => {
+  const customization = JSON.parse(await readFile('examples/northwind-freight/customization.json', 'utf8'))
+  const temporary = await mkdtemp(join(tmpdir(), 'balm-category-'))
+  const source = join(temporary, 'source'), restored = join(temporary, 'restored')
+  const archive = join(temporary, 'category.rer')
+  let h
+  try {
+    await checkout(source)
+    await checkout(restored, { migrate: true })
+    h = await harness({ root: source, migrate: true, customization })
+    await h.finishSetup()
+    const { service, practitioners: [priya] } = await clinic(h)
+    await h.cmd('settings.save', { clinicName: 'Northwind Freight Driver Clinic', timeZone: 'America/New_York' })
+    const bookingPath = `/book?serviceId=${service.id}&practitionerId=${priya.id}`
+    const offeredStarts = page => [...page.text.matchAll(/start=([0-9T%A-Z.-]+Z)/g)].map(match => decodeURIComponent(match[1]))
+    const early = offeredStarts(await h.send(bookingPath))[0]
+    assert.ok(Date.parse(early) < Date.now() + 24 * 3600_000, 'default notice offers a visit within a day')
+    await h.cmd('service.save', { id: service.id, selfBookNoticeMinutes: 1440 })
+
+    const target = '/app/action?name=client.save&returnTo=%2Fapp%2Fclients'
+    const details = { firstName: 'Avery', lastName: 'Vega' }
+    assert.equal((await h.form(target, { ...details, clientCategory: 'dayton' }, h.owner)).status, 303)
+    const avery = (await h.state()).clients.find(client => client.first_name === 'Avery')
+    assert.equal(avery.client_category, 'dayton')
+    await h.cmd('client.save', { ...details, id: avery.id })
+    await h.cmd('client.save', { firstName: 'Jordan', lastName: 'Lane', clientCategory: 'toledo' })
+    await h.cmd('client.save', { ...details, clientCategory: 'unknown' }, h.owner, 400)
+
+    const list = await h.send('/app/clients', undefined, h.owner)
+    assert.match(list.text, /Home terminal: Dayton/)
+    assert.match(list.text, /Home terminal: Toledo/)
+    const filtered = await h.send('/app/clients?category=dayton', undefined, h.owner)
+    assert.match(filtered.text, /Avery Vega/)
+    assert.doesNotMatch(filtered.text, /Jordan Lane/)
+    assert.doesNotMatch((await h.send('/app/clients?category=dayton', undefined, priya.cookie)).text, /Avery Vega/)
+    assert.match((await h.send(`/app/clients/${avery.id}`, undefined, h.owner)).text, /Home terminal: Dayton/)
+
+    const booking = await h.send(bookingPath)
+    assert.match(booking.text, /Book a driver physical therapy visit/)
+    assert.match(booking.text, /Northwind Freight drivers can book with the clinic at least 24 hours ahead/)
+    const starts = offeredStarts(booking)
+    assert.ok(starts.length > 0 && starts.every(start => Date.parse(start) >= Date.now() + 24 * 3600_000 - 1000))
+    assert.equal((await bookOnline(h, service.id, priya.id, early)).status, 409)
+    assert.equal((await bookOnline(h, service.id, priya.id, starts[0])).status, 303)
+    const maya = (await h.state()).clients.find(client => client.first_name === 'Maya')
+    assert.equal(maya.client_category, null)
+    const edit = { id: maya.id, firstName: 'Maya', lastName: 'Lee', dateOfBirth: '1988-04-02', email: 'maya@client.example', phone: '(312) 555-0100', clientCategory: 'dayton' }
+    await h.cmd('client.save', edit, priya.cookie, 403)
+    const reception = await h.staff('Sam', 'reception')
+    assert.equal((await h.form(target, edit, reception.cookie)).status, 303)
+    const practitionerList = await h.send('/app/clients?category=dayton', undefined, priya.cookie)
+    assert.match(practitionerList.text, /Maya Lee/)
+    assert.doesNotMatch(practitionerList.text, /Avery Vega|Jordan Lane/)
+
+    const enquiry = await h.cmd('client.save', { firstName: 'Chris', lastName: 'Shaw', clientCategory: 'columbus' })
+    await h.cmd('client.erase', { id: enquiry.id })
+    const clientRows = 'SELECT * FROM bm_clients ORDER BY first_name'
+    const originalClients = (await h.db.prepare(clientRows).all()).results
+    assert.deepEqual(originalClients.map(client => [client.first_name, client.client_category]), [['Avery', 'dayton'], ['Erased', null], ['Jordan', 'toledo'], ['Maya', 'dayton']])
+
+    await h.close()
+    h = undefined
+    await command(source, ['export', '--output', archive, '--no-queue'])
+    const original = await readFile(archive, 'utf8')
+    assert.ok(original.includes('"client_category":"dayton"'), 'the export carries the Dayton assignment')
+    assert.ok(original.includes('"client_category":"toledo"'), 'the export carries the Toledo assignment')
+    await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
+    h = await harness({ root: restored, unclaimed: true })
+    assert.deepEqual((await h.db.prepare(clientRows).all()).results, originalClients)
+  } finally {
+    await h?.close()
+    await rm(temporary, { recursive: true, force: true })
+  }
+})
+
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
   const {syntaxReceipt,paperPatient,paperClaim,paperMailing,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{

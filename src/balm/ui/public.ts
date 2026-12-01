@@ -7,6 +7,7 @@ import { zoneLabel } from './time-zone'
 import { intakePatientEnhancement, patientSignature, patientQuestionLabel } from './intake-patient'
 import { publicLanguageLinks, publicText } from './public-language'
 import type { PatientLanguage } from '../patient-language'
+import { customization } from '../customization'
 
 const option = (value: unknown, label: unknown, current: unknown) => `<option value="${h(value)}" ${value === current ? 'selected' : ''}>${h(label)}</option>`
 
@@ -72,7 +73,8 @@ export function bookPage(d: any) {
       `Acepto que ${h(d.clinic.clinic_name)} guarde mis datos personales y de salud en su expediente clínico para brindarme atención.`
     )}</span></label>
     <button type="submit">${t('Book this appointment', 'Reservar esta cita')}</button></form><p class="help">${t('Next you will get a private link to your intake form.', 'A continuación recibirá un enlace privado a su formulario de admisión.')}</p></section>` : ''
-  return `${languageLinks}${publicEstimateNotice(d.language)}<h1>${t('Book an appointment', 'Reservar una cita')}</h1><p>${t(
+  const copy = d.language === 'es' ? null : customization.publicBooking
+  return `${languageLinks}${publicEstimateNotice(d.language)}<h1>${copy ? h(copy.heading) : t('Book an appointment', 'Reservar una cita')}</h1><p>${copy ? h(copy.introduction) : t(
     'New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.',
     'Los pacientes nuevos y los que ya tienen expediente pueden reservar en línea. Use el mismo nombre, fecha de nacimiento y correo electrónico para seguir usando su expediente. Los pacientes nuevos completan el formulario de admisión antes de su primera visita.'
   )}</p>${chooser}${times}${details}`

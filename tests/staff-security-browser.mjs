@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
 import {chromium} from '@playwright/test'
 import {harness} from './harness.mjs'
@@ -30,7 +30,8 @@ try{
  await page.getByRole('button',{name:'Verify second step',exact:true}).click()
  let recovery=await page.locator('[data-mfa-secret] code').allTextContents()
  assert.equal(recovery.length,10)
- await page.getByRole('link',{name:'Open Balm',exact:true}).click()
+ const branding=JSON.parse(await readFile(new URL('../src/branding.json',import.meta.url),'utf8'))
+ await page.getByRole('link',{name:`Open ${branding.name}`,exact:true}).click()
  await page.locator('input[name=confirm]').check()
  await page.getByRole('button',{name:'Finish setup',exact:true}).click()
  await page.locator('[name=clinicName]').fill('Synthetic secure clinic')

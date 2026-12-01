@@ -9,6 +9,41 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+## Recover a runtime download
+
+If `rer dev` cannot fetch pnpm from its cache source or Node from the official
+release host, use npm to install the exact versions in `package.json` into
+your own directories. This works when npm is reachable from the checkout's
+environment.
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+npm install --prefix "$HOME/.rer/node/npm-22.20.0" --no-save node@22.20.0
+export PATH="$HOME/.rer/node/npm-22.20.0/node_modules/.bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+Use the same `PATH` in any new shell that runs Balm or its tests. Run the launch
+again from the same checkout so it can reuse the dependencies it already installed.
+
+### Run in a Linux container without a reaping init
+
+If setup claims the owner, prints `Your application is running locally`, and
+then fails at that step, check whether the container leaves stopped `workerd`
+children as zombies under PID 1. Run the same checkout under an init that reaps
+children, or use the included Python 3 wrapper in an existing container:
+
+```sh
+python3 scripts/reap-child-processes.py rer dev --foreground
+```
+
+Keep that command running while using the app. `rer dev --stop` in another
+shell stops it, or stop the foreground command with Ctrl-C. The wrapper can
+also run a standalone `rer setup`, `rer verify` or archive check in that
+container. It uses the checkout's existing database and settings.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs

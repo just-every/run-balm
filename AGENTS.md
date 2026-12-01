@@ -23,6 +23,11 @@ rer dev
 Without `rer` on PATH, install it once with the installer script, which brings its own Node when there is none:
 `curl -fsSL https://runeditrun.com/install.sh | sh`. With Node 22 or later already installed, `npx -y @runeditrun/rer cli install` does the same.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+If `rer dev` reports that it could not download the pinned Node or pnpm release,
+follow [the npm recovery commands](RUN-LOCALLY.md#recover-a-runtime-download)
+and repeat `rer dev`.
+If setup succeeds through owner claim and the container leaves stopped runtime
+children unreaped, use [the foreground launch with a child reaper](RUN-LOCALLY.md#run-in-a-linux-container-without-a-reaping-init).
 
 ## Run it locally
 
@@ -134,7 +139,8 @@ validation does not establish provider acceptance or remote health.
 
 Read `ONBOARDING.md` before changing the edition-owned answer manifest, branding
 or installer adapter. Keep `rer-setup.json` as the single setup manifest and
-preserve the shared RER command path. The owner may change any source, core
+preserve the shared RER command path. Use [Adapt Balm for your business](docs/adapt-balm.md)
+for patient-facing copy, client categories and booking defaults. The owner may change any source, core
 schema, UI, framework or infrastructure. Preserve owner requirements and
 applied migration history; choose any integration method and verify the result.
 Roll useful implementations and tests into shared source where that supports
