@@ -44,7 +44,7 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
   }
   for (const group of chunks(patients)) body.push(
     guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_erasure_journal e ON e.identity_hash=json_extract(p.value,'$.identityHash'))`, JSON.stringify(group)),
-    guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_clients c ON 'client:'||lower(trim(c.first_name))||'|'||lower(trim(c.last_name))||'|'||COALESCE(c.date_of_birth,'')=json_extract(p.value,'$.identity'))`, JSON.stringify(group)),
+    guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_clients c ON c.id=json_extract(p.value,'$.id') OR 'client:'||lower(trim(c.first_name))||'|'||lower(trim(c.last_name))||'|'||COALESCE(c.date_of_birth,'')=json_extract(p.value,'$.identity'))`, JSON.stringify(group)),
     stmt(db, `INSERT INTO bm_clients(id,first_name,last_name,date_of_birth,email,phone,created_at,created_via)
       SELECT json_extract(value,'$.id'),json_extract(value,'$.firstName'),json_extract(value,'$.lastName'),json_extract(value,'$.dateOfBirth'),json_extract(value,'$.email'),json_extract(value,'$.phone'),?,'import' FROM json_each(?)`, at, JSON.stringify(group)),
   )

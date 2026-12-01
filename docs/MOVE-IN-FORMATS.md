@@ -50,9 +50,9 @@ Sources: [Client details fields](https://support.simplepractice.com/hc/en-us/art
 2. Select **⋯ → Export to Excel or CSV → Download CSV File**.
 3. In Balm, open **Move in**, choose **Jane**, and upload the unchanged CSV as the patient list. Compare the patient count with Jane, review the proposed mapping, and approve cutover.
 
-Balm reads **Patient Number, First Name, Last Name, Birth Date, Email** and **Mobile Phone**. Birth dates in the export use `YYYY-MM-DD`. Blank birth dates and contacts stay blank. The patient number distinguishes people sharing an email address. Missing or repeated patient numbers stop the import and identify the rows to review in Jane.
+Balm previews **Patient Number, First Name, Last Name, Birth Date, Email** and **Mobile Phone**. Blank birth dates and contacts stay blank. The patient number distinguishes people sharing an email address. Missing or repeated patient numbers stop the import and identify the rows to review in Jane. The source total still includes those rows. An unchanged upload adds no duplicates, and a changed export with an existing patient number is flagged for review before cutover.
 
-The preview lists omitted fields such as home and work phones, active status, email preferences, referral details and medical alerts. Use Jane’s status filter to choose whom to bring over. Keep the separate appointments, charts, intake forms, insurance and billing exports for your records.
+The preview lists omitted fields such as home and work phones, active status, email preferences, referral details and medical alerts. Use Jane’s status filter to choose whom to bring over, and check the original email preferences before using imported contact details. Keep the separate appointments, charts, intake forms, insurance and billing exports for your records.
 
 Sources: [Jane’s Patient List report](https://jane.app/guide/patients-reports), [Jane’s CSV download instructions](https://jane.app/guide/send-an-email-to-all-patients), [Patient List export header reference](https://getpaisli.com/help/import-from-jane#which-columns-paisli-recognises-and-where-they-land).
 

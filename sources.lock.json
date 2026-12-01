@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "06f15f279e8d8981c3c21cb2ef457ec330649762678be75cc41f7ae8cf490535",
+      "sha256": "540baeb6021b427d809734590d19639696ff90ab59e3feaf917b85780ac926be",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "1a1b72be7f712ea87025f4fc9f9e2eb7048bb186bfde2734e376aceaaa0476eb",
+      "sha256": "f62436c6967e4716a066660d7bdbe9fcd02a534a9d8a4b3c76e42e5038210ba5",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "c726ffb296cd885887ffa8f7122a0d609e6c67a9a455b6b2e219c237e454839d",
+      "sha256": "dfb5920dddf1956c7d245ddbcb28b375c9e26ec2974762aa1b49200ce61e25b9",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -254,7 +254,7 @@
       "executable": false
     },
     "docs/MOVE-IN-FORMATS.md": {
-      "sha256": "a042cad7df1c4ec2e83e04c18994a7f2bbe451f5c1002f374abe3741b89473c3",
+      "sha256": "87dc7a8d98b16a8dcae7dd62063f9a96eee39a94784053a856b0f67581d91824",
       "executable": false
     },
     "docs/MOVE-IN.md": {
@@ -3086,11 +3086,11 @@
       "executable": false
     },
     "src/balm/movein/bundle-plan.ts": {
-      "sha256": "0561d4b55d0174a44b74d0c3cbcdb0a814a8af9835947b500a6a1dc561e0ff64",
+      "sha256": "dca313944822691566d0823f337b66c1fffadd247a4940f5c0975bb930fd91eb",
       "executable": false
     },
     "src/balm/movein/bundle-storage.ts": {
-      "sha256": "c6e1fad2e15f8d6acc9e7656d3cdf0d44d4fcf70af3f628b87f163e6ae8c9d75",
+      "sha256": "51977dfb8730deb0b86499d3ddbec424c5b3754af691de1df205ede8a8034af6",
       "executable": false
     },
     "src/balm/movein/bundle.ts": {
@@ -3850,7 +3850,7 @@
       "executable": false
     },
     "src/balm/ui/movein-bundle.ts": {
-      "sha256": "69192402d56128df6c8f4cdbacea429ae94d7db594ea24b236105579f2904a36",
+      "sha256": "a46e1461e0ba53bfc127dd656342bf0cfedadf983d3950013495e5f233f5f711",
       "executable": false
     },
     "src/balm/ui/movein-guide.ts": {
@@ -7070,7 +7070,7 @@
       "executable": false
     },
     "tests/movein.test.mjs": {
-      "sha256": "8dc4bbd6d6d58825150b0d17fafad4a8c38bdca65c7be9273211c328b6d4a792",
+      "sha256": "73af6330a7ef3ddd8cc7e3cbd8d35c3c022febb7b6825bcaf768e49eaec5ef7f",
       "executable": false
     },
     "tests/outcome-followthrough-journey.mjs": {

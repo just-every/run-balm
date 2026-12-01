@@ -193,6 +193,8 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
   const input = csv => ({ provider: 'jane', files: [{ kind: 'patients', name, csv }] })
   const invalid = await h.cmd('movein.preview', input(csv))
   assert.equal(invalid.canApply, false)
+  assert.deepEqual(invalid.reconciliation.mismatches, [{ metric: 'patients', source: 14, planned: 12 }])
+  assert.equal(invalid.migrationReport.files[0].records, 14)
   assert.ok(invalid.diagnostics.some(d => d.file === name && d.row === 15 && d.column === 'Patient Number' && /same patient/.test(d.message)))
   assert.ok(invalid.diagnostics.some(d => d.file === name && d.row === 16 && d.column === 'Patient Number' && /blank/.test(d.message)))
   await h.cmd('movein.apply', { ...input(csv), fingerprint: invalid.fingerprint, acceptanceReason: 'Test that a reason cannot waive row errors.' }, h.owner, 409)
@@ -209,7 +211,7 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
   const html = await response.text()
   assert.equal(response.status, 200, html)
   assert.match(html, /Jane preview/)
-  assert.match(html, /María José Díaz/)
+  assert.match(html, /María José Díaz · Apr 12, 1989<div>Email: maria@patients\.example<\/div><div>Phone: \+1 206-555-0101<\/div>/)
   assert.match(html, /All compared totals match/)
   assert.match(html, /columns left out:.*Medical Alert.*Active/)
   assert.equal((await h.state()).clients.length, 0)
@@ -219,6 +221,9 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
   assert.ok(Object.values(approvals).every(Boolean))
   const cutover = '/app/action?name=movein.cutover&returnTo=%2Fapp%2Fimport'
   const reviewed = { ...approvals, expectedPatients: '12', acceptanceReason: 'Compared the Jane total and retained the omitted fields in the original export.' }
+  const { mappingApproval: _mappingApproval, ...unapproved } = reviewed
+  assert.equal((await h.form(cutover, unapproved, h.owner)).status, 409)
+  assert.equal((await h.state()).clients.length, 0)
   const imported = await h.form(cutover, reviewed, h.owner)
   assert.equal(imported.status, 200, imported.text)
   const state = await h.state()
@@ -248,11 +253,20 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
   assert.notEqual(client('745').id, client('746').id)
   assert.deepEqual(journal.job.report.migrationReport.fields.filter(field => ['Patient Number', 'Birth Date', 'Mobile Phone', 'Home Phone'].includes(field.column)).map(field => [field.column, field.target]),
     [['Patient Number', 'sourceId'], ['Mobile Phone', 'phone'], ['Home Phone', null], ['Birth Date', 'dateOfBirth']])
+  const mapped = new Set(['Patient Number', 'First Name', 'Last Name', 'Birth Date', 'Email', 'Mobile Phone'])
+  assert.deepEqual(journal.job.report.unmappedColumns.map(c => c.column), clean.split('\n')[0].split(',').filter(column => !mapped.has(column)))
   const repeat = await h.form(cutover, reviewed, h.owner)
   assert.equal(repeat.status, 200, repeat.text)
   const repeated = await h.state()
   assert.equal(repeated.clients.length, 12)
   assert.deepEqual(repeated.moveinJobs.map(job => job.id), [job.id])
+
+  const correctedInput = input(clean.replace('María José', 'María').replace('1989-04-12', '1989-04-13'))
+  const corrected = await h.cmd('movein.preview', correctedInput)
+  assert.equal(corrected.canApply, false)
+  assert.ok(corrected.diagnostics.some(d => d.code === 'existing_patient' && d.file === name && d.row === 2))
+  await h.cmd('movein.apply', { ...correctedInput, fingerprint: corrected.fingerprint, acceptanceReason: 'Reviewed the updated listing.' }, h.owner, 409)
+  assert.equal((await h.state()).clients.length, 12)
 
   // Balm uses one D1 database per installation. Exercise a second real Worker and owner.
   await run(async other => {
@@ -269,4 +283,9 @@ test('Jane Patient List CSV moves through owner review with stable patient numbe
     assert.deepEqual((await other.state()).clients.map(c => c.first_name), ['Isabel'])
     assert.equal((await h.state()).clients.find(c => c.id === clientId('000741')).first_name, 'María José')
   }, { auth: { OWNER_EMAIL: 'owner@another-clinic.example' } })
+
+  const undone = await h.form('/app/action?name=movein.undo&returnTo=%2Fapp%2Fimport', { jobId: job.id }, h.owner)
+  assert.equal(undone.status, 200, undone.text)
+  assert.equal((await h.state()).clients.length, 0)
+  assert.equal((await h.cmd('movein.journal', { jobId: job.id })).job.state, 'undone')
 }))

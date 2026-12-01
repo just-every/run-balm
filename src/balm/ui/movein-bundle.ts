@@ -63,7 +63,8 @@ function preview(s: any, notice: any) {
   const differences = data.reconciliation.mismatches ?? []
   const differenceText = differences.length ? '<div class="notice" role="status"><strong>Totals differ. Apply is blocked until you resolve or explicitly accept the differences.</strong><ul>' + differences.map((m: any) => `<li>${h(typeof m === 'string' ? m : differenceLabel(m))}</li>`).join('') + '</ul></div>' : '<p><strong>All compared totals match.</strong></p>'
   const counts = table(['Record', 'Patient / original number', 'File and row', 'Preview'], [
-    ...data.patients.map((p: any) => ['Patient', h(p.sourceId.startsWith('derived:') ? 'Name and email or birth date' : p.sourceId), h(`${p.file}, row ${p.row}`), h(`${p.firstName} ${p.lastName} · ${p.dateOfBirth ? usDate(p.dateOfBirth, zoneOf(s)) : 'No birth date'}`)]),
+    ...data.patients.map((p: any) => ['Patient', h(p.sourceId.startsWith('derived:') ? 'Name and email or birth date' : p.sourceId), h(`${p.file}, row ${p.row}`),
+      h(`${p.firstName} ${p.lastName} · ${p.dateOfBirth ? usDate(p.dateOfBirth, zoneOf(s)) : 'No birth date'}`) + `<div>Email: ${h(p.email || 'Not supplied')}</div><div>Phone: ${h(p.phone || 'Not supplied')}</div>`]),
     ...data.appointments.map((a: any) => ['Appointment', h(names.get(a.patientId) ?? a.patientId), h(`${a.file}, row ${a.row}`), `${when(s, a.startAt)} · ${h(a.status)}`]),
     ...data.notes.map((n: any) => ['Read-only document', h(names.get(n.patientId) ?? n.patientId), h(`${n.file}, row ${n.row}`), h(n.title)]),
     ...(data.inventory ?? []).map((r: any) => [h(r.kind + ' inventory — not carried'), h(names.get(r.patientId) ?? r.patientId), h(`${r.file}, row ${r.row}`), h(`${r.sourceId} · ${r.reference}`)]),
