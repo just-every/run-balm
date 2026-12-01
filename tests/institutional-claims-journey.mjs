@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {clinic,pastVisit,visitDate} from './clinic.mjs'
+import {payerEobPdf} from './manual-payer-journey.mjs'
 
 export const institutionalInstructions={billType:'741',revenueMappings:[{code:'97110',revenueCode:'0420'},{code:'97140',revenueCode:'0420'}],planSpanCode:'74',enrollmentReference:'synthetic-balm-301 owner-recorded agency enrollment',source:'synthetic-balm-302 synthetic payer guide; structural test only',active:true,attest:true}
 export async function institutionalFixture(h,{historical=false,multipleCodes=false}={}){
@@ -90,7 +91,7 @@ function inspectUb04(body,c){
   '42-2':[44,246.74,'0420'],'44-2':[235,246.74,'97140GP'],'46-2':[377,246.74,'1'],
   '47-2-dollars':[428,246.74,'25'],'47-2-cents':[476,246.74,'00'],
   '42-3':[44,257.47,'0001'],'47-3-dollars':[428,257.47,'95'],'47-3-cents':[476,257.47,'00'],
-  '60a':[231,537,'SYNTHETIC-BALM-303'],'67':[51,612,'M25561'],'67A':[102.56,612,'M25562'],
+  '59a':[211,537,'18'],'60a':[231,537,'SYNTHETIC-BALM-303'],'67':[51,612,'M25561'],'67A':[102.56,612,'M25562'],
   '76-npi':[426,645,'1234567893'],
  }))assert.deepEqual(fields.get(locator),expected,'UB-04 locator '+locator)
  assert.doesNotMatch(body,/Synthetic walking goal|Synthetic signed treatment original/)
@@ -149,18 +150,39 @@ export async function institutionalJourney(h){
  assert.deepEqual(await currentClaim(),beforePrint,'printing leaves the reviewed claim unchanged')
  assert.ok((await c.file()).audit.some(a=>a.action==='insurance.ub04_opened'&&a.subject_id===claim.id))
  assert.equal(h.outboundRequests.length,outboundBeforePrint,'printing makes no outbound request')
+ assert.doesNotMatch(printed.text,/data-fl="48-/)
+ await h.cmd('insurance.medicare.service.save',{id:claim.id,code:'97140',coverage:'statutory_exclusion'},c.priya.cookie)
+ const noncovered=await h.send(printUrl,undefined,biller.cookie)
+ assert.equal(noncovered.status,200)
+ assert.match(noncovered.text,/data-fl="47-3-dollars"[^>]*>95<\/span>/)
+ assert.match(noncovered.text,/data-fl="48-2-dollars"[^>]*>25<\/span>.*data-fl="48-2-cents"[^>]*>00<\/span>/)
+ assert.match(noncovered.text,/data-fl="48-3-dollars"[^>]*>25<\/span>.*data-fl="48-3-cents"[^>]*>00<\/span>/)
+ assert.doesNotMatch(noncovered.text,/data-fl="48-1-/)
+ await h.cmd('insurance.medicare.service.save',{id:claim.id,code:'97140',coverage:'covered'},c.priya.cookie)
+ assert.equal((await h.send(printUrl,undefined,biller.cookie)).text,printed.text)
  await h.cmd('insurance.claim.prepare',{...c.input,claimFormat:'837P'},h.owner,409)
  await h.cmd('insurance.claim.correct',{id:claim.id,claimFormat:'837P'},h.owner,409)
  // Changes are reviewed on the existing claim; originals cannot be silently rebuilt in a batch.
- await h.cmd('insurance.institutional.settings',{...institutionalInstructions,revenueMappings:[{code:'97110',revenueCode:'0430'}]})
- assert.equal((await h.send(printUrl,undefined,h.owner)).text,printed.text,'printing uses the reviewed mapping after settings change')
+ await h.cmd('insurance.institutional.settings',{...institutionalInstructions,revenueMappings:[...institutionalInstructions.revenueMappings.slice(0,1),{code:'97140',revenueCode:'0430'}]})
+ const stalePrint=await h.send(printUrl,undefined,h.owner)
+ assert.equal(stalePrint.status,409)
+ assert.match(stalePrint.text,/Check the claim again/)
  await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},h.owner,409)
+ await h.cmd('insurance.claim.scrub',{id:claim.id})
+ assert.match((await h.send(printUrl,undefined,h.owner)).text,/data-fl="42-2"[^>]*>0430<\/span>/)
  await h.cmd('insurance.institutional.settings',{...institutionalInstructions,active:false})
  await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},h.owner,409)
  await h.cmd('insurance.institutional.settings',institutionalInstructions)
  await h.cmd('insurance.claim.scrub',{id:claim.id})
- await h.cmd('insurance.policy.save',{...c.policyInput,id:c.policy.id,memberId:'synthetic-balm-308'})
+ const longMemberId='SYNTHETIC-BALM-308-EXTENDED-MEMBER-IDENTIFIER'
+ await h.cmd('insurance.policy.save',{...c.policyInput,id:c.policy.id,memberId:longMemberId})
  await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},h.owner,409)
+ assert.equal((await h.send(printUrl,undefined,biller.cookie)).status,409)
+ await h.cmd('insurance.claim.scrub',{id:claim.id})
+ const oversized=await h.send(printUrl,undefined,biller.cookie)
+ assert.equal(oversized.status,200)
+ assert.ok(oversized.text.includes('<li>Field 60a: '+longMemberId+'</li>'))
+ assert.doesNotMatch(oversized.text,/data-fl="60a"/)
  await h.cmd('insurance.policy.save',{...c.policyInput,id:c.policy.id})
  await h.cmd('insurance.claim.scrub',{id:claim.id})
  const replacementPlan=await h.cmd('plan.send',c.planInput,c.priya.cookie)
@@ -228,11 +250,40 @@ export async function institutionalJourney(h){
    assert.equal(new URL(preview.url()).pathname,printUrl)
    await preview.emulateMedia({media:'print'})
    assert.equal(await preview.locator('.instructions').isVisible(),false)
-   await preview.pdf({preferCSSPageSize:true,path:process.env.BALM_UI_SCREENSHOTS+'/INS-011-UB-04.pdf'})
+   // Entry cell boundaries in points measured on the CMS-1450 PRA reference form.
+   const cells={
+    '31a-date':[61,149.5,106.5,161],'31b-date':[61,160.5,106.5,172],
+    '35a-from':[319,149.5,364,161],'35a-through':[364,149.5,410,161],
+    '42-1':[41,236,72,247],'45-1':[329,236,375,247],
+    '47-1-dollars':[426,236,474,247],'47-1-cents':[474,236,491,247],
+    '42-3':[41,257,72,268],'47-3-dollars':[426,257,474,268],
+    '59a':[209,536.5,228.5,548],
+   }
+   for(const [field,[left,top,right,bottom]] of Object.entries(cells)){
+    const box=await preview.locator(`[data-fl="${field}"]`).evaluate(el=>{
+     const range=document.createRange()
+     range.selectNodeContents(el)
+     const box=range.getBoundingClientRect()
+     return [box.left,box.top,box.right,box.bottom].map(px=>px*72/96)
+    })
+    assert.ok(box[0]>=left&&box[1]>=top&&box[2]<=right&&box[3]<=bottom,`printed text for ${field} fits its CMS-1450 cell: ${box}`)
+   }
+   const pdf=await preview.pdf({preferCSSPageSize:true,path:process.env.BALM_UI_SCREENSHOTS+'/INS-011-UB-04.pdf'})
+   assert.match(pdf.toString('latin1'),/\/MediaBox\s*\[0 0 612 792\]/)
+   assert.equal([...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length,1)
    await preview.close()
   }},
   {name:'INS-011-claim-download',path:'/app/insurance',cookie:h.owner,selector:'#batches',interact:async({page,width})=>{if(width===1440){const link=page.getByRole('link',{name:'Download 837I claim file'});assert.equal(await link.getAttribute('href'),url);const download=await page.request.get(h.origin+url);assert.equal(await download.text(),downloaded.text)}}}])
  }
+ const deposit=await h.cmd('insurance.payer_batch.prepare',{payerId:c.payer.id,reference:'synthetic-balm-322 paper payment',depositOn:c.serviceDate,amountCents:9500})
+ await h.cmd('insurance.payer_line.add',{batchId:deposit.id,kind:'payment',claimId:claim.id,billedCents:9500,allowedCents:9500,paidCents:9500,adjustments:[],adjudication:'paid',payerControl:'synthetic-balm-323',reason:'Synthetic paper EOB'})
+ await h.cmd('insurance.payer_eob.attach',{batchId:deposit.id,attachment:'data:application/pdf;base64,'+payerEobPdf.toString('base64'),attachmentName:'synthetic-balm-324.pdf',attest:true})
+ await h.cmd('insurance.payer_batch.close',{id:deposit.id,attest:true})
+ const paid=await currentClaim()
+ assert.equal(paid.status,'paid')
+ assert.ok((await clientPage(h.owner)).includes(printLink))
+ assert.equal((await h.send(printUrl,undefined,h.owner)).text,printed.text)
+ assert.deepEqual(await currentClaim(),paid,'a paid claim can be reprinted without changing adjudication')
  return {...c,claim,batch,body:downloaded.text,url}
 }
 

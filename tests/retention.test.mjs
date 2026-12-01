@@ -386,6 +386,7 @@ test('HIPAA-002: approved destruction removes clinical bytes and private tokens,
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_institutional_visits WHERE id=?').bind(institutionalVisit).first()).n,0)
   assert.equal((await h.db.prepare('SELECT body FROM bm_claim_batches WHERE id=?').bind(institutionalBatch).first()).body,'')
   assert.equal((await h.send('/api/balm/insurance/837I/'+institutionalBatch,undefined,h.owner)).status,410)
+  assert.equal((await h.send('/api/balm/insurance/ub-04/'+institutionalClaim,undefined,h.owner)).status,404)
   assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_movein_invoices WHERE id=?').bind(oldInvoice).first()).n,0)
   assert.deepEqual(await h.db.prepare('SELECT issued_on,billed_cents,balance_cents FROM bm_destroyed_movein_invoices WHERE id=?').bind(oldInvoice).first(),{issued_on:'1990-01-02',billed_cents:10000,balance_cents:0})
   assert.doesNotMatch(JSON.stringify(await h.cmd('movein.journal',{jobId:oldInvoiceJob})),/Private historical invoice original/)

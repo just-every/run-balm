@@ -29,9 +29,13 @@ overlay** on the claim in the patient’s file. Use the browser’s Print comman
 with US Letter, 100% scale, and headers and footers turned off. Check alignment
 on plain paper before using approved preprinted UB-04 stock. The overlay uses
 the claim’s reviewed billing details, including its revenue codes, occurrence
-dates, certified plan period, and signed service charges. Review any remaining
-fields your payer requires. Opening or printing the overlay leaves the claim
-status unchanged.
+dates, certified plan period, and signed service charges. If the billing details
+for a ready claim changed, select **Check the claim again** in the patient’s
+file before printing. Once batched, the claim reprints from its saved details.
+The preview lists values that are too long for their boxes. Before filing,
+complete the revenue descriptions, paper health plan ID, release and assignment
+indicators, and any other fields your payer requires. Opening or printing the
+overlay leaves the claim status unchanged.
 
 ## Upload a 999 syntax acknowledgment
 

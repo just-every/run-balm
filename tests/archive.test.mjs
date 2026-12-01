@@ -1118,7 +1118,9 @@ test('institutional claim originals survive public CLI archive round trip withou
  try{
   await checkout(source);await checkout(restored,{migrate:true})
   h=await harness({root:source,migrate:true})
-  const c=await exportedInstitutionalFixture(h),before=(await c.file()).billing.ledger
+  const c=await exportedInstitutionalFixture(h),before=await c.file(),sourceState=await h.state()
+  const printUrl='/api/balm/insurance/ub-04/'+c.claim.id,overlay=await h.send(printUrl,undefined,h.owner)
+  assert.equal(overlay.status,200)
   const identity={auth:h.auth,owner:h.owner}
   await h.close();h=null
   const archive=join(temporary,'institutional.rer')
@@ -1126,10 +1128,17 @@ test('institutional claim originals survive public CLI archive round trip withou
   await command(restored,['import','--input',archive,'--yes','--no-queue'])
   h=await harness({root:restored,...identity})
   assert.equal((await h.send(c.url,undefined,identity.owner)).status,401,'archives do not restore native sessions')
+  assert.equal((await h.send(printUrl,undefined,identity.owner)).status,401)
   const owner=await h.signIn(h.auth.OWNER_EMAIL)
   const original=await h.send(c.url,undefined,owner);assert.equal(original.status,200);assert.equal(original.text,c.body)
+  const reprint=await h.send(printUrl,undefined,owner)
+  assert.equal(reprint.status,200);assert.equal(reprint.text,overlay.text)
   const state=await h.state(owner),file=(await h.send('/api/balm/clients/'+c.patient.id,undefined,owner)).value
-  assert.deepEqual(file.billing.ledger,before)
+  assert.deepEqual(file.billing.ledger,before.billing.ledger)
+  assert.deepEqual(file.insurance.claims[0].snapshot,before.insurance.claims[0].snapshot)
+  assert.equal(file.insurance.claims[0].status,'exported')
+  assert.deepEqual(file.insurance.institutionalVisits,before.insurance.institutionalVisits)
+  assert.deepEqual(state.insurance.institutionalSettings,sourceState.insurance.institutionalSettings)
   assert.equal(file.insurance.claims[0].snapshot.institutional.plan.sha256,c.planRecord.sha256)
   assert.equal(file.insurance.institutionalVisits[0].source,c.visitInput.source)
   assert.equal(state.insurance.institutionalSettings.enrollment_reference,'synthetic-balm-301 owner-recorded agency enrollment')
