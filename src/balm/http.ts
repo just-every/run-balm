@@ -257,7 +257,7 @@ async function execute(request: Request, env: Bindings, who: Actor, name: string
   }
   if (name === 'client.save') return saveClient(env.DB,who,input,env)
   if (name.startsWith('hosting.')) return hostingCommand(env,who,name,input)
-  if (name.startsWith('readiness.')) return readinessCommand(env.DB,who,name,input)
+  if (name.startsWith('readiness.')) return readinessCommand(env,who,name,input)
   if (name === 'owner.name') return saveOwnerName(request, env, who, input)
   if (name.startsWith('accounting.')) return accountingCommand(env,who,name,input)
   if (name.startsWith('finance.')) return reconciliationCommand(env.DB,who,name,input)

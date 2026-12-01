@@ -873,6 +873,12 @@
     },
     {
       "binding": "DB",
+      "name": "0143_balm_managed_mail_baa.sql",
+      "sha256": "82961377adb3c6103cf41d54b1b23257734e67643d9b55c0f354bcc158b47e65",
+      "sql": "ALTER TABLE bm_baa_records ADD COLUMN managed_mail_scope TEXT;\n"
+    },
+    {
+      "binding": "DB",
       "name": "0143_balm_mips.sql",
       "sha256": "7d8c8229a4267b98cf2db96ed10957e062211d61184c9b1fdb2658f9d769bec5",
       "sql": "-- Measure results are frozen with the first qualifying signature for an encounter.\nCREATE TABLE bm_mips_results (\n  note_id TEXT PRIMARY KEY NOT NULL REFERENCES bm_notes(id),\n  appointment_id TEXT NOT NULL REFERENCES bm_appointments(id),\n  practitioner_id TEXT NOT NULL REFERENCES bm_staff(id),\n  measure_id TEXT NOT NULL,\n  performance_year INTEGER NOT NULL,\n  service_date TEXT NOT NULL,\n  outcome_code TEXT,\n  result TEXT NOT NULL CHECK(result IN ('met','not_met','exception','unreported')),\n  CHECK((outcome_code IS NULL) = (result = 'unreported')),\n  UNIQUE (appointment_id,practitioner_id,measure_id,performance_year)\n);\nCREATE INDEX bm_mips_results_report ON bm_mips_results(measure_id,performance_year,practitioner_id,service_date);\nCREATE TRIGGER bm_mips_results_fixed BEFORE UPDATE ON bm_mips_results\nBEGIN SELECT RAISE(ABORT,'signed_measure_result_locked'); END;\nCREATE TRIGGER bm_mips_results_kept BEFORE DELETE ON bm_mips_results WHEN NOT EXISTS(\n  SELECT 1 FROM bm_retention_scope s JOIN bm_retention_permits p ON p.preview_id=s.preview_id\n  WHERE s.table_name='bm_mips_results' AND s.record_rowid=OLD.rowid\n)\nBEGIN SELECT RAISE(ABORT,'signed_measure_result_requires_retention_review'); END;\n"

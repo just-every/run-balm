@@ -1,11 +1,11 @@
 import type { PatientLanguage } from './patient-language'
-import { baaBlock } from './domain/readiness'
+import { mailBaaBlock } from './domain/readiness'
 // Mail Balm sends to clients through the clinic's own mail provider: the
 // intake link, waitlist offers, "that time is taken" notices, the
 // confirmation of an accepted offer, pay links and receipts (payments/notify.ts),
 // and a plan of care's signing link to the referring physician.
 // Text messages wait for an SMS provider.
-import type { Bindings } from '../auth.server'
+import { runtimeBindings, type Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { localTime } from './domain/invoices'
 import type { OfferMail } from './domain/waitlist'
@@ -14,18 +14,39 @@ import { sendVisitChange } from './mail/changes'
 
 export type Delivery = 'sent' | 'suppressed' | 'no_email' | 'mail_unavailable'
 const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+const mailSuppressed = (env: Bindings) => env.AUTH_LOCAL === 'true' || env.RER_DEMO === '1'
 
-export async function send(env: Bindings, to: string | null | undefined, subject: string, text: string, attachments?: { filename: string; contentType: string; content: Uint8Array }[]): Promise<Delivery> {
-  if (!to) return 'no_email'
-  if (env.AUTH_LOCAL === 'true' || env.RER_DEMO === '1') return 'suppressed'
-  if (await baaBlock(env.DB, 'mail')) return 'mail_unavailable'
+async function clinicMailSender(env: Bindings) {
+  if (!env.MAIL_FROM || env.MAIL_PROVIDER === 'none' || await mailBaaBlock(env)) return
   const sender = operatorMail(env)
-  if (!sender || !env.MAIL_FROM) return 'mail_unavailable'
-  const html = text.split('\n\n').map(part => `<p>${escape(part).replace(/\n/g, '<br>')}</p>`).join('')
+  if (sender) return { sender, from: env.MAIL_FROM }
+}
+
+export async function portalEmailReady(env: Bindings) {
+  if (mailSuppressed(env)) return false
+  if (env.MAIL_PROVIDER === 'rer' && (!env.MAIL_RELAY_URL || !env.MAIL_API_KEY)) return false
+  return !!await clinicMailSender(env)
+}
+
+export async function send(env: Bindings, to: string | null | undefined, subject: string, text: string, attachments?: { filename: string; contentType: string; content: Uint8Array }[], html?: string): Promise<Delivery> {
+  if (!to) return 'no_email'
+  if (mailSuppressed(env)) return 'suppressed'
+  const mail = await clinicMailSender(env)
+  if (!mail) return 'mail_unavailable'
   try {
-    const result: any = await sender.send({ deliveryId: crypto.randomUUID(), from: env.MAIL_FROM, to: [to], subject, text, html, headers: { 'Auto-Submitted': 'auto-generated' }, ...(attachments ? { attachments } : {}) })
+    const result: any = await mail.sender.send({ deliveryId: crypto.randomUUID(), from: mail.from, to: [to], subject, text, html: html ?? text.split('\n\n').map(part => `<p>${escape(part).replace(/\n/g, '<br>')}</p>`).join(''), headers: { 'Auto-Submitted': 'auto-generated' }, ...(attachments ? { attachments } : {}) })
     return result?.status === 'accepted' ? 'sent' : result?.status === 'development' ? 'suppressed' : 'mail_unavailable'
   } catch { return 'mail_unavailable' }
+}
+
+/** Send the same minimal message for direct patient and verified guardian sign-in. */
+export function sendPortalSignInLink(env: Bindings, to: string, token: string): Promise<Delivery> {
+  const url = new URL('/portal/confirm', runtimeBindings(env).AUTH_ORIGIN)
+  url.searchParams.set('token', token)
+  const instructions = 'This link expires in 15 minutes and can be used once. If you did not request it, ignore this email.'
+  return send(env, to, 'Your private patient portal sign-in link',
+    `Open your private patient portal sign-in link:\n${url.href}\n\n${instructions}`, undefined,
+    `<p><a href="${escape(url.href)}">Open your private patient portal</a></p><p>${instructions}</p>`)
 }
 const clinicRow = (env: Bindings) => env.DB.prepare('SELECT clinic_name,time_zone FROM bm_settings WHERE id=1').first<{ clinic_name: string; time_zone: string }>()
 const link = (env: Bindings, path: string) => new URL(path, env.AUTH_ORIGIN).href

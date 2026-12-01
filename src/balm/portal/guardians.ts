@@ -1,6 +1,6 @@
 import type {Bindings} from '../../auth.server'
-import {audit,commit,email,guard,human,id,insist,now,one,rows,sha256,stmt,text,type Actor,type Data} from '../domain/model'
-import {send} from '../mail-out'
+import {audit,commit,DomainError,email,guard,human,id,insist,now,one,rows,sha256,stmt,text,type Actor,type Data} from '../domain/model'
+import {sendPortalSignInLink} from '../mail-out'
 import {takeEmailRate} from '../public-rates'
 import {portalCookie,portalToken,portalNotice,type Patient} from './auth'
 
@@ -37,14 +37,22 @@ export async function guardianCommand(db:D1Database,who:Actor,name:string,input:
   stmt(db,'INSERT INTO bm_guardian_grants(id,client_id,email,name,relationship,verification,granted_by,granted_at) VALUES(?,?,?,?,?,?,?,?)',key,clientId,address,text(input.name,'guardian_name',160),relationship,text(input.verification,'authority_verification',1000),who.email,at),audit(db,who,'guardian.granted',clientId,key)])
  return {id:key}
 }
-export async function requestGuardianLink(env:Bindings,request:Request,address:string):Promise<boolean>{
- const granted=await one(env.DB,`SELECT g.id FROM bm_guardian_grants g JOIN bm_clients c ON c.id=g.client_id WHERE g.email=? AND ${live} LIMIT 1`,address)
+export async function requestGuardianLink(env:Bindings,address:string):Promise<boolean>{
+ const grantQuery=`SELECT 1 FROM bm_guardian_grants g JOIN bm_clients c ON c.id=g.client_id WHERE g.email=? AND ${live}`
+ const patientQuery='SELECT 1 FROM bm_clients WHERE lower(email)=? AND erased_at IS NULL'
+ const granted=await one(env.DB,grantQuery+' LIMIT 1',address)
  if(!granted)return false
- if(await one(env.DB,'SELECT id FROM bm_clients WHERE lower(email)=? AND erased_at IS NULL',address))return true
+ if(await one(env.DB,patientQuery,address))return true
  const value=portalToken(),key=id(),at=now()
- await commit(env.DB,null,[stmt(env.DB,'UPDATE bm_guardian_links SET revoked_at=? WHERE email=? AND used_at IS NULL AND revoked_at IS NULL',at,address),
-  stmt(env.DB,'INSERT INTO bm_guardian_links(id,token_hash,email,created_at,expires_at) VALUES(?,?,?,?,?)',key,await sha256(value),address,at,new Date(Date.now()+15*60000).toISOString())])
- const result=await send(env,address,'Your private patient portal sign-in link',`Open your private patient portal sign-in link:\n${new URL('/portal/confirm?token='+value,env.AUTH_ORIGIN).href}\n\nThis link expires in 15 minutes and can be used once. If you did not request it, ignore this email.`)
+ try {
+  await commit(env.DB,null,[guard(env.DB,`EXISTS(${grantQuery}) AND NOT EXISTS(${patientQuery})`,address,address),
+   stmt(env.DB,'UPDATE bm_guardian_links SET revoked_at=? WHERE email=? AND used_at IS NULL AND revoked_at IS NULL',at,address),
+   stmt(env.DB,'INSERT INTO bm_guardian_links(id,token_hash,email,created_at,expires_at) VALUES(?,?,?,?,?)',key,await sha256(value),address,at,new Date(Date.parse(at)+15*60000).toISOString())])
+ } catch (error) {
+  if (error instanceof DomainError && error.status===409) return true
+  throw error
+ }
+ const result=await sendPortalSignInLink(env,address,value)
  if(result!=='sent')await stmt(env.DB,'UPDATE bm_guardian_links SET revoked_at=? WHERE id=?',now(),key).run()
  return true
 }

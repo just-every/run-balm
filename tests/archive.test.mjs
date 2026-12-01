@@ -1,12 +1,12 @@
 import {recordedCohort} from './eligibility-cohort-journey.mjs'
 import { continuityFixture } from './continuity-journey.mjs'
 import { portalLogin as continuityPatientLogin } from './portal-billing.mjs'
-import { hostingProfile, hostingFixture, patientMode } from './readiness-fixture.mjs'
+import { hostingProfile, hostingFixture, patientMode, recordTestBaa } from './readiness-fixture.mjs'
 import { historicalInbox } from './inbox-journey.mjs'
 import { cutoverInventory, archivedInvoiceInventory, cutoverClaims, cutoverAuthorizations } from './movein-reconciliation-journey.mjs'
 import {portalLogin} from './portal-billing.mjs'
 import { chartFixture } from './chart-template-journey.mjs'
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
@@ -1195,6 +1195,9 @@ test('HIPAA-001: public CLI archive restores the readiness review and complete B
   const current=await hostingFixture(h)
   await h.cmd('hosting.mode',patientMode('real',current.id))
   await h.cmd('readiness.baa.revoke',{id:before.baas.find(b=>b.processor==='sms').id})
+  const managedMail=await recordTestBaa(h,'mail')
+  const scope=createHash('sha256').update('synthetic archived Managed relay scope').digest('hex')
+  await h.db.prepare('UPDATE bm_baa_records SET managed_mail_scope=? WHERE id=?').bind(scope,managedMail.id).run()
   const original=(await h.send('/api/balm/readiness.json',undefined,h.owner)).value
   const identity={auth:h.auth,owner:h.owner}
   await h.close();h=null
@@ -1206,6 +1209,7 @@ test('HIPAA-001: public CLI archive restores the readiness review and complete B
   const after=(await h.send('/api/balm/readiness.json',undefined,cookie)).value
   const {hosting:sourceHosting,...sourceRecord}=original,{hosting:restoredHosting,...restoredRecord}=after
   assert.deepEqual(restoredRecord,sourceRecord,'the public readiness export is byte-equivalent after the CLI archive round trip, including revoked agreement history')
+  assert.equal(restoredRecord.baas.find(b=>b.id===managedMail.id).managed_mail_scope,scope)
   const evidence=records=>records.map(({qualification_present,...row})=>row)
   assert.deepEqual(evidence(restoredHosting.records),evidence(sourceHosting.records),'all hosting evidence and revocations survive unchanged')
   assert.equal(restoredHosting.mode,'blocked');assert.equal(restoredHosting.permitted,false)
