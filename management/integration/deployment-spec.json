@@ -870,6 +870,12 @@
       "name": "0143_balm_payer_eft_reconciliation.sql",
       "sha256": "c4bbe155af15f6dcc00de60aea7da6d9d90b1e82d2ca6198a8e402c5ffe5ad28",
       "sql": "-- Practice-level originals for comparing a whole EFT deposit with its remittance and books.\nCREATE TABLE bm_finance_eft_originals (\n id TEXT PRIMARY KEY, payer_id TEXT NOT NULL REFERENCES bm_payers(id),\n kind TEXT NOT NULL CHECK(kind IN ('deposit','accounting')),\n trace TEXT NOT NULL, reference TEXT NOT NULL,\n amount_cents INTEGER NOT NULL CHECK(amount_cents>0), occurred_on TEXT NOT NULL,\n evidence TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,\n UNIQUE(payer_id,kind,reference)\n);\nCREATE INDEX bm_finance_eft_month ON bm_finance_eft_originals(kind,occurred_on,payer_id,trace);\nCREATE INDEX bm_finance_eft_trace ON bm_finance_eft_originals(payer_id,trace);\nCREATE TRIGGER bm_finance_eft_fixed BEFORE UPDATE ON bm_finance_eft_originals BEGIN\n SELECT RAISE(ABORT,'original_record_is_immutable');\nEND;\nCREATE TRIGGER bm_finance_eft_kept BEFORE DELETE ON bm_finance_eft_originals BEGIN\n SELECT RAISE(ABORT,'finance_original_kept');\nEND;\n\nALTER TABLE bm_insurance_imports ADD COLUMN payment_on TEXT;\nCREATE INDEX bm_cob_adjudications_era ON bm_cob_adjudications(source_id) WHERE source_kind='835';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0144_balm_remittance_payment_method.sql",
+      "sha256": "519dd0d73e71133d297044601f46732fc29f1e9b01d3bc5cead58bc8ab83e77c",
+      "sql": "-- Compare bank EFTs only to remittances with recorded electronic payment evidence.\n-- Pre-existing imports can recover this field from an exact replay of their 835.\nALTER TABLE bm_insurance_imports ADD COLUMN payment_method TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

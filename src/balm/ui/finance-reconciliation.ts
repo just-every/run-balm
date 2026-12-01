@@ -10,15 +10,19 @@ function payerEftReconciliation(v: Awaited<ReturnType<typeof payerEftView>>, pat
         +field('reference','Bank or accounting reference','','text','required maxlength="120"')
         +field('amount','Recorded amount (USD)','','number','required min="0.01" step="0.01"')
         +field('occurredOn','Original transaction date','','date','required')
-        +textarea('evidence','Original evidence','','required maxlength="500"')
+        +textarea('evidence','Source evidence (exclude patient details)','','required maxlength="500"')
         +check('confirm','I reviewed this original.'),'Record payer original')+'</details>'
     : '<p>Add a payer in <a href="/app/insurance">Insurance</a> to record its EFT originals.</p>'
   const comparisons = v.comparisons.map(({payerName,trace,deposit,era,accounting,competingDeposits,status: outcome,explanations}) => {
     const original = (item: typeof deposit) => `${h(item.reference)} · ${h(item.occurredOn)} · ${money(item.amountCents)} · ${h(item.evidence)}`
     const remittance = era
-      ? `<p>ERA ${money(era.amountCents)} · ${era.paymentOn ? 'Payment date '+h(era.paymentOn) : 'Imported '+h(era.importedAt?.slice(0,10))}</p>`
-        +(era.claims.length ? '<ul>'+era.claims.map(claim =>
-          `<li><a href="/app/clients/${h(claim.clientId)}#claim-${h(claim.id)}">Claim ${h(claim.payerControl || claim.id.slice(0,8))}</a> · Paid ${money(claim.paidCents)}</li>`).join('')+'</ul>' : '')
+      ? `<p>ERA ${money(era.amountCents)} · ${h(era.paymentMethod ?? 'Unknown payment method')} · ${era.paymentOn ? 'Payment date '+h(era.paymentOn) : 'Imported '+h(era.importedAt?.slice(0,10))}</p>`
+        +(era.claims.length ? '<ul>'+era.claims.map(claim => {
+          const label = h(claim.payerControl || claim.id.slice(0,8))
+          const original = claim.kind === 'migrated' ? 'Migrated claim '+label
+            : `<a href="/app/clients/${h(claim.clientId)}#claim-${h(claim.id)}">Claim ${label}</a>`
+          return `<li>${original} · Paid ${money(claim.paidCents)}</li>`
+        }).join('')+'</ul>' : '')
       : ''
     return entry(payerName+' · EFT trace '+trace,status(outcome==='recorded_amounts_agree'?'Recorded amounts agree':'Owner review required')
       +'<p>Bank deposit '+original(deposit)+'</p>'+remittance

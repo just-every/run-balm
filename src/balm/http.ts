@@ -141,7 +141,7 @@ async function page(env: Bindings, who: Actor, target: string, notice: Parameter
   if(path==='/app/insurance'&&(who.role==='owner'||biller(who)))s.insurance.work=await claimWork(env.DB,who,Object.fromEntries(new URLSearchParams(query)))
   if (path === '/app/cases' && (who.role === 'owner' || who.staffRole === 'reception' || who.staffKind==='biller')) s.cases = await caseList(env, who)
   if (path === '/app/reports' && who.role === 'owner') {
-    const month = new URLSearchParams(query).get('payoutMonth') ?? new Date().toISOString().slice(0,7)
+    const month = new URLSearchParams(query).get('payoutMonth') ?? hostDateAt(new Date(), s.settings.time_zone).slice(0,7)
     s.payoutReconciliation = await payoutView(env.DB,who,month)
     s.payerEftReconciliation = await payerEftView(env.DB,who,month)
   }

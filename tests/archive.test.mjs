@@ -703,6 +703,13 @@ test('retail and finance originals, paused entitlements and preparation authorit
     await h.cmd('finance.eft.record',{...eft,kind:'accounting',reference:'Synthetic accounting original',occurredOn:'2026-10-01'})
     const claimCarryInput=cutoverClaims(payer.id),claimCarryPreview=await h.cmd('movein.prepare',claimCarryInput)
     const moveinClaims=await h.cmd('movein.cutover',{...claimCarryInput,fingerprint:claimCarryPreview.fingerprint,mappingApproval:claimCarryPreview.mappingDigest,cutoverApproval:claimCarryPreview.fingerprint,acceptanceReason:'Original aging exactly matches carried receivables; retain the source records.'})
+    const eftEra=await h.cmd('insurance.remittance.import',{payerId:payer.id,x12:[
+      'ST*835*0001*005010X221A1','BPR*I*50.12*C*ACH************20260831','TRN*1*'+eft.trace+'*1234567890',
+      'N1*PR*ARCHIVE*XV*ARCHIVE','CLP*synthetic-balm-612*1*100*50.12*0*CI*synthetic-balm-613','CAS*CO*45*49.88','SE*7*0001'
+    ].join('~')+'~'})
+    const eftOriginalRows=async db=>(await db.prepare('SELECT * FROM bm_finance_eft_originals WHERE payer_id=? ORDER BY kind').bind(payer.id).all()).results
+    const eftEraRow=db=>db.prepare('SELECT * FROM bm_insurance_imports WHERE id=?').bind(eftEra.id).first()
+    const eftOriginalsBefore=await eftOriginalRows(h.db),eftEraBefore=await eftEraRow(h.db)
     const authorizationInput=cutoverAuthorizations(payer.id,priya.id),authorizationPreview=await h.cmd('movein.prepare',authorizationInput)
     const moveinAuthorizations=await h.cmd('movein.cutover',{...authorizationInput,fingerprint:authorizationPreview.fingerprint,mappingApproval:authorizationPreview.mappingDigest,cutoverApproval:authorizationPreview.fingerprint,acceptanceReason:'Reviewed original source allowances and usage; retain native policy custody.'})
     const authorizationClient=authorizationPreview.patients[1].id
@@ -718,8 +725,11 @@ test('retail and finance originals, paused entitlements and preparation authorit
     const eftPath='/api/balm/finance/eft?month=2026-09'
     const eftBefore=await h.send(eftPath,undefined,h.owner)
     assert.equal(eftBefore.status,200)
-    assert.deepEqual(eftBefore.value.totals,{recordedDepositCents:5012,matchedDepositCents:0})
-    assert.deepEqual(eftBefore.value.comparisons[0].explanations,['No imported ERA for this payer and trace.'])
+    assert.deepEqual(eftBefore.value.totals,{recordedDepositCents:5012,matchedDepositCents:5012})
+    const [eftComparison]=eftBefore.value.comparisons
+    assert.equal(eftComparison.era.paymentOn,'2026-08-31')
+    assert.equal(eftComparison.era.paymentMethod,'ACH')
+    assert.equal(eftComparison.era.claims[0].payerControl,'synthetic-balm-613')
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
     const archive=join(temporary,'retail.rer')
@@ -789,7 +799,9 @@ test('retail and finance originals, paused entitlements and preparation authorit
     assert.ok(finance.matching.find(x=>x.reference==='synthetic-balm-archive-charge').explanations.some(x=>x.includes('No recorded card settlement')))
     const payoutAfter=(await h.send('/api/balm/finance/payouts?month=2026-09',undefined,owner)).value
     assert.deepEqual(payoutAfter,payoutBefore,'whole payout originals, cited portions, fixed comparisons and historical approvals survive CLI restore')
-    assert.deepEqual((await h.send(eftPath,undefined,owner)).value,eftBefore.value,'payer deposit and cross-period accounting originals survive CLI restore')
+    assert.deepEqual((await h.send(eftPath,undefined,owner)).value,eftBefore.value,'payer deposit, ERA, claims and cross-period accounting originals survive CLI restore')
+    assert.deepEqual(await eftOriginalRows(h.db),eftOriginalsBefore,'all original fields, including recording attribution, survive CLI restore')
+    assert.deepEqual(await eftEraRow(h.db),eftEraBefore,'all 835 import fields survive CLI restore')
     assert.equal((await h.cmd('finance.eft.record',eft,owner)).id,eftDeposit.id)
     await h.cmd('finance.eft.record',eft,inactive.cookie,401)
     assert.deepEqual(payoutAfter.reviews[0].payload.totals,{grossCents:30000,feeCents:900,netCents:29100,settlementCents:30000,chargeCents:30000,accountingCents:30000,unallocatedGrossCents:5000,unallocatedFeeCents:150,unallocatedNetCents:4850})

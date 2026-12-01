@@ -63,7 +63,8 @@ test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims 
       `CLP*${firstClaim.id}*1*95*60*15*CI*PAYER-A~CAS*CO*45*20~CAS*PR*3*15`,
       `CLP*${secondClaim.id}*1*95*70.50*0*CI*PAYER-B~CAS*CO*45*24.50`]
     const body = segments.join('~')
-    const era = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: body+`~SE*${body.split('~').length+1}*0001~` })
+    const remittance = { payerId: c.payer.id, x12: body+`~SE*${body.split('~').length+1}*0001~` }
+    const era = await h.cmd('insurance.remittance.import', remittance)
     assert.equal(era.depositCents, 13050)
     const files = async () => Promise.all([patientFile(h,c.patient.id),patientFile(h,second.id)])
     const balances = (await files()).map(file => file.billing)
@@ -76,8 +77,9 @@ test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims 
     const original = { payerId:c.payer.id, kind:'deposit', trace, reference:'Synthetic bank 104', occurredOn:'2026-11-01',
       amountCents:13050, evidence:'Synthetic bank statement', confirm:true }
     assert.match((await h.send(report, undefined, h.owner)).text, /Record a payer EFT or accounting entry/)
+    const { amountCents, ...formFields } = original
     const recorded = await h.form('/app/action?name=finance.eft.record&returnTo='+encodeURIComponent(report),
-      { ...original, amount:'130.50', confirm:'on' }, h.owner)
+      { ...formFields, amount:(amountCents/100).toFixed(2), confirm:'on' }, h.owner)
     assert.equal(recorded.status, 303, recorded.text)
     assert.equal(recorded.location, report+'#finance-reconciliation')
     const pending = (await compare('2026-11')).comparisons[0]
@@ -89,18 +91,51 @@ test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims 
 
     const accounting = { ...original, kind:'accounting', reference:'Synthetic journal 104', occurredOn:'2026-12-01', evidence:'Synthetic journal entry' }
     await h.cmd('finance.eft.record', accounting, c.biller.cookie, 403)
-    await h.cmd('finance.eft.record', accounting)
+    if (process.env.BALM_UI_SCREENSHOTS) {
+      const {viewportProof} = await import('./viewport-proof.mjs')
+      await viewportProof(h,[{name:'AGENT-005-payer-EFT',path:report,cookie:h.owner,selector:'#finance-reconciliation',
+        interact:async({page,width})=>{
+          if(width===1440){
+            await page.getByText('Record a payer EFT or accounting entry',{exact:true}).click()
+            const form=page.locator('form').filter({has:page.getByRole('button',{name:'Record payer original',exact:true})})
+            await form.getByLabel('Payer',{exact:true}).selectOption(accounting.payerId)
+            await form.getByLabel('Original type').selectOption(accounting.kind)
+            for(const [name,value] of Object.entries({trace,reference:accounting.reference,amount:'130.50',
+              occurredOn:accounting.occurredOn,evidence:accounting.evidence})) await form.locator('[name='+name+']').fill(value)
+            await form.getByLabel('I reviewed this original.').check()
+            await form.getByRole('button',{name:'Record payer original',exact:true}).click()
+          }
+          await page.getByText('Recorded amounts agree',{exact:true}).waitFor()
+          await page.getByRole('link',{name:'Claim PAYER-A',exact:true}).waitFor()
+          await page.getByRole('link',{name:'Claim PAYER-B',exact:true}).waitFor()
+        }}])
+    } else {
+      const response=await h.form('/app/action?name=finance.eft.record&returnTo='+encodeURIComponent(report),
+        {...formFields,kind:accounting.kind,reference:accounting.reference,occurredOn:accounting.occurredOn,
+          evidence:accounting.evidence,amount:'130.50',confirm:'on'},h.owner)
+      assert.equal(response.status,303,response.text)
+    }
+
+    // Simulate an 835 from before the payment metadata columns existed.
+    await h.db.prepare('UPDATE bm_insurance_imports SET payment_on=NULL,payment_method=NULL WHERE id=?').bind(era.id).run()
+    const historical = await compare('2026-11')
+    assert.equal(historical.totals.matchedDepositCents, 0)
+    assert.match(historical.comparisons[0].explanations[0], /Reimport the original 835/)
+    await h.cmd('insurance.remittance.import', { ...remittance, x12:remittance.x12.replace('*ACH*','*CHK*') }, h.owner, 409)
+    assert.deepEqual(await h.cmd('insurance.remittance.import', remittance), {id:era.id,duplicate:true})
+
     const matched = await compare('2026-11')
     assert.deepEqual(matched.totals, { recordedDepositCents:13050, matchedDepositCents:13050 })
     assert.equal(matched.comparisons.length, 1)
     const [comparison] = matched.comparisons
     assert.equal(comparison.status, 'recorded_amounts_agree')
     assert.equal(comparison.era.id, era.id)
+    assert.equal(comparison.era.paymentMethod, 'ACH')
     assert.equal(comparison.era.paymentOn, '2026-10-31')
     assert.equal(comparison.accounting[0].occurredOn, '2026-12-01')
     assert.deepEqual(comparison.era.claims.sort((a,b)=>a.paidCents-b.paidCents), [
-      { id:firstClaim.id, clientId:c.patient.id, payerControl:'PAYER-A', paidCents:6000 },
-      { id:secondClaim.id, clientId:second.id, payerControl:'PAYER-B', paidCents:7050 }
+      { id:firstClaim.id, clientId:c.patient.id, kind:'native', payerControl:'PAYER-A', paidCents:6000 },
+      { id:secondClaim.id, clientId:second.id, kind:'native', payerControl:'PAYER-B', paidCents:7050 }
     ])
     for (const month of ['2026-10','2026-12']) assert.deepEqual((await compare(month)).comparisons, [])
     const matchedPage = await h.send(report, undefined, h.owner)
@@ -108,6 +143,10 @@ test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims 
     assert.match(matchedPage.text, /Recorded deposits \$130\.50 · Matched deposits \$130\.50/)
     assert.ok(matchedPage.text.includes(`/app/clients/${c.patient.id}#claim-${firstClaim.id}`))
     assert.ok(matchedPage.text.includes(`/app/clients/${second.id}#claim-${secondClaim.id}`))
+    for (const client of [c.patient, second]) {
+      const audited = await h.db.prepare("SELECT 1 FROM bm_audit WHERE action='finance.eft_claims_read' AND client_id=?").bind(client.id).first()
+      assert.ok(audited, 'viewing a claim in Reports is audited on its patient file')
+    }
     assert.equal((await h.send('/api/balm/finance/eft?month=2026-11', undefined, c.biller.cookie)).status, 403)
     assert.doesNotMatch((await h.send(report, undefined, c.biller.cookie)).text, /Synthetic bank 104/)
 
@@ -131,7 +170,7 @@ test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims 
     assert.match(reviewPage.text, /Owner review required/)
     assert.match(reviewPage.text, /Deposit less accounting: -1 cents/)
     assert.deepEqual((await files()).map(file => file.billing), balances)
-  })
+  },{browserHttps:!!process.env.BALM_UI_SCREENSHOTS})
 })
 
 test('signed care becomes a scrubbed 837P, a payer acknowledgment and an ERA with the right patient balance exactly once', async () => {
@@ -777,15 +816,15 @@ test('MOVE-007: reviewed aging and mixed 835 retain migrated payments and unmatc
   await h.cmd('insurance.runout.apply',{...input,csv:csv.replace('80.00','70.00'),fingerprint:preview.fingerprint,expectedBalanceCents:7000},owner,409)
   assert.equal((await h.cmd('insurance.runout.read',{},owner)).claims.length,0)
   const applied=await h.cmd('insurance.runout.apply',{...input,fingerprint:preview.fingerprint,expectedBalanceCents:8000},owner)
-  const make=(trace,claims)=>{
-   const segments=['ST*835*0001*005010X221A1',`BPR*I*${claims.reduce((t,r)=>t+r.paid,0).toFixed(2)}*C*CHK************20261023`,`TRN*1*${trace}*1234567890`,'N1*PR*AETNA*XV*60054',...claims.flatMap(r=>[`CLP*${r.id}*${r.denied?'4':'1'}*${r.billed}*${r.paid}*${r.pr??0}*CI*${r.control??''}`,`CAS*CO*${r.denied?'197':'45'}*${r.co}`,...(r.pr?[`CAS*PR*3*${r.pr}`]:[]),...(r.patient?[`NM1*QC*1*${r.patient.last}*${r.patient.first}`,`DTM*232*${c.serviceDate.replaceAll('-','')}`]:[])])]
+  const make=(trace,claims,method='CHK')=>{
+   const segments=['ST*835*0001*005010X221A1',`BPR*I*${claims.reduce((t,r)=>t+r.paid,0).toFixed(2)}*C*${method}************20261023`,`TRN*1*${trace}*1234567890`,'N1*PR*AETNA*XV*60054',...claims.flatMap(r=>[`CLP*${r.id}*${r.denied?'4':'1'}*${r.billed}*${r.paid}*${r.pr??0}*CI*${r.control??''}`,`CAS*CO*${r.denied?'197':'45'}*${r.co}`,...(r.pr?[`CAS*PR*3*${r.pr}`]:[]),...(r.patient?[`NM1*QC*1*${r.patient.last}*${r.patient.first}`,`DTM*232*${c.serviceDate.replaceAll('-','')}`]:[])])]
    return segments.join('~')+`~SE*${segments.length+1}*0001~`
   }
   const mixed=make('synthetic-balm-204',[
    {id:claim.id,billed:95,paid:60,co:20,pr:15,control:'synthetic-balm-205'},
    {id:'synthetic-balm-202',billed:100,paid:50,co:20,pr:30,control:'synthetic-balm-203'},
    {id:'synthetic-balm-206',billed:40,paid:30,co:10,control:'synthetic-balm-207'},
-  ])
+  ],'ACH')
   // A failed native line refuses the complete mixed import; no partial ledger writes.
   await h.cmd('insurance.remittance.import',{payerId:c.payer.id,x12:mixed.replace(`CLP*${claim.id}*1*95`,`CLP*${claim.id}*1*96`)},owner,400)
   assert.equal((await h.cmd('insurance.runout.read',{},owner)).totals.remainingCents,8000)
@@ -798,6 +837,21 @@ test('MOVE-007: reviewed aging and mixed 835 retain migrated payments and unmatc
   assert.equal(report.suspense.length,1);assert.equal(report.suspense[0].paid_cents,3000)
   assert.equal(report.deposits[0].nativeCents,6000);assert.equal(report.deposits[0].migratedCents,5000);assert.equal(report.deposits[0].suspenseCents,3000)
   assert.equal(report.deposits[0].nativeCents+report.deposits[0].migratedCents+report.deposits[0].suspenseCents,report.deposits[0].depositCents)
+  const recordEft=async(trace,amountCents)=>{
+   const original={payerId:c.payer.id,trace,kind:'deposit',reference:trace,occurredOn:'2026-11-01',amountCents,evidence:'Synthetic original',confirm:true}
+   await h.cmd('finance.eft.record',original)
+   await h.cmd('finance.eft.record',{...original,kind:'accounting',occurredOn:'2026-12-01'})
+  }
+  const eft=async trace=>{
+   const response=await h.send('/api/balm/finance/eft?month=2026-11',undefined,owner)
+   assert.equal(response.status,200,response.text)
+   return response.value.comparisons.find(item=>item.trace===trace)
+  }
+  await recordEft('synthetic-balm-204',14000)
+  const incomplete=await eft('synthetic-balm-204')
+  assert.equal(incomplete.status,'owner_review_required')
+  assert.match(incomplete.explanations[0],/still in suspense/)
+  assert.deepEqual(incomplete.era.claims.map(line=>[line.kind,line.paidCents]),[['migrated',5000],['native',6000]])
   assert.equal(Object.values(report.totals.byPayerAge).reduce((t,n)=>t+n,0),1000)
   const native=(await patientFile(h,c.patient.id)).insurance.claims.find(q=>q.id===claim.id)
   assert.equal(native.payer_paid_cents,6000)
@@ -817,9 +871,17 @@ test('MOVE-007: reviewed aging and mixed 835 retain migrated payments and unmatc
   report=await h.cmd('insurance.runout.read',{},owner);assert.equal(report.suspense.length,0)
   assert.equal(report.totals.remainingCents,1000)
   assert.equal(report.deposits[0].nativeCents+report.deposits[0].migratedCents+report.deposits[0].suspenseCents,14000)
+  const resolved=await eft('synthetic-balm-204')
+  assert.equal(resolved.status,'recorded_amounts_agree')
+  assert.deepEqual(resolved.era.claims.map(line=>line.paidCents).sort((a,b)=>a-b),[3000,5000,6000])
   // Payer-control and patient/date/amount fallback both match, with the latter refusing ambiguity.
   const remainder=make('synthetic-balm-210',[{id:'unknown-legacy-control',billed:100,paid:10,co:0,pr:90,control:'synthetic-balm-203'}])
   await h.cmd('insurance.remittance.import',{payerId:c.payer.id,x12:remainder},owner)
+  await recordEft('synthetic-balm-210',1000)
+  const check=await eft('synthetic-balm-210')
+  assert.equal(check.status,'owner_review_required')
+  assert.equal(check.era.paymentMethod,'CHK')
+  assert.deepEqual(check.explanations,['The ERA payment method does not identify an EFT.'])
   assert.equal((await h.cmd('insurance.runout.read',{},owner)).totals.remainingCents,0)
   await h.cmd('insurance.runout.close',{attest:true},owner)
   assert.equal((await h.cmd('insurance.runout.read',{},owner)).closed,true)

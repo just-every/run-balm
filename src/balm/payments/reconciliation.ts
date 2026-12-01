@@ -1,6 +1,7 @@
 import { financeMonth, payoutCommand, preparePayouts } from './payout-reconciliation'
 import { audit, commit, day, guard, human, id, insist, integer, now, one, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
 import { clientVisible } from '../domain/clients'
+import { clientGuard } from '../insurance/access'
 import { requireScope } from '../portal/integrations'
 
 function owner(who: Actor) { human(who); insist(who.role==='owner','only_the_owner_reviews_finance',403) }
@@ -31,10 +32,10 @@ async function recordEftOriginal(db: D1Database, who: Actor, input: Data) {
 }
 
 type EftOriginal = { id: string; reference: string; kind: 'deposit' | 'accounting'; amountCents: number; occurredOn: string; evidence: string }
-type EftClaim = { id: string; clientId: string; payerControl: string; paidCents: number }
+type EftClaim = { id: string; clientId: string; kind: 'native' | 'migrated'; payerControl: string; paidCents: number }
 type EftTrace = {
   payerId: string; payerName: string; trace: string; originals: string; claims: string
-  eraId: string | null; eraCents: number | null; paymentOn: string | null; importedAt: string | null; hasSuspense: number
+  eraId: string | null; eraCents: number | null; paymentOn: string | null; paymentMethod: string | null; importedAt: string | null; hasSuspense: number
 }
 
 export async function payerEftView(db: D1Database, who: Actor, inputMonth: unknown) {
@@ -48,19 +49,26 @@ export async function payerEftView(db: D1Database, who: Actor, inputMonth: unkno
       WHERE kind='deposit' AND occurred_on BETWEEN ? AND ?
     )
     SELECT p.id AS payerId,p.name AS payerName,t.trace,
-      m.id AS eraId,m.amount_cents AS eraCents,m.payment_on AS paymentOn,m.imported_at AS importedAt,
+      m.id AS eraId,m.amount_cents AS eraCents,m.payment_on AS paymentOn,m.payment_method AS paymentMethod,m.imported_at AS importedAt,
       EXISTS(SELECT 1 FROM bm_remittance_suspense s WHERE s.import_id=m.id AND s.resolved_claim IS NULL) AS hasSuspense,
       (SELECT json_group_array(json_object('id',o.id,'reference',o.reference,'kind',o.kind,'amountCents',o.amount_cents,
         'occurredOn',o.occurred_on,'evidence',o.evidence) ORDER BY o.occurred_on,o.reference)
        FROM bm_finance_eft_originals o WHERE o.payer_id=t.payer_id AND o.trace=t.trace) AS originals,
-      (SELECT json_group_array(json_object('id',r.claim_id,'clientId',c.client_id,'payerControl',r.payer_control,
-        'paidCents',r.paid_cents) ORDER BY r.claim_id)
+      (SELECT json_group_array(json_object('id',r.claim_id,'clientId',r.client_id,'kind',r.kind,
+        'payerControl',r.payer_control,'paidCents',r.paid_cents) ORDER BY r.kind,r.claim_id,r.payer_control,r.paid_cents)
        FROM (
-         SELECT claim_id,payer_control,paid_cents FROM bm_cob_adjudications WHERE source_kind='835' AND source_id=m.id
+         SELECT a.claim_id,c.client_id,'native' AS kind,a.payer_control,a.paid_cents
+         FROM bm_cob_adjudications a JOIN bm_claims c ON c.id=a.claim_id
+         WHERE a.source_kind='835' AND a.source_id=m.id
          UNION ALL
-         SELECT r.claim_id,r.payer_control,r.paid_cents FROM bm_remittance_claims r WHERE r.import_id=m.id
+         SELECT r.claim_id,c.client_id,'native',r.payer_control,r.paid_cents
+         FROM bm_remittance_claims r JOIN bm_claims c ON c.id=r.claim_id WHERE r.import_id=m.id
          AND NOT EXISTS(SELECT 1 FROM bm_cob_adjudications a WHERE a.source_kind='835' AND a.source_id=m.id AND a.claim_id=r.claim_id)
-       ) r JOIN bm_claims c ON c.id=r.claim_id JOIN bm_clients cl ON cl.id=c.client_id WHERE cl.erased_at IS NULL) AS claims
+         UNION ALL
+         SELECT c.id,c.client_id,'migrated',COALESCE(json_extract(r.detail,'$.control'),''),r.paid_cents
+         FROM bm_runout_postings r JOIN bm_migrated_claims c ON c.id=r.migrated_id
+         WHERE r.import_id=m.id AND c.payer_id=t.payer_id
+       ) r JOIN bm_clients cl ON cl.id=r.client_id WHERE cl.erased_at IS NULL) AS claims
     FROM monthly_traces t JOIN bm_payers p ON p.id=t.payer_id
     LEFT JOIN bm_insurance_imports m ON m.kind='835' AND m.payer_id=t.payer_id AND m.trace=t.trace
     ORDER BY p.name,t.trace,t.payer_id`, month+'-01', month+'-31')
@@ -70,7 +78,7 @@ export async function payerEftView(db: D1Database, who: Actor, inputMonth: unkno
     const deposits = originals.filter(original => original.kind === 'deposit')
     const accounting = originals.filter(original => original.kind === 'accounting')
     const era = row.eraId && row.eraCents !== null
-      ? { id: row.eraId, amountCents: row.eraCents, paymentOn: row.paymentOn, importedAt: row.importedAt, claims }
+      ? { id: row.eraId, amountCents: row.eraCents, paymentOn: row.paymentOn, paymentMethod: row.paymentMethod, importedAt: row.importedAt, claims }
       : null
     return deposits.filter(deposit => deposit.occurredOn.startsWith(month+'-')).map(deposit => {
       const explanations: string[] = []
@@ -79,6 +87,11 @@ export async function payerEftView(db: D1Database, who: Actor, inputMonth: unkno
       }
       if (!era) explanations.push('No imported ERA for this payer and trace.')
       else {
+        if (!era.paymentMethod) {
+          explanations.push('The ERA payment method is unknown. Reimport the original 835 to recover it.')
+        } else if (!['ACH', 'FWT'].includes(era.paymentMethod)) {
+          explanations.push('The ERA payment method does not identify an EFT.')
+        }
         if (era.amountCents !== deposit.amountCents) explanations.push('Deposit less ERA: '+(deposit.amountCents-era.amountCents)+' cents.')
         if (row.hasSuspense || !claims.length || claims.reduce((sum, claim) => sum + claim.paidCents, 0) !== era.amountCents) {
           explanations.push('The listed claims do not account for the full ERA or an ERA claim is still in suspense.')
@@ -99,7 +112,14 @@ export async function payerEftView(db: D1Database, who: Actor, inputMonth: unkno
     return total
   }, { recordedDepositCents: 0, matchedDepositCents: 0 })
   const payers = await rows<{id: string; name: string}>(db, 'SELECT id,name FROM bm_payers ORDER BY name,id')
-  await commit(db, who, [audit(db, who, 'finance.eft_comparisons_read', null, null, month)])
+  const clients = new Set(comparisons.flatMap(comparison => comparison.era?.claims.map(claim => claim.clientId) ?? []))
+  await commit(db, who, [
+    ...[...clients].flatMap(clientId => [
+      clientGuard(db, who, clientId),
+      audit(db, who, 'finance.eft_claims_read', clientId)
+    ]),
+    audit(db, who, 'finance.eft_comparisons_read', null, null, month)
+  ])
   return { month, comparisons, totals, payers }
 }
 
