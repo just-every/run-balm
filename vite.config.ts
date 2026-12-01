@@ -1,4 +1,4 @@
-import { cloudflare } from '@cloudflare/vite-plugin'
+import { cloudflare, getLocalWorkerdCompatibilityDate, type WorkerConfig } from '@cloudflare/vite-plugin'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -8,7 +8,13 @@ import { archiveOutputGuard } from '@runeditrun/rer/archive-output'
 // Only `vite dev` loads the local-only entry and the checkout's dev key; a build
 // keeps src/server.ts and never sees either (rer build checks its output).
 const local = (name: string) => process.env[name] ? { [name]: process.env[name] } : {}
-const serve = { main: './src/server.dev.ts', vars: { ...local('RER_DEV_ORIGIN'), ...local('RER_DEV_KEY'), ...local('RER_DEV_IDENTITY'), ...local('RER_MODELS_SERVICE'), ...local('RER_MODELS_KEY'), ...local('RER_DEMO'), ...local('RER_DEMO_EXPIRES') } }
+const serve = (config: WorkerConfig) => {
+  // A newer hosted date makes the Vite plugin contact npm to look for an update.
+  // Use the installed runtime's maximum in dev without moving the hosted date.
+  const { date: supported } = getLocalWorkerdCompatibilityDate()
+  const compatibility_date = config.compatibility_date && config.compatibility_date < supported ? config.compatibility_date : supported
+  return { main: './src/server.dev.ts', compatibility_date, vars: { ...local('RER_DEV_ORIGIN'), ...local('RER_DEV_KEY'), ...local('RER_DEV_IDENTITY'), ...local('RER_MODELS_SERVICE'), ...local('RER_MODELS_KEY'), ...local('RER_DEMO'), ...local('RER_DEMO_EXPIRES') } }
+}
 
 // `vite dev` serves only the folders the app is built from (and what they
 // import, plus the public run site declaration its identity reads), never the rest of the checkout: not rer's private folders (the dev
