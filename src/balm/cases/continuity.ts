@@ -58,7 +58,10 @@ async function proposal(db: D1Database, who: Actor, seriesId: unknown) {
   const dates = patternDates(pattern.firstDate, pattern.weekdays, pattern.weeks).filter(date => date > after && date >= today && date <= content.certifiedThrough)
   const minute = clockMinute(pattern.time)
   // The location's clock places the visit. The clinic's date determines coverage.
-  const coverageDates = dates.flatMap(date => wallClockInstants(date, minute, zone).map(start => authorizationServiceDate(start, clinicZone)))
+  const coverageDates = dates.flatMap(date => {
+    const starts = wallClockInstants(date, minute, zone)
+    return starts.length === 1 ? [authorizationServiceDate(starts[0], clinicZone)] : []
+  })
   const policies = (await rows(db, 'SELECT p.*,y.version AS payer_version FROM bm_policies p JOIN bm_payers y ON y.id=p.payer_id WHERE p.client_id=? AND p.priority=1 ORDER BY p.id', client.id))
     .filter(p => coverageDates.some(date => date >= p.starts_on && (!p.ends_on || date <= p.ends_on)))
   insist(policies.length === 1, 'continuity_needs_current_primary_policy', 409)

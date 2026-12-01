@@ -24,7 +24,7 @@ function exercises(d: any) {
 }
 
 function visits(d: any) {
-  const upcoming = d.upcoming.map((a: any) => `<article class="visit-item"><p class="eyebrow">Upcoming visit</p><h3>${h(localTime(a.start_at, d.clinic.time_zone))}</h3><p>${h(a.service)} with ${h(a.practitioner)}</p>`
+  const upcoming = d.upcoming.map((a: any) => `<article class="visit-item"><p class="eyebrow">Upcoming visit</p><h3>${h(localTime(a.start_at, a.location_time_zone || d.clinic.time_zone))}</h3><p>${h(a.service)} with ${h(a.practitioner)}${a.location_time_zone && a.location_time_zone !== d.clinic.time_zone ? `. Time in ${h(a.location_time_zone)}.` : ''}</p>`
     + (a.canMove ? `<p><a href="/portal/appointments/${h(encodeURIComponent(a.id))}/move">Move this visit</a></p>` : '')
     + (a.canCancel ? `<details class="confirm"><summary>Cancel this visit</summary>${patientForm('appointment.cancel', hidden('id', a.id) + '<label>Reason for cancellation<input name="reason" required maxlength="500"></label><label class="check"><input type="checkbox" name="confirm" value="on" required><span>Yes, cancel this appointment.</span></label>', 'Cancel my appointment')}</details>` : '')
     + (!a.canMove || !a.canCancel ? '<p class="help">If you cannot change or cancel this visit online, contact the clinic.</p>' : '') + '</article>').join('')

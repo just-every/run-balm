@@ -31,7 +31,7 @@ export async function continuityFixture(h, options = {}) {
   const plan = await h.cmd('plan.send', planInput, priya.cookie)
   const seriesInput = { clientId: patient.id, practitionerId: priya.id, serviceId: service.id, planId: plan.id, weekdays: [0, 2], time, ...(roomId ? { roomId } : {}) }
   const preview = await h.cmd('series.preview', seriesInput, priya.cookie)
-  const booked = await h.cmd('series.book', { ...seriesInput, acknowledgeInsurance: 'on', occurrences: preview.occurrences.map((o, i) => ({ date: o.date, time: o.time, skip: i >= bookedCount })) }, priya.cookie)
+  const booked = await h.cmd('series.book', { ...seriesInput, ...(options.crossDate ? { acknowledgeInsurance: 'on' } : {}), occurrences: preview.occurrences.map((o, i) => ({ date: o.date, time: o.time, skip: i >= bookedCount })) }, priya.cookie)
   await h.cmd('appointment.cancel', { id: booked.appointmentIds[0], reason: 'Synthetic cancellation one' }, priya.cookie)
   if (options.oneCancellation !== true) await h.cmd('appointment.cancel', { id: booked.appointmentIds[1], reason: 'Synthetic cancellation two' }, priya.cookie)
   return { priya, service, patient, initial, planInput, plan, seriesInput, preview, booked, authorization, authInput, policy }
@@ -255,7 +255,8 @@ export async function continuityEpisodeJourney(h) {
 }
 
 export async function continuityAuthorizationJourney(h) {
-  const { patient, priya, booked, authorization, seriesInput } = await continuityFixture(h, { crossDate: true })
+  const { patient, priya, booked, authorization, authInput, seriesInput } = await continuityFixture(h, { crossDate: true })
+  const earlier = await h.cmd('insurance.authorization.save', { ...authInput, number: 'synthetic-balm-earlier', startsOn: '2099-03-07', visits: 4 })
   const input = { seriesId: booked.seriesId }
   const prepared = await h.cmd('continuity.prepare', input, priya.cookie)
   const reviewed = prepared.payload.occurrences
@@ -282,9 +283,9 @@ export async function continuityAuthorizationJourney(h) {
   assert.match(offered.text, reviewedTimes)
   const account = async () => {
     const { value } = await h.send('/api/balm/clients/' + patient.id, undefined, priya.cookie)
-    return value.insurance.authorizations.map(a => [a.id, a.used_allowance, a.reserved_allowance, a.remaining_visits])
+    return Object.fromEntries(value.insurance.authorizations.map(a => [a.id, [a.used_allowance, a.reserved_allowance, a.remaining_visits]]))
   }
-  assert.deepEqual(await account(), [[authorization.id, 0, 0, 2]], 'releasing the offer reserves nothing')
+  assert.deepEqual(await account(), { [authorization.id]: [0, 0, 2], [earlier.id]: [0, 0, 4] }, 'releasing the offer reserves nothing')
   const accept = () => h.form('/portal/action', { name: 'continuity.accept', id: offer.id, confirm: 'on' }, cookie)
   const accepted = await accept()
   assert.equal(accepted.status, 303, accepted.text)
@@ -294,12 +295,17 @@ export async function continuityAuthorizationJourney(h) {
     .map(a => [a.start_at, a.end_at, a.room_id])
   const expected = reviewed.map(o => [o.startAt, o.endAt, seriesInput.roomId])
   assert.deepEqual(await replacements(), expected)
-  assert.deepEqual(await account(), [[authorization.id, 0, 2, 0]])
-  assert.match((await portal()).text, /All replacement visits are booked above/)
+  const expectedAccount = { [authorization.id]: [0, 2, 0], [earlier.id]: [0, 0, 4] }
+  assert.deepEqual(await account(), expectedAccount)
+  const confirmed = await portal()
+  assert.deepEqual([...confirmed.text.matchAll(/Upcoming visit<\/p><h3>([^<]+)<\/h3>/g)].map(m => m[1]),
+    ['Sat, Feb 28, 2099, 9:00 AM CST', 'Sun, Mar 8, 2099, 11:00 PM PDT', 'Tue, Mar 10, 2099, 11:00 PM PDT'])
+  assert.match(confirmed.text, /Time in America\/Los_Angeles/)
+  assert.match(confirmed.text, /All replacement visits are booked above/)
   assert.equal((await accept()).status, 409)
   await h.cmd('continuity.prepare', input, priya.cookie, 409)
   assert.deepEqual(await replacements(), expected, 'replay creates no new visits')
-  assert.deepEqual(await account(), [[authorization.id, 0, 2, 0]], 'replay creates no further reservations')
+  assert.deepEqual(await account(), expectedAccount, 'replay creates no further reservations')
 }
 
 export async function continuityDisciplineJourney(h) {
