@@ -12,7 +12,7 @@ type RemittanceSource={id:string;payerId:string;trace:string;importedAt:string}
 
 export async function importRemittance(db:D1Database,who:Actor,input:Data) {
   const payerId=text(input.payerId,'payer',100),parsed=parseRemittance(input.x12),hash=await sha256(parsed.body)
-  const payer=await one(db,'SELECT payer_id FROM bm_payers WHERE id=?',payerId)
+  const payer=await one(db,'SELECT payer_id,name FROM bm_payers WHERE id=?',payerId)
   insist(payer&&parsed.payerCodes.every(code=>code===payer.payer_id),'remittance_payer_does_not_match')
   const duplicate=await one(db,'SELECT id,payer_id FROM bm_insurance_imports WHERE sha256=?',hash)
   if(duplicate){insist(duplicate.payer_id===payerId,'remittance_payer_does_not_match');return {id:duplicate.id,duplicate:true}}
@@ -22,11 +22,17 @@ export async function importRemittance(db:D1Database,who:Actor,input:Data) {
   for(let r of parsed.claims) {
     if(!await one(db,'SELECT 1 FROM bm_claims WHERE id=?',r.id)){
       insist(who.role==='owner','unmatched_remittance_requires_owner_review',403)
+      // Without a claim ID or payer code, the ERA's payer name is the only source evidence.
+      insist(parsed.payerCodes.length||parsed.payerName.trim().toLowerCase()===payer.name.trim().toLowerCase(),'remittance_payer_does_not_match')
       const migrated=await matchMigrated(db,payerId,r)
       if(migrated?.native_claim_id)r={...r,id:migrated.native_claim_id}
       else {
        if(migrated){const posting=runoutPosting(db,who,migrated,r,key);statements.push(...posting.statements);outcomes.push(posting.outcome)}
-       else {const suspenseId=id();statements.push(stmt(db,'INSERT INTO bm_remittance_suspense(id,import_id,payer_id,patient_control,paid_cents,detail,reason,created_at) VALUES(?,?,?,?,?,?,?,?)',suspenseId,key,payerId,r.id,r.paidCents,JSON.stringify(r),'No unique claim match; payment held in suspense',at),audit(db,who,'insurance.remittance_held_in_suspense',null,suspenseId));outcomes.push({id:suspenseId,suspense:true,paidCents:r.paidCents})}
+       else {
+         const suspenseId=id(),detail=JSON.stringify({...r,payeeNpis:parsed.payeeNpis})
+         statements.push(stmt(db,'INSERT INTO bm_remittance_suspense(id,import_id,payer_id,patient_control,paid_cents,detail,reason,created_at) VALUES(?,?,?,?,?,?,?,?)',suspenseId,key,payerId,r.id,r.paidCents,detail,'No unique claim match; payment held in suspense',at),audit(db,who,'insurance.remittance_held_in_suspense',null,suspenseId))
+         outcomes.push({id:suspenseId,suspense:true,paidCents:r.paidCents})
+       }
        continue
       }
     }
@@ -42,14 +48,22 @@ export async function importRemittance(db:D1Database,who:Actor,input:Data) {
 // The held patient must identify a single active clinic record. Amount and date
 // narrow the claims for that patient and never substitute for patient identity.
 const heldPatientMatch=`p.erased_at IS NULL AND p.first_name<>'' AND p.last_name<>''
-  AND lower(p.first_name)=lower(trim(json_extract(q.detail,'$.patient.first')))
-  AND lower(p.last_name)=lower(trim(json_extract(q.detail,'$.patient.last')))
+  AND lower(trim(p.first_name))=lower(trim(json_extract(q.detail,'$.patient.first')))
+  AND lower(trim(p.last_name))=lower(trim(json_extract(q.detail,'$.patient.last')))
   AND NOT EXISTS(SELECT 1 FROM bm_clients other WHERE other.id<>p.id AND other.erased_at IS NULL
-    AND lower(other.first_name)=lower(p.first_name) AND lower(other.last_name)=lower(p.last_name))`
+    AND lower(trim(other.first_name))=lower(trim(p.first_name)) AND lower(trim(other.last_name))=lower(trim(p.last_name)))
+  AND (json_extract(q.detail,'$.subscriberMemberId') IS NULL
+    OR upper(trim(json_extract(q.detail,'$.subscriberMemberId')))=json_extract(c.snapshot,'$.subscriber.memberId'))
+  AND (json_extract(q.detail,'$.patient.memberId') IS NULL OR json_extract(c.snapshot,'$.subscriber.relationship')<>'18'
+    OR upper(trim(json_extract(q.detail,'$.patient.memberId')))=json_extract(c.snapshot,'$.subscriber.memberId'))`
 const heldVisitMatch=`c.service_date=json_extract(q.detail,'$.serviceDate')
-  AND c.amount_cents=json_extract(q.detail,'$.chargeCents')`
-const heldPayerMatch=`EXISTS(SELECT 1 FROM bm_policies policy WHERE policy.id=c.policy_id AND policy.payer_id=q.payer_id)
+  AND c.amount_cents=json_extract(q.detail,'$.chargeCents')
+  AND NOT EXISTS(SELECT 1 FROM json_each(q.detail,'$.serviceDates') service_date WHERE service_date.value<>c.service_date)`
+const heldPayerMatch=`EXISTS(SELECT 1 FROM bm_policies policy
+    WHERE policy.id=c.policy_id AND policy.client_id=c.client_id AND policy.payer_id=q.payer_id)
   AND json_extract(c.snapshot,'$.payer.id')=q.payer_id`
+const heldPayeeMatch=`NOT EXISTS(SELECT 1 FROM json_each(q.detail,'$.payeeNpis') payee
+  WHERE payee.value IS NOT json_extract(c.snapshot,'$.billing.npi'))`
 
 export async function remittanceReview(db:D1Database,who:Actor) {
   if(who.role!=='owner')return null
@@ -63,7 +77,7 @@ export async function remittanceReview(db:D1Database,who:Actor) {
     JOIN bm_clients p ON p.id=c.client_id
     JOIN bm_invoices invoice ON invoice.id=c.invoice_id AND invoice.status='approved'
     WHERE q.import_id IS NOT NULL AND ${unresolvedRemittance} AND ${heldPatientMatch}
-      AND ${heldPayerMatch}
+      AND ${heldPayerMatch} AND ${heldPayeeMatch}
       AND c.status IN (${postableStatuses.map(()=>'?').join(',')}) ORDER BY c.created_at,c.id`,...postableStatuses)
   const bySuspense=new Map<string,Data[]>()
   for(const candidate of candidates){
@@ -74,7 +88,8 @@ export async function remittanceReview(db:D1Database,who:Actor) {
   await commit(db,who,[audit(db,who,'insurance.remittance_review_read',null)])
   return held.map(({detail,...item})=>{
     const r=JSON.parse(detail) as RemitClaim
-    return {...item,patient:r.patient,serviceDate:r.serviceDate,chargeCents:r.chargeCents,
+    return {...item,patient:r.patient&&{first:r.patient.first,last:r.patient.last},
+      serviceDate:r.serviceDate,serviceDates:r.serviceDates,chargeCents:r.chargeCents,patientResponsibilityCents:r.prCents,
       payerControl:r.control,candidates:bySuspense.get(item.id)??[]}
   })
 }
@@ -93,9 +108,10 @@ export async function resolveRemittance(db:D1Database,who:Actor,input:Data) {
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPatientMatch}`,claimId,key),'remittance_claim_patient_does_not_match',409)
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldVisitMatch}`,claimId,key),'remittance_claim_service_or_charge_does_not_match',409)
   insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPayerMatch}`,claimId,key),'remittance_claim_payer_does_not_match')
+  insist(await one(db,`SELECT 1 ${matchFrom} AND ${heldPayeeMatch}`,claimId,key),'remittance_claim_payee_does_not_match')
   const posting=await nativePosting(db,who,r,{id:held.import_id,payerId:held.payer_id,trace:held.trace,importedAt:held.imported_at},at,claimId)
   await commit(db,who,[
-    guard(db,`EXISTS(SELECT 1 ${matchFrom} AND ${heldPatientMatch} AND ${heldVisitMatch} AND ${heldPayerMatch})`,claimId,key),
+    guard(db,`EXISTS(SELECT 1 ${matchFrom} AND ${heldPatientMatch} AND ${heldVisitMatch} AND ${heldPayerMatch} AND ${heldPayeeMatch})`,claimId,key),
     ...posting.statements,
     stmt(db,'UPDATE bm_remittance_suspense AS q SET resolved_native_claim=? WHERE q.id=? AND '+unresolvedRemittance,claimId,key),
     guard(db,'changes()=1'),

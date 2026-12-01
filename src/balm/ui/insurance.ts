@@ -42,15 +42,16 @@ function unmatchedRemittances(i:any,day:(date:string)=>string) {
   const held=i.runout.suspense.map((q:any)=>{
     const era=eraById.get(q.id)
     const legacyClaims=i.runout.claims.filter((c:any)=>c.payer_id===q.payer_id&&!c.native_claim_id)
-    const attest=check('attest','I checked the patient, service date and amounts against the original remittance.')
+    const attest=check('attest','I checked the payer, patient, service date and amounts against the original remittance.')
     const candidates=era?.candidates??[]
+    const serviceDates=era?.serviceDates?.length?[...new Set<string>(era.serviceDates)]:era?.serviceDate?[era.serviceDate]:[]
     const balmMatch=candidates.length?`<ul>${candidates.map((c:any)=>`<li><a href="/app/clients/${h(c.client_id)}#claim-${h(c.id)}">Claim ${claimNumber(c.id)}</a> · ${h(c.status)}${c.payer_control?` · Payer claim control ${h(c.payer_control)}`:''}</li>`).join('')}</ul>`
       +form('insurance.remittance.resolve',path,hidden('id',q.id)+select('claimId','Reviewed Balm claim',
         [['','Choose a claim'],...candidates.map((c:any)=>[c.id,`Claim ${c.id.slice(0,8).toUpperCase()}`])])+attest,'Match and post to Balm claim')
-      :era?'<p>No Balm claim can be confirmed from the payer, patient name, service date and billed amount on this remittance.</p>':''
+      :era?'<p>No Balm claim matches the payer, billing provider, patient details, service dates and billed amount on this remittance.</p>':''
     const legacyMatch=legacyClaims.length&&!i.runout.closed?`<details><summary>Match a migrated claim</summary>${form('insurance.runout.resolve',path,hidden('id',q.id)
       +select('claimId','Reviewed migrated claim',[['','Choose a claim'],...legacyClaims.map((c:any)=>[c.id,`${c.patient} · ${c.source_claim} · ${money(c.balance_cents)}`])])+attest,'Match reviewed migrated claim')}</details>`:''
-    return `<article class="claim-row"><h3>${h(q.payer)} · ${money(q.paid_cents)} held</h3><p>${era?`835 deposit ${h(era.trace)} · total ${money(era.deposit_cents)}`:'Paper EOB'} · Patient control ${h(q.patient_control)}</p>${era?`<p>Patient ${era.patient?.first&&era.patient?.last?h(`${era.patient.first} ${era.patient.last}`):'missing'} · Service ${era.serviceDate?day(era.serviceDate):'date missing'} · Billed ${money(era.chargeCents)}${era.payerControl?` · Payer claim control ${h(era.payerControl)}`:''}</p>`:''}${balmMatch}${legacyMatch}</article>`
+    return `<article class="claim-row"><h3>${h(q.payer)} · ${money(q.paid_cents)} held</h3><p>${era?`835 deposit ${h(era.trace)} · total ${money(era.deposit_cents)}`:'Paper EOB'} · Patient control ${h(q.patient_control)}</p>${era?`<p>Patient ${era.patient?.first&&era.patient?.last?h(`${era.patient.first} ${era.patient.last}`):'missing'} · Service ${serviceDates.length?serviceDates.map(day).join(', '):'date missing'} · Billed ${money(era.chargeCents)} · Patient responsibility ${money(era.patientResponsibilityCents)}${era.payerControl?` · Payer claim control ${h(era.payerControl)}`:''}</p>`:''}${balmMatch}${legacyMatch}</article>`
   }).join('')
   const deposits=i.runout.deposits.map((d:any)=>`<li>${h(d.trace)} · deposit ${money(d.depositCents)} = Balm ${money(d.nativeCents)} + migrated ${money(d.migratedCents)} + suspense ${money(d.suspenseCents)}</li>`).join('')
   return `<section id="unmatched-remittances">${panel('Unmatched remittances',`${held||empty('No unmatched payments.')}<h3>835 deposit reconciliation</h3>${deposits?`<ul>${deposits}</ul>`:empty('No 835 deposits yet.')}`)}</section>`

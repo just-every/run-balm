@@ -3,7 +3,7 @@ import { cents, parseX12 } from './x12'
 import type { CobLine } from './cob-types'
 
 export type Adjustment={group:'CO'|'PR'|'OA'|'PI';reason:string;amountCents:number;line:number|null;quantity?:number}
-export type RemitClaim={id:string;status:string;chargeCents:number;paidCents:number;prCents:number;control:string;adjustments:Adjustment[];remarks:string[];lines:(CobLine & {adjustments:Adjustment[]})[];patient?:{first:string;last:string};serviceDate?:string;crossedTo?:{name:string;code:string}}
+export type RemitClaim={id:string;status:string;chargeCents:number;paidCents:number;prCents:number;control:string;adjustments:Adjustment[];remarks:string[];lines:(CobLine & {adjustments:Adjustment[]})[];patient?:{first:string;last:string;memberId?:string};subscriberMemberId?:string;serviceDate?:string;serviceDates?:string[];crossedTo?:{name:string;code:string}}
 export function parseRemittance(raw:unknown) {
   const parsed=parseX12(raw,'835'),segments=parsed.segments
   insist(!segments.some(s=>s[0]==='PLB'),'remittance_provider_adjustments_not_supported_import_nothing')
@@ -20,6 +20,7 @@ export function parseRemittance(raw:unknown) {
     if(s[0]==='REF'&&s[1]==='2U'&&s[2])payerReferences.push(s[2])
   }
   const payerCodes=[...(payer[4]?[payer[4]]:[]),...payerReferences]
+  const payeeNpis=segments.filter(s=>s[0]==='N1'&&s[1]==='PE'&&s[3]==='XX'&&s[4]).map(s=>s[4])
   insist(bpr[0][3]==='C','remittance_debit_or_reversal_not_supported')
   const paymentDate=validDate(bpr[0][16]??'')
   const amount=cents(bpr[0][2],'deposit'),claims:RemitClaim[]=[]
@@ -39,9 +40,14 @@ export function parseRemittance(raw:unknown) {
         const a:Adjustment={group:s[1] as Adjustment['group'],reason:s[i],amountCents:cents(s[i+1],'adjustment'),line,...(s[i+2]?{quantity:Number(s[i+2])}:{})}
         current.adjustments.push(a);if(line!==null)current.lines[line].adjustments.push(a)
       }
-    } else if(s[0]==='NM1'&&current&&s[1]==='QC'){current.patient={last:s[3]??'',first:s[4]??''}
-    } else if(s[0]==='DTM'&&current&&s[1]==='232'){current.serviceDate=validDate(s[2])
-    } else if(s[0]==='DTM'&&current&&s[1]==='472'){current.serviceDate=validDate(s[2])
+    } else if(s[0]==='NM1'&&current&&s[1]==='QC'){
+      current.patient={last:s[3]??'',first:s[4]??'',...(s[8]==='MI'&&s[9]?{memberId:s[9]}:{})}
+    } else if(s[0]==='NM1'&&current&&s[1]==='IL'&&s[8]==='MI'&&s[9]){
+      current.subscriberMemberId=s[9]
+    } else if(s[0]==='DTM'&&current&&['232','233','472'].includes(s[1])){
+      const date=validDate(s[2])
+      if(s[1]!=='233')current.serviceDate=date
+      if(date)(current.serviceDates??=[]).push(date)
     } else if(s[0]==='NM1'&&current&&s[1]==='TT') {
       insist(!current.crossedTo&&s[3],'remittance_requires_one_named_crossover_carrier');current.crossedTo={name:s[3],code:s[9]??''}
     } else if(s[0]==='REF'&&current&&line!==null&&s[1]==='6R')current.lines[line].reference=s[2]
@@ -68,7 +74,7 @@ export function parseRemittance(raw:unknown) {
       if(header===0)for(const l of c.lines)insist(l.chargeCents===l.paidCents+l.adjustments.reduce((t,a)=>t+a.amountCents,0),'remittance_service_does_not_balance')
     }
   }
-  return {...parsed,trace:trn[0][2],payerCodes,amountCents:amount,claims}
+  return {...parsed,trace:trn[0][2],payerName:payer[2],payerCodes,payeeNpis,amountCents:amount,claims}
 }
 
 function validDate(value:string) {

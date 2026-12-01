@@ -116,14 +116,20 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     const batch = await h.cmd('insurance.batch.prepare', { claimIds: [claim.id] })
     assert.equal((await h.send('/api/balm/insurance/837P/' + batch.id, undefined, owner)).status, 200)
 
-    const heldEra = async (trace, first, last, payerLoopSegment = 'N1*PR*AETNA*XV*60054') => {
+    const heldEra = async (trace, first, last, { payerLoopSegment = 'N1*PR*AETNA*XV*60054', member = '', extra = [] } = {}) => {
       const body = (await fixture('835-paid.x12', { CLAIM: 'UNKNOWN-' + trace }))
         .replace('EFTPAID001', trace).replace('N1*PR*AETNA*XV*60054', payerLoopSegment)
-      return body.replace('~SE*9*', `~NM1*QC*1*${last}*${first}~DTM*232*${c.serviceDate.replaceAll('-', '')}~SE*11*`)
+      const segments = [`NM1*QC*1*${last}*${first}${member ? `****MI*${member}` : ''}`, ...extra, `DTM*232*${c.serviceDate.replaceAll('-', '')}`]
+      return body.replace('~SE*9*', `~${segments.join('~')}~SE*${9 + segments.length}*`)
     }
-    const x12 = await heldEra('EFT-HELD', 'MAYA', 'LEE')
+    const x12 = await heldEra('EFT-HELD', 'MAYA', 'LEE', { payerLoopSegment: 'N1*PR*AETNA', member: 'MEMBER123' })
+    assert.equal((await h.cmd('insurance.remittance.import', { payerId: otherPayer.id, x12 }, owner, 400)).code, 'remittance_payer_does_not_match')
     const wrongPatient = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-PATIENT', 'SOFIA', 'KIM') }, owner)
-    const wrongPayer = await h.cmd('insurance.remittance.import', { payerId: otherPayer.id, x12: await heldEra('EFT-OTHER-PAYER', 'MAYA', 'LEE', 'N1*PR*OTHER PAYER*XV*99999') }, owner)
+    const wrongPayer = await h.cmd('insurance.remittance.import', { payerId: otherPayer.id, x12: await heldEra('EFT-OTHER-PAYER', 'MAYA', 'LEE', { payerLoopSegment: 'N1*PR*OTHER PAYER*XV*99999' }) }, owner)
+    const wrongMember = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-MEMBER', 'MAYA', 'LEE', { member: 'MEMBER999' }) }, owner)
+    const wrongSubscriber = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-SUBSCRIBER', 'MAYA', 'LEE', { extra: ['NM1*IL*1*LEE*MAYA****MI*MEMBER999'] }) }, owner)
+    const wrongPayee = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: (await heldEra('EFT-OTHER-PAYEE', 'MAYA', 'LEE', { member: 'MEMBER123' })).replace('XX*1234567893', 'XX*1999999997') }, owner)
+    const inconsistentDates = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-MULTIPLE-DATES', 'MAYA', 'LEE', { extra: ['DTM*233*20000101'] }) }, owner)
     const imported = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12 }, owner)
     const id = imported.claims[0].id, selection = { id, claimId: claim.id, attest: true }
     assert.equal(imported.claims[0].suspense, true)
@@ -152,6 +158,9 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     assert.match(screen.text, /835 deposit EFT-HELD · total \$60\.00/)
     assert.match(screen.text, /Patient MAYA LEE/)
     assert.match(screen.text, new RegExp(`<option value="${claim.id}"`))
+    const review = (await h.state(owner)).insurance.remittanceReview
+    assert.deepEqual(review.filter(row => row.candidates.length).map(row => row.id), [id])
+    assert.doesNotMatch(JSON.stringify(review), /MEMBER123|MEMBER999/)
     assert.equal((await h.state(c.biller.cookie)).insurance.remittanceReview, null)
     assert.doesNotMatch((await h.send('/app/insurance', undefined, c.biller.cookie)).text, /UNKNOWN-EFT-HELD|Match and post to Balm claim/)
     await h.cmd('insurance.remittance.resolve', selection, c.biller.cookie, 403)
@@ -160,6 +169,11 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
     assert.equal(failedPayer.code, 'remittance_claim_payer_does_not_match')
     const failedPatient = await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPatient.claims[0].id }, owner, 409)
     assert.equal(failedPatient.code, 'remittance_claim_patient_does_not_match')
+    for (const conflict of [wrongMember, wrongSubscriber]) {
+      assert.equal((await h.cmd('insurance.remittance.resolve', { ...selection, id: conflict.claims[0].id }, owner, 409)).code, 'remittance_claim_patient_does_not_match')
+    }
+    assert.equal((await h.cmd('insurance.remittance.resolve', { ...selection, id: inconsistentDates.claims[0].id }, owner, 409)).code, 'remittance_claim_service_or_charge_does_not_match')
+    assert.equal((await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPayee.claims[0].id }, owner, 400)).code, 'remittance_claim_payee_does_not_match')
     assert.deepEqual((await runout()).deposits, held.deposits)
     assert.deepEqual((await runout()).suspense, held.suspense)
     assert.deepEqual(await amounts(c.patient.id), before)
@@ -172,7 +186,7 @@ test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its or
           const form = page.getByRole('button', { name: 'Match and post to Balm claim' })
           assert.equal(await form.count(), 1)
           await page.getByLabel('Reviewed Balm claim').selectOption(claim.id)
-          await page.getByLabel('I checked the patient, service date and amounts against the original remittance.').check()
+          await page.getByLabel('I checked the payer, patient, service date and amounts against the original remittance.').check()
         } }])
     }
 
