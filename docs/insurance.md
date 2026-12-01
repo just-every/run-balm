@@ -179,8 +179,11 @@ automatically queues pending inquiries in **Claims & reimbursement → Eligibili
 cohorts**. It prepares every policy for the next business day’s booked visits
 and checks active policy dates on the first business day of each month. The
 clinic time zone and recorded holidays determine the dates. A later booking can
-join the same queue while its visit is still on the next business day. For
-dependent coverage, add the patient’s date of birth so Balm can prepare the inquiry.
+join the same queue while its visit is still on the next business day.
+If a dependent policy is missing the patient’s date of birth, the cohort shows
+which patient record needs attention. Add the date of birth while the cohort is
+still due and the next scheduled run can prepare the inquiry. After that window,
+use **Prepare a cohort** to review the service date again.
 
 The owner can open **Claims & reimbursement → Eligibility cohorts → Prepare a cohort**.
 Choose the next business day’s schedule or the monthly active-policy cohort and

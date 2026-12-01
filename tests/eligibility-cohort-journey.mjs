@@ -92,6 +92,39 @@ export async function scheduledEligibilityJourney(h) {
  const file=await h.send('/api/balm/clients/'+c.patients[0].id,undefined,h.owner)
  assert.equal(file.status,200)
  assert.equal(file.value.insurance.eligibility.filter(row=>row.policy_id===c.policies[0].id&&row.service_date==='2030-04-02').length,1)
+
+ const dependentInput={firstName:'Synthetic',lastName:'Dependent review'}
+ const dependent=await h.cmd('client.save',dependentInput)
+ const dependentPolicy=await h.cmd('insurance.policy.save',eligibilityPolicy(dependent.id,c.payer.id,'synthetic-balm-326',{
+  relationship:'19',subscriberFirst:'Synthetic',subscriberLast:'Parent',subscriberDob:'1975-01-01',subscriberSex:'F',
+ }))
+ await h.cmd('appointment.book',{clientId:dependent.id,practitionerId:c.priya.id,serviceId:c.service.id,date:'2030-04-03',time:'12:00'})
+ await tick('2030-04-02T04:02:00Z')
+ const dependentReviews=async()=> (await cohorts()).flatMap(b=>b.items.filter(i=>i.policy_id===dependentPolicy.id))
+ const blocked=await dependentReviews()
+ assert.deepEqual(blocked.map(i=>i.service_date).sort(),['2030-04-02','2030-04-03'])
+ assert.ok(blocked.every(i=>i.status==='needs_birth_date'&&i.eligibility_id===null))
+ await tick('2030-04-02T04:03:00Z')
+ assert.deepEqual(await dependentReviews(),blocked,'blocked reviews persist without creating an inquiry or a duplicate')
+ const blockedScreen=await h.send('/app/insurance',undefined,h.owner)
+ assert.match(blockedScreen.text,/SYNTHETIC-BALM-326 · <span class="status[^"]*">Needs patient birth date<\/span>/)
+ assert.doesNotMatch(blockedScreen.text,/\/insurance\/270\/(null|undefined)/)
+ const blockerAudit=await h.db.prepare("SELECT COUNT(*) AS count FROM bm_audit WHERE action='insurance.eligibility_cohort_read' AND client_id=? AND subject_id=?").bind(dependent.id,dependentPolicy.id).first()
+ assert.ok(blockerAudit.count>=2,'each blocked review is audited on read')
+ const biller=await h.staff('ScheduledBiller','biller')
+ assert.equal((await h.state(biller.cookie)).insurance.eligibilityCohorts,null)
+ assert.doesNotMatch((await h.send('/app/insurance',undefined,biller.cookie)).text,/Needs patient birth date/)
+
+ await h.cmd('client.save',{...dependentInput,id:dependent.id,dateOfBirth:'2015-03-04'})
+ await Promise.all([tick('2030-04-02T04:04:00Z'),tick('2030-04-02T04:04:00Z')])
+ const repaired=await dependentReviews()
+ assert.deepEqual(repaired.map(i=>i.batch_id).sort(),blocked.map(i=>i.batch_id).sort())
+ assert.ok(repaired.every(i=>i.status==='prepared'&&i.eligibility_id))
+ await tick('2030-04-02T04:05:00Z')
+ assert.deepEqual(await dependentReviews(),repaired,'completing blocked reviews leaves exactly one inquiry per service date')
+ const inquiry=await h.send('/api/balm/insurance/270/'+repaired[0].eligibility_id,undefined,h.owner)
+ assert.equal(inquiry.status,200)
+ assert.match(inquiry.text,/DMG\*D8\*20150304\*F~/)
  assert.ok(!h.outboundRequests.some(request=>request.origin==='https://clearinghouse.clinic.example'),'queued coverage reviews make no clearinghouse request')
 }
 export async function eligibilityCohortJourney(h) {

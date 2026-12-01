@@ -1,4 +1,4 @@
-import {recordedCohort} from './eligibility-cohort-journey.mjs'
+import {eligibilityPolicy, recordedCohort} from './eligibility-cohort-journey.mjs'
 import { continuityFixture } from './continuity-journey.mjs'
 import { portalLogin as continuityPatientLogin } from './portal-billing.mjs'
 import { hostingProfile, hostingFixture, patientMode } from './readiness-fixture.mjs'
@@ -844,6 +844,7 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   eligibility:(await db.prepare('SELECT e.* FROM bm_eligibility e JOIN bm_policies p ON p.id=e.policy_id WHERE p.client_id=? ORDER BY e.id').bind(clientId).all()).results,
   cohorts:(await db.prepare('SELECT * FROM bm_eligibility_cohorts ORDER BY id').all()).results,
   cohortItems:(await db.prepare('SELECT * FROM bm_eligibility_cohort_items WHERE client_id=? ORDER BY batch_id,policy_id').bind(clientId).all()).results,
+  cohortBlockers:(await db.prepare('SELECT * FROM bm_eligibility_cohort_blockers ORDER BY batch_id,policy_id').all()).results,
   quietPolicies:(await db.prepare('SELECT * FROM bm_sms_quiet_policies ORDER BY id').all()).results,
   quietPolicy:(await db.prepare('SELECT sms_quiet_policy_id FROM bm_settings WHERE id=1').first()).sms_quiet_policy_id,
   patientZone:(await db.prepare('SELECT sms_time_zone FROM bm_clients WHERE id=?').bind(clientId).first()).sms_time_zone,
@@ -888,6 +889,13 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   const openOfferPath=new URL(h.mail.findLast(m=>m.subject.startsWith('A time opened up')).text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
   assert.match((await h.send(openOfferPath)).text,/A time opened up/)
   const cohort=await recordedCohort(h,patient.id)
+  const dependent=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Dependent archive review'})
+  const {payer_id:payerId}=await h.db.prepare('SELECT payer_id FROM bm_policies WHERE id=?').bind(cohort.policyId).first()
+  const dependentPolicy=await h.cmd('insurance.policy.save',eligibilityPolicy(dependent.id,payerId,'synthetic-balm-527',{
+   relationship:'19',subscriberFirst:'Synthetic',subscriberLast:'Parent',subscriberDob:'1975-01-01',subscriberSex:'F',startsOn:'1980-01-01',
+  }))
+  const tick=await (await h.mf.getWorker()).scheduled({scheduledTime:Date.parse('1990-01-01T02:00:00Z'),cron:'* * * * *'})
+  assert.equal(tick.outcome,'ok')
   const bearerHashes=(await h.db.prepare('SELECT offer_token_hash FROM bm_offer_recipients').all()).results.map(r=>r.offer_token_hash)
   const continuity = await continuityFixture(h)
   const continuityInput = {seriesId:continuity.booked.seriesId}
@@ -934,7 +942,13 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   assert.equal(original.calls.length,2)
   assert.equal(original.eligibility.length,1);assert.equal(original.eligibility[0].response,cohort.x12)
   assert.ok(original.eligibility[0].request.includes('ST*270*'))
-  assert.equal(original.cohortItems[0].eligibility_id,cohort.requestId)
+  const scheduled=original.cohorts.find(b=>b.source==='scheduled')
+  assert.equal(scheduled.service_date,'1990-01-01')
+  assert.deepEqual(new Set(original.cohortItems.map(i=>[i.batch_id,i.policy_id,i.eligibility_id])),new Set([
+   [cohort.batchId,cohort.policyId,cohort.requestId],
+   [scheduled.id,cohort.policyId,cohort.requestId],
+  ]))
+  assert.deepEqual(original.cohortBlockers,[{batch_id:scheduled.id,policy_id:dependentPolicy.id,client_id:dependent.id}])
   assert.equal(original.quietPolicy,policy.id)
   assert.equal(original.patientZone,'America/New_York')
   assert.deepEqual(original.quietPolicies.map(p=>[p.source,JSON.parse(p.intervals)]).sort(),[
@@ -956,7 +970,7 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   for(const hash of bearerHashes)assert.ok(!archiveText.includes(hash),'offer capability hashes never enter the archive')
   await command(restored,['import','--input',archive,'--yes','--no-queue'])
   h=await harness({root:restored,...identity,codeSets:false})
-  assert.deepEqual(await snapshot(h.db,patient.id),original,'every call field, patient zone, recorded quiet policy, waitlist preference, offer outcome and patient custody audit row survives unchanged')
+  assert.deepEqual(await snapshot(h.db,patient.id),original,'exact eligibility inquiries, cohort provenance, blocked reviews, calls, quiet policies, waitlist preferences, offer outcomes and custody audit rows survive')
   assert.equal((await h.send(path,undefined,identity.owner)).status,401,'archive does not transplant a live staff session')
   for(const stale of [offerPath,openOfferPath]){
    assert.equal((await h.send(stale)).status,404,'archive does not revive an offer bearer')
