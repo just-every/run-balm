@@ -797,12 +797,35 @@ test('MOVE-007: a scanned paper EOB closes one mixed native, legacy and unmatche
  },{browserHttps:!!process.env.BALM_UI_SCREENSHOTS})
 })
 
-test('INS-010: owner records carrier instructions and a patient-bound progress report in a PWK claim, while unconfigured report delivery refuses without sending',async()=>{
+test('INS-010: a recorded carrier requirement holds a claim until an approved report for the visit is linked',async()=>{
  await run(async h=>{
   const c=await setup(h),owner=h.owner
+  const claimInput={appointmentId:c.appointmentId,policyId:c.policy.id}
+  const claim=await h.cmd('insurance.claim.prepare',claimInput,owner)
+  assert.equal(claim.status,'ready')
   const input={policyId:c.policy.id,kind:'workers_comp',claimNumber:'synthetic-balm-251',adjuster:'Synthetic Adjuster',adjusterEmail:'adjuster@example.test',employerAttorney:'Synthetic Employer',billingRequirements:'Use carrier claim number on every bill',authorizationRequirements:'Carrier authorization required for the current episode',reportRequirements:'Progress report with the billed visit',source:'synthetic-balm-252 carrier written instructions'}
+  const insurance=await h.send('/app/insurance',undefined,owner)
+  assert.match(insurance.text,/name=insurance\.injury\.save/)
+  assert.match(insurance.text,new RegExp(`<option value="${c.policy.id}" >Maya Lee · Aetna`))
   await h.cmd('insurance.injury.save',input,c.biller.cookie,403)
-  const injury=await h.cmd('insurance.injury.save',input,owner)
+  assert.equal((await h.form('/app/action?name=insurance.injury.save&returnTo=/app/insurance',input,owner)).status,303)
+  const injury=(await h.state()).insurance.injuryCases.find(row=>row.claim_number===input.claimNumber)
+  assert.equal(injury.report_requirements,input.reportRequirements)
+  const heldPage=await h.send('/app/insurance',undefined,owner)
+  assert.equal(heldPage.status,200)
+  assert.match(heldPage.text,/held: needs a fix/)
+  assert.match(heldPage.text,/Carrier progress report required/)
+  assert.match(heldPage.text,new RegExp(`/app/clients/${c.patient.id}#injury-reports`))
+  assert.doesNotMatch(heldPage.text,new RegExp(`name="claim_${claim.id}"`))
+  const assertExportHeld=async()=>{
+   const refused=await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},owner,409)
+   assert.equal(refused.code,'injury_report_required')
+   assert.deepEqual((await h.state()).insurance.batches,[])
+  }
+  await assertExportHeld()
+  const held=await h.cmd('insurance.claim.scrub',{id:claim.id},owner)
+  assert.equal(held.status,'draft')
+  assert.deepEqual(held.errors.map(e=>e.code),['injury_report_required'])
   const pdf='data:application/pdf;base64,'+Buffer.from('%PDF-1.4\nsynthetic-balm-253 progress report\n%%EOF').toString('base64')
   const report=await h.cmd('chart.document.upload',{clientId:c.patient.id,title:'Synthetic progress report',documentType:'other',documentDate:c.serviceDate,attachment:pdf,attachmentName:'synthetic-balm-253.pdf',searchText:'Required carrier progress report'},owner)
   const other=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Other injury',dateOfBirth:'1980-01-01'})
@@ -810,9 +833,17 @@ test('INS-010: owner records carrier instructions and a patient-bound progress r
   const attach={id:injury.id,appointmentId:c.appointmentId,documentId:report.id,attachmentControl:'synthetic-balm-255',attest:true}
   await h.cmd('insurance.injury.attach',{...attach,documentId:unrelated.id},owner,409)
   await h.cmd('insurance.injury.attach',attach,c.biller.cookie,403)
-  const linked=await h.cmd('insurance.injury.attach',attach,owner);assert.equal(linked.transport,'unavailable')
-  const claim=await h.cmd('insurance.claim.prepare',{appointmentId:c.appointmentId,policyId:c.policy.id},owner)
-  assert.equal(claim.status,'ready');assert.equal(claim.snapshot.injury.documentId,report.id)
+  await assertExportHeld()
+  const clientPath='/app/clients/'+c.patient.id
+  const chart=await h.send(clientPath,undefined,owner)
+  assert.match(chart.text,/name=insurance\.injury\.attach/)
+  assert.match(chart.text,new RegExp(`<option value="${report.id}" >Synthetic progress report`))
+  assert.doesNotMatch(chart.text,new RegExp(unrelated.id))
+  assert.equal((await h.form('/app/action?name=insurance.injury.attach&returnTo='+clientPath,{...attach,attest:'on'},owner)).status,303)
+  assert.equal((await h.cmd('insurance.claim.scrub',{id:claim.id},owner)).status,'ready')
+  const ready=(await patientFile(h,c.patient.id)).insurance.claims.find(q=>q.id===claim.id)
+  assert.equal(ready.snapshot.injury.documentId,report.id)
+  assert.deepEqual(ready.errors,[])
   await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},c.biller.cookie,403)
   const batch=await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},owner)
   const downloaded=await h.send('/api/balm/insurance/837P/'+batch.id,undefined,owner)
@@ -836,7 +867,7 @@ test('INS-010: owner records carrier instructions and a patient-bound progress r
   assert.ok(!h.outboundRequests.some(r=>r.origin==='https://clearinghouse.clinic.example'))
   assert.equal((await h.state(c.biller.cookie)).insurance.injuryCases,null)
   assert.equal((await patientFile(h,c.patient.id,c.biller.cookie)).insurance.claims.find(q=>q.id===claim.id).snapshot.injury,undefined)
-  const state=await h.state();assert.equal(state.insurance.injuryCases[0].claim_number,input.claimNumber);assert.equal(state.insurance.injuryCases[0].report_requirements,input.reportRequirements)
+  assert.equal((await h.state()).insurance.batches.find(b=>b.id===batch.id).status,'exported')
   if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'INS-010-carrier-requirements',path:'/app/insurance',cookie:owner,selector:'#injury-cases'}])}
  },{browserHttps:!!process.env.BALM_UI_SCREENSHOTS,auth:{BALM_INSURANCE_ADAPTER_URL:'https://clearinghouse.clinic.example/x12',BALM_INSURANCE_ADAPTER_TOKEN:'synthetic-balm-256'},outbound:async()=>{throw Error('Unconfigured clinical report transport must refuse before egress')}})
 })

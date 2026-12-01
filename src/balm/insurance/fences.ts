@@ -1,5 +1,6 @@
 import {institutionalGuards} from './institutional-facts'
 import {requirementGuards} from './claim-requirements'
+import {injuryGuard} from './injury'
 import {codingGuards} from '../codesets'
 import { guard, type Data } from '../domain/model'
 import { incurredClaimWhere } from './medicare'
@@ -11,7 +12,7 @@ export function claimFactGuards(db:D1Database,claim:Data,s:ClaimSnapshot) {
   const b=s.basis!
   return [
     ...institutionalGuards(db,s,claim.appointment_id,claim.policy_id),
-    ...(s.injury?[guard(db,'EXISTS(SELECT 1 FROM bm_injury_visits v JOIN bm_chart_documents d ON d.id=v.document_id WHERE v.appointment_id=? AND v.case_id=? AND v.document_id=? AND v.attachment_control=? AND d.sha256=?)',claim.appointment_id,s.injury.caseId,s.injury.documentId,s.injury.attachmentControl,s.injury.documentSha256)]:[]),
+    injuryGuard(db,claim,s),
     ...requirementGuards(db,s,claim.client_id),
     ...(s.requirements?.plan?[guard(db,'EXISTS(SELECT 1 FROM bm_plans_of_care WHERE id=? AND version=?)',s.requirements.plan.id,s.requirements.plan.version)]:[]),
     ...(s.requirements?.rule?[guard(db,'EXISTS(SELECT 1 FROM bm_payer_claim_requirements WHERE payer_id=? AND version=?)',s.payer.id,s.requirements.rule.version)]:[]),

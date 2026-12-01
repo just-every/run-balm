@@ -3,6 +3,7 @@ import { codeBatch, batchCodeGuards } from './batch-coding'
 import { audit, commit, guard, id, insist, now, one, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
 import { refreshClaimFacts } from './claims'
 import { claimFactGuards } from './fences'
+import { injuryError } from './injury'
 import { claimFor } from './access'
 import { adapterStatus, insuranceAdapter } from './adapter'
 import { professionalBatch } from './professional'
@@ -15,8 +16,10 @@ export async function prepareBatch(db:D1Database,who:Actor,input:Data) {
   const claims:(Data & {facts:ClaimSnapshot})[]=[],incurredInBatch=new Map<string,number>()
   for(const key of input.claimIds) {
     const claim=await claimFor(db,who,key),facts=JSON.parse(claim.snapshot) as ClaimSnapshot
-    if(facts.injury)insist(who.role==='owner','injury_case_requires_owner',403)
     const fresh=await refreshClaimFacts(db,who,claim)
+    if(facts.injury||fresh.injury)insist(who.role==='owner','injury_case_requires_owner',403)
+    const reportHold=injuryError(fresh.injuryHold)
+    insist(!reportHold,reportHold?.code??'',409)
     insist(JSON.stringify(fresh)===JSON.stringify(facts),'claim_facts_changed_scrub_and_review_before_batching',409)
     if(facts.payer.medicare) {
       const groupKey=`${claim.client_id}:${facts.kx.year}:${facts.kx.group}`,extra=incurredInBatch.get(groupKey)??0

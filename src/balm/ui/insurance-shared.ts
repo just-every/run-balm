@@ -33,7 +33,7 @@ export function insuranceBookingNotice(notice: any, path: string) {
 }
 
 /** Where each scrubber reason is fixed, so a held claim always shows its way out. */
-function fixes(e: any, c: any): [string, string][] {
+function fixes(e: any, c: any, isOwner: boolean): [string, string][] {
   const file = `/app/clients/${c.client_id}`, payer = c.snapshot?.payer, editPayer: [string, string] = [`/app/insurance#payer-${payer?.id}`, `Edit ${payer?.name ?? 'the payer'}`]
   const field = String(e.field ?? '')
   if (field === 'rendering.name') return [[`/app/clinic#staff-${c.practitioner_id}`, 'Edit the staff name']]
@@ -46,17 +46,18 @@ function fixes(e: any, c: any): [string, string][] {
   if (field === 'diagnoses') return [[`${file}#codes-${c.appointment_id}`, 'Record ICD-10 codes for the visit']]
   if (field === 'note' || field === 'lines') return [[`${file}#visit-${c.appointment_id}`, 'Open the visit and its note']]
   if (field === 'certification') return [[`${file}#plans`, 'Review plan certification']]
+  if (field === 'injury.report' && isOwner) return [[`${file}#injury-reports`, 'Review the visit report']]
   if (field === 'filing') return [['/app/insurance#claim-work', 'Review payer filing instructions']]
   if (field === 'policy' || field === 'authorization') return [[`${file}#insurance`, 'Coverage and authorizations']]
   if (field.startsWith('medicare')) return [[`${file}#insurance`, 'Medicare KX threshold']]
   return []
 }
-export function claimErrors(c: any) {
+export function claimErrors(c: any, isOwner = false) {
   if (!c.errors?.length) return ''
   const held = c.status === 'draft' ? '<p class="help">Fix each item below, then press “Check the claim again” in the patient file.</p>' : ''
   const proposals=c.snapshot?.coding?.proposals??[]
   const proposed=proposals.length&&c.errors.some((e:any)=>e.code==='ncci_ptp')?`<section data-code-proposals><h4>Modifier proposals for review</h4><p>The signed note records distinct services. Review the edit and apply a modifier only if appropriate; Balm has not applied it.</p><ul>${proposals.map((p:any)=>`<li>${h(p.code)} · modifier ${h(p.modifier)} · NCCI ${h(p.version)}</li>`).join('')}</ul><a href="/app/clients/${h(c.client_id)}#codes-${h(c.appointment_id)}">Review the visit’s procedure codes</a></section>`:''
-  return `${held}<ul class="insurance-errors">${c.errors.map((e: any) => `<li>${reasonHtml(e)}${e.children?.length?`<ul data-billable-children>${e.children.map((child:any)=>`<li>${h(child.code)} · ${h(child.description)}</li>`).join('')}</ul>`:''}${fixes(e, c).map(([href, text]) => ` <a href="${h(href)}">${h(text)}</a>`).join(' ·')}</li>`).join('')}</ul>${proposed}`
+  return `${held}<ul class="insurance-errors">${c.errors.map((e: any) => `<li>${reasonHtml(e)}${e.children?.length?`<ul data-billable-children>${e.children.map((child:any)=>`<li>${h(child.code)} · ${h(child.description)}</li>`).join('')}</ul>`:''}${fixes(e, c, isOwner).map(([href, text]) => ` <a href="${h(href)}">${h(text)}</a>`).join(' ·')}</li>`).join('')}</ul>${proposed}`
 }
 /** Where the payer's files go: an 835 moves claims to paid or denied, a 277CA to received or rejected. */
 export function payerFileUploads(payers: any[], path: string) {

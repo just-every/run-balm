@@ -1,4 +1,5 @@
 import {requirementErrors} from './claim-requirements'
+import {injuryError} from './injury'
 import { validNpi, parseIcd10 } from '../payments/codes'
 import type { ClaimSnapshot, ScrubError } from './types'
 import { dollars as usd } from '../domain/invoices'
@@ -8,6 +9,8 @@ import { dollars as usd } from '../domain/invoices'
 
 export function scrubClaim(s:ClaimSnapshot):ScrubError[] {
   const errors:ScrubError[]=[],add=(code:string,field:string,message:string)=>errors.push({code,field,message})
+  const reportHold = injuryError(s.injuryHold)
+  if (reportHold) errors.push(reportHold)
   for(const message of s.supervisionErrors??[])add('supervision_not_billable','note',message)
   if(!s.attended)add('visit_not_attended','appointment','Mark the visit attended before claiming.')
   if(!s.signedNotes.length)add('signed_note_required','note','Sign the treatment note before claiming.')

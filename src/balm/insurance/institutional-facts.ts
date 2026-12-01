@@ -62,7 +62,7 @@ export async function institutionalFacts(db:D1Database,s:ClaimSnapshot,visitId:s
  insist(settings?.active,'record_active_rehab_agency_instructions_in_settings',409)
  insist(v,'record_institutional_visit_facts_before_preparing',409)
  const policy=await one(db,'SELECT * FROM bm_policies WHERE id=?',policyId)
- insist(s.payer.medicare&&policy?.priority===1&&s.subscriber.relationship==='18'&&!s.cob&&!s.injury,'institutional_original_primary_self_medicare_only',409)
+ insist(s.payer.medicare&&policy?.priority===1&&s.subscriber.relationship==='18'&&!s.cob&&!s.injury&&!s.injuryHold,'institutional_original_primary_self_medicare_only',409)
  const plan=await one(db,`SELECT p.* FROM bm_plans_of_care p JOIN bm_appointments a ON a.id=? LEFT JOIN bm_episode_records pe ON pe.record_kind='plan' AND pe.record_id=p.id LEFT JOIN bm_episode_records ve ON ve.record_kind='visit' AND ve.record_id=a.id WHERE p.id=? AND p.client_id=a.client_id AND p.author_id=a.practitioner_id AND COALESCE(pe.episode_id,'')=COALESCE(ve.episode_id,'')`,visitId,v.plan_id)
  insist(plan?.status==='certified'&&plan.therapist_name&&plan.content_sha256&&s.requirements?.plan?.id===plan.id,'current_certified_signed_plan_required',409)
  const period=JSON.parse(plan.content),mappings=JSON.parse(settings.revenue_mappings) as InstitutionalFacts['mappings'],occurrences=JSON.parse(v.occurrences) as InstitutionalFacts['occurrences']

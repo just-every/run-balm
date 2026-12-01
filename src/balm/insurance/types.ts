@@ -1,13 +1,15 @@
 import type { validateCoding, DistinctService } from '../codesets'
 import type { CobFacts } from './cob-types'
 import type { MedicareService } from './medicare-claim'
+import type { InjuryAttachment, InjuryHold } from './injury'
 import type { Bindings } from '../../auth.server'
 export type InsuranceEnv = Bindings & { BALM_INSURANCE_ADAPTER_URL?: string; BALM_INSURANCE_ADAPTER_TOKEN?: string }
 export type ScrubError = { code: string; field: string; message: string; children?: Record<string,any>[]; version?:string; releaseId?:string }
 export type ClaimLine = { code: string; minutes: number; units: number; modifiers: string[]; amountCents: number; allowedCents?:number; diagnosisPointers: number[] }
 export type ClaimSnapshot = {
   institutional?: import('./institutional-facts').InstitutionalFacts
-  injury?: Awaited<ReturnType<typeof import('./injury').injuryFacts>>
+  injury?: InjuryAttachment
+  injuryHold?: InjuryHold
   requirements?: Awaited<ReturnType<typeof import('./claim-requirements').claimRequirements>>
   coding?: Awaited<ReturnType<typeof validateCoding>>
   distinctServices?: DistinctService[]
