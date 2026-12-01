@@ -17,6 +17,12 @@ export const source = (value: unknown) => {
   return key
 }
 
+export function letterRecipient(referral: Data) {
+  if (referral.kind !== 'referral' || !['physician', 'other_provider'].includes(referral.source)) return ''
+  const name = `${referral.referring_first} ${referral.referring_last}`.trim()
+  return name && referral.referring_npi ? `${name} (NPI ${referral.referring_npi})` : name
+}
+
 /** Each referral's stage, the clinic-local date it reached each stage, and the practitioner of its first live visit. */
 export async function referralStages(db: D1Database, referrals: Data[], zone: string) {
   const episodes = referrals.map(r => r.episode_id).filter(Boolean) as string[], list = JSON.stringify(episodes)

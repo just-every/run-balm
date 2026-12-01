@@ -820,6 +820,13 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   const summarySource=await h.mf.dispatchFetch(h.origin+summaryUrl,{headers:{cookie:h.owner}})
   assert.equal(summarySource.status,200)
   const summaryOriginal=Buffer.from(await summarySource.arrayBuffer())
+  const handoffRows=async db=>({
+   letter:await db.prepare('SELECT * FROM bm_clinical_letters WHERE id=?').bind(summary.id).first(),
+   delivery:await db.prepare('SELECT * FROM bm_letter_deliveries WHERE letter_id=?').bind(summary.id).first(),
+   document:await db.prepare('SELECT * FROM bm_chart_documents WHERE id=?').bind(handoff.documentId).first(),
+   filing:await db.prepare("SELECT * FROM bm_episode_records WHERE record_kind='document' AND record_id=?").bind(handoff.documentId).first(),
+  })
+  const originalHandoff=await handoffRows(h.db)
   const identity={auth:h.auth,owner:h.owner}
   await h.close();h=null
   const archive=join(temporary,'authorization.rer')
@@ -845,6 +852,7 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   assert.deepEqual(dischargeHistory.value.entries.map(e=>e.id),[handoff.documentId])
   const restoredHandoff=await h.db.prepare("SELECT channel, delivered_by, sha256 FROM bm_letter_deliveries WHERE letter_id=?").bind(summary.id).first()
   assert.deepEqual(restoredHandoff,{channel:'print',delivered_by:c.priya.email,sha256:summary.sha256})
+  assert.deepEqual(await handoffRows(h.db),originalHandoff)
   assert.ok(file.audit.some(a=>a.action==='insurance.authorization_decision_recorded'))
   await h.cmd('insurance.authorization_request.decide',{...c.approval,...request},owner,409)
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}

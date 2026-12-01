@@ -148,12 +148,25 @@ export async function dischargeJourney(h) {
  const dischargeForm = before.text.match(/<summary>Prepare discharge summary<\/summary>(.*?)<\/details>/)[1]
  assert.match(dischargeForm, /name="kind" value="discharge"/)
  assert.ok(dischargeForm.includes(note.id))
+ const stale = await h.cmd('letter.prepare', prepare, priya.cookie)
+ const stalePreview = '/api/balm/letters/' + stale.id + '.pdf'
+ assert.match((await h.send(stalePreview, undefined, priya.cookie)).text, /Avery Reed/)
+ const correctProvider = (referringFirst, referringLast) => h.cmd('case.open', {
+  id: referral.id, clientId: patient.id, receivedOn: '2026-01-01', source: 'physician', referringFirst, referringLast, referringNpi: '1609000009',
+ })
+ await correctProvider('Avery', 'Martinez')
+ assert.equal((await h.send(stalePreview, undefined, priya.cookie)).status, 409)
+ await h.cmd('letter.handoff', { ...stale, attest: true }, priya.cookie, 409)
+ await h.cmd('letter.edit', { ...stale, body: 'Edited stale summary' }, priya.cookie, 409)
+ const stalePage = (await h.send(pagePath, undefined, priya.cookie)).text
+ assert.match(stalePage, /The source episode or referring provider changed/)
+ assert.ok(!stalePage.includes(stalePreview) && !stalePage.includes('Record print handoff'))
  assert.equal((await h.form(action(dischargeForm, 'letter.prepare'), prepare, priya.cookie)).status, 303)
  const file = async (cookie = priya.cookie) => (await h.send(filePath, undefined, cookie)).value
- const [draft] = (await file()).letters
+ const draft = (await file()).letters.find(l => l.id !== stale.id)
  const letter = { id: draft.id, sha256: draft.sha256 }
  const preview = '/api/balm/letters/' + letter.id + '.pdf'
- const recipient = 'Avery Reed (NPI 1609000009)'
+ const recipient = 'Avery Martinez (NPI 1609000009)'
  assert.equal(JSON.parse(draft.snapshot).recipient, recipient)
  assert.equal(draft.episode_id, referral.episodeId)
  assert.equal(draft.document_id, null)
@@ -161,7 +174,7 @@ export async function dischargeJourney(h) {
  assert.equal(review.status, 200)
  assert.equal(review.headers.get('content-type'), 'application/pdf')
  assert.match(review.text, /Discharge summary/)
- assert.match(review.text, /Avery Reed.*1609000009/)
+ assert.match(review.text, /Avery Martinez.*1609000009/)
  assert.match(review.text, /Climbs stairs independently/)
  assert.match(review.text, /LEFS: 74 points/)
  assert.match(review.text, /Goal status/)
@@ -180,7 +193,7 @@ export async function dischargeJourney(h) {
  assert.ok(handoffPage.text.includes('Download PDF to review and print'))
  assert.ok(handoffPage.text.includes('handed a printed copy to ' + recipient))
  assert.equal((await h.form(action(handoffPage.text, 'letter.handoff'), { ...revised, attest: 'on' }, priya.cookie)).status, 303)
- const [handed] = (await file()).letters
+ const handed = (await file()).letters.find(l => l.id === letter.id)
  assert.equal(handed.channel, 'print')
  assert.equal(handed.delivered_by, priya.email)
  assert.ok(Number.isFinite(Date.parse(handed.delivered_at)))
@@ -191,7 +204,7 @@ export async function dischargeJourney(h) {
  await h.cmd('letter.handoff', { ...revised, attest: true }, priya.cookie, 409)
  await h.cmd('letter.edit', { ...revised, body: 'Replace the reviewed original' }, priya.cookie, 409)
  const historyPath = filePath + '/history?historyType=discharge_summary'
- const history = await h.send(historyPath + '&historyEpisode=' + referral.episodeId + '&historyText=Avery+Reed', undefined, priya.cookie)
+ const history = await h.send(historyPath + '&historyEpisode=' + referral.episodeId + '&historyText=Avery+Martinez', undefined, priya.cookie)
  assert.equal(history.status, 200)
  assert.equal(history.value.total, 1)
  const [entry] = history.value.entries
@@ -199,7 +212,9 @@ export async function dischargeJourney(h) {
  assert.equal((await h.send(historyPath + '&historyEpisode=' + decoy.episodeId, undefined, priya.cookie)).value.total, 0)
  assert.deepEqual(await bytes(h, entry.url, priya.cookie), reviewedBytes)
  await h.cmd('note.addendum', { id: note.id, body: 'Later chart update: reviewed the home program by phone.' }, priya.cookie)
+ await correctProvider('Avery', 'Howard')
  assert.deepEqual(await bytes(h, entry.url, priya.cookie), reviewedBytes)
+ assert.deepEqual(await bytes(h, preview, priya.cookie), reviewedBytes)
  assert.deepEqual(await bytes(h, entry.url, h.owner), reviewedBytes)
  assert.equal((await h.send(historyPath, undefined, desk.cookie)).status, 403)
  assert.equal((await h.send(entry.url, undefined, desk.cookie)).status, 403)
