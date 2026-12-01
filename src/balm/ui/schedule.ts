@@ -144,7 +144,7 @@ export function schedule(s: any, notice: any = {}) {
   const c = s.calendar
   const intro = owner(s) ? `<p class="help">The whole clinic’s calendar. Your public booking page is <a href="/book">/book</a>; clients waiting for a time are on the <a href="/app/waitlist">Waitlist</a>.</p>`
     : desk(s) ? '<p class="help">Everyone’s calendar. Clinical notes and intake answers stay with practitioners.</p>' : '<p class="help">Your calendar.</p>'
-  const offered = c.offered ? `<div class="notice" role="status">The freed time was offered by email to ${c.offered} ${c.offered === 1 ? 'person' : 'people'} on the waitlist. The first to accept is booked.</div>` : ''
+  const offered = c.offered ? `<div class="notice" role="status">Balm started ${c.offered} waitlist ${c.offered === 1 ? 'offer' : 'offers'}. <a href="/app/waitlist">View offers and email status</a>.</div>` : ''
   const side = selectedPanel(s, c, notice) || (canBook(s) ? bookPanel(s, c, notice) : '')
   const how = `<p class="help cal-help">Times are in ${h(zoneLabel(c.zone))}. ${canBook(s) ? 'Select a visit to change it, drag it to a new time, or select an empty time to book.' : ''} Shaded times are outside the practitioner’s hours.</p>`
   return `<div class="today${side ? '' : ' single'}${c.view === 'week' ? ' week' : ''}"><div class="today-main">${heading(s, c)}${offered}${owner(s) ? setupChecklist(s) : ''}${calendarGrid(s, c)}${calendarAgenda(s, c)}${moveForm(c)}${how}${intro}</div>${side ? `<aside class="today-side">${side}</aside>` : ''}</div>`
