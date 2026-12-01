@@ -207,6 +207,131 @@ test('signed care becomes a scrubbed 837P, a payer acknowledgment and an ERA wit
   } })
 })
 
+test('INS-007: an owner matches a held 835 to a Balm claim and reconciles its original deposit exactly once', async () => {
+  await run(async h => {
+    const c = await setup(h), owner = h.owner
+    const otherPatient = await h.cmd('client.save', { firstName: 'Sofia', lastName: 'Kim', dateOfBirth: '1979-03-04' })
+    const otherPayer = await h.cmd('insurance.payer.save', { name: 'Other payer', payerId: '99999', unitMethod: 'cms', fees: [] })
+    const claim = await h.cmd('insurance.claim.prepare', { appointmentId: c.appointmentId, policyId: c.policy.id })
+    const batch = await h.cmd('insurance.batch.prepare', { claimIds: [claim.id] })
+    assert.equal((await h.send('/api/balm/insurance/837P/' + batch.id, undefined, owner)).status, 200)
+
+    const heldEra = async (trace, first, last, { payerLoopSegment = 'N1*PR*AETNA*XV*60054', member = '', extra = [] } = {}) => {
+      const body = (await fixture('835-paid.x12', { CLAIM: 'UNKNOWN-' + trace }))
+        .replace('EFTPAID001', trace).replace('N1*PR*AETNA*XV*60054', payerLoopSegment)
+      const segments = [`NM1*QC*1*${last}*${first}${member ? `****MI*${member}` : ''}`, ...extra, `DTM*232*${c.serviceDate.replaceAll('-', '')}`]
+      return body.replace('~SE*9*', `~${segments.join('~')}~SE*${9 + segments.length}*`)
+    }
+    const x12 = await heldEra('EFT-HELD', 'MAYA', 'LEE', { payerLoopSegment: 'N1*PR*AETNA', member: 'MEMBER123' })
+    assert.equal((await h.cmd('insurance.remittance.import', { payerId: otherPayer.id, x12 }, owner, 400)).code, 'remittance_payer_does_not_match')
+    const wrongPatient = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-PATIENT', 'SOFIA', 'KIM') }, owner)
+    const wrongPayer = await h.cmd('insurance.remittance.import', { payerId: otherPayer.id, x12: await heldEra('EFT-OTHER-PAYER', 'MAYA', 'LEE', { payerLoopSegment: 'N1*PR*OTHER PAYER*XV*99999' }) }, owner)
+    const wrongMember = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-MEMBER', 'MAYA', 'LEE', { member: 'MEMBER999' }) }, owner)
+    const wrongSubscriber = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-OTHER-SUBSCRIBER', 'MAYA', 'LEE', { extra: ['NM1*IL*1*LEE*MAYA****MI*MEMBER999'] }) }, owner)
+    const wrongPayee = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: (await heldEra('EFT-OTHER-PAYEE', 'MAYA', 'LEE', { member: 'MEMBER123' })).replace('XX*1234567893', 'XX*1999999997') }, owner)
+    const inconsistentDates = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await heldEra('EFT-MULTIPLE-DATES', 'MAYA', 'LEE', { extra: ['DTM*233*20000101'] }) }, owner)
+    const imported = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12 }, owner)
+    const id = imported.claims[0].id, selection = { id, claimId: claim.id, attest: true }
+    assert.equal(imported.claims[0].suspense, true)
+    const earlier = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    await h.db.batch([
+      h.db.prepare('UPDATE bm_insurance_imports SET imported_at=? WHERE id=?').bind(earlier, imported.id),
+      h.db.prepare('UPDATE bm_remittance_suspense SET created_at=? WHERE id=?').bind(earlier, id),
+    ])
+
+    const amounts = async clientId => {
+      const file = await patientFile(h, clientId), ledger = file.billing.ledger
+      const current = file.insurance.claims.find(q => q.id === claim.id)
+      return { status: current?.status, payerPaid: current?.payer_paid_cents, payments: ledger.paymentsCents,
+        adjustments: ledger.adjustmentsCents, patientBalance: ledger.patientBalanceCents, balance: ledger.balanceCents }
+    }
+    const runout = () => h.cmd('insurance.runout.read', {}, owner)
+    const financialReport = async (from = '', to = from) => {
+      const response = await h.send('/api/balm/reports/financial' + (from ? `?from=${from}&to=${to}` : ''), undefined, owner)
+      assert.equal(response.status, 200, response.text)
+      return response.value
+    }
+    const depositReport = report => report.deposits.rows.find(d => d.reference === 'EFT-HELD')
+    const { timeZone, to: postingDay } = await financialReport()
+    const originalDay = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' }).format(new Date(earlier))
+    const before = await amounts(c.patient.id), otherBefore = await amounts(otherPatient.id), held = await runout()
+    const priorDeposit = depositReport(await financialReport(originalDay, postingDay))
+    assert.deepEqual(before, { status: 'exported', payerPaid: 0, payments: 0, adjustments: 0, patientBalance: 0, balance: 9500 })
+    assert.deepEqual(held.deposits.find(d => d.id === imported.id), { id: imported.id, trace: 'EFT-HELD', depositCents: 6000, nativeCents: 0, migratedCents: 0, suspenseCents: 6000 })
+    assert.equal(priorDeposit.unpostedCents, 6000)
+
+    const screen = await h.send('/app/insurance', undefined, owner)
+    assert.equal(screen.status, 200)
+    assert.match(screen.text, /Unmatched remittances/)
+    assert.match(screen.text, /835 deposit EFT-HELD · total \$60\.00/)
+    assert.match(screen.text, /Patient MAYA LEE/)
+    assert.match(screen.text, new RegExp(`<option value="${claim.id}"`))
+    const review = (await h.state(owner)).insurance.remittanceReview
+    assert.deepEqual(review.filter(row => row.candidates.length).map(row => row.id), [id])
+    assert.doesNotMatch(JSON.stringify(review), /MEMBER123|MEMBER999/)
+    assert.equal((await h.state(c.biller.cookie)).insurance.remittanceReview, null)
+    assert.doesNotMatch((await h.send('/app/insurance', undefined, c.biller.cookie)).text, /UNKNOWN-EFT-HELD|Match and post to Balm claim/)
+    await h.cmd('insurance.remittance.resolve', selection, c.biller.cookie, 403)
+    await h.cmd('insurance.remittance.resolve', { ...selection, attest: false }, owner, 400)
+    const failedPayer = await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPayer.claims[0].id }, owner, 400)
+    assert.equal(failedPayer.code, 'remittance_claim_payer_does_not_match')
+    const failedPatient = await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPatient.claims[0].id }, owner, 409)
+    assert.equal(failedPatient.code, 'remittance_claim_patient_does_not_match')
+    for (const conflict of [wrongMember, wrongSubscriber]) {
+      assert.equal((await h.cmd('insurance.remittance.resolve', { ...selection, id: conflict.claims[0].id }, owner, 409)).code, 'remittance_claim_patient_does_not_match')
+    }
+    assert.equal((await h.cmd('insurance.remittance.resolve', { ...selection, id: inconsistentDates.claims[0].id }, owner, 409)).code, 'remittance_claim_service_or_charge_does_not_match')
+    assert.equal((await h.cmd('insurance.remittance.resolve', { ...selection, id: wrongPayee.claims[0].id }, owner, 400)).code, 'remittance_claim_payee_does_not_match')
+    assert.deepEqual((await runout()).deposits, held.deposits)
+    assert.deepEqual((await runout()).suspense, held.suspense)
+    assert.deepEqual(await amounts(c.patient.id), before)
+    assert.deepEqual(await amounts(otherPatient.id), otherBefore)
+
+    if (process.env.BALM_UI_SCREENSHOTS) {
+      const { viewportProof } = await import('./viewport-proof.mjs')
+      await viewportProof(h, [{ name: 'INS-007-held-835', path: '/app/insurance', cookie: owner, selector: '#unmatched-remittances',
+        interact: async ({ page }) => {
+          const form = page.getByRole('button', { name: 'Match and post to Balm claim' })
+          assert.equal(await form.count(), 1)
+          await page.getByLabel('Reviewed Balm claim').selectOption(claim.id)
+          await page.getByLabel('I checked the payer, patient, service date and amounts against the original remittance.').check()
+        } }])
+    }
+
+    const submit = () => h.form('/app/action?name=insurance.remittance.resolve&returnTo=%2Fapp%2Finsurance', { ...selection, attest: 'on' }, owner)
+    const submissions = await Promise.all([submit(), submit()])
+    assert.deepEqual(submissions.map(response => response.status).sort(), [303, 409])
+    const posted = submissions.find(response => response.status === 303)
+    assert.equal(posted.location, '/app/insurance')
+    const state = await runout(), deposit = state.deposits.find(d => d.id === imported.id)
+    assert.deepEqual(state.suspense, held.suspense.filter(q => q.id !== id))
+    assert.deepEqual(deposit, { id: imported.id, trace: 'EFT-HELD', depositCents: 6000, nativeCents: 6000, migratedCents: 0, suspenseCents: 0 })
+    assert.deepEqual(state.deposits.filter(d => d.id !== imported.id), held.deposits.filter(d => d.id !== imported.id))
+    const after = { status: 'paid', payerPaid: 6000, payments: 6000, adjustments: 2000, patientBalance: 1500, balance: 1500 }
+    assert.deepEqual(await amounts(c.patient.id), after)
+    const updatedDeposit = depositReport(await financialReport(originalDay, postingDay))
+    assert.equal(updatedDeposit.date, priorDeposit.date)
+    assert.equal(updatedDeposit.receivedCents, 6000)
+    assert.equal(updatedDeposit.postedCents, 6000)
+    assert.equal(updatedDeposit.unpostedCents, 0)
+    const onDepositDay = await financialReport(originalDay), onPostingDay = await financialReport(postingDay)
+    assert.deepEqual(depositReport(onDepositDay), priorDeposit)
+    assert.equal(onDepositDay.summary.insurancePaymentsCents, 0)
+    assert.equal(onDepositDay.summary.adjustmentsCents, 0)
+    assert.equal(onPostingDay.summary.insurancePaymentsCents, 6000)
+    assert.equal(onPostingDay.summary.adjustmentsCents, 2000)
+    const updatedPage = await h.send(posted.location, undefined, owner)
+    assert.doesNotMatch(updatedPage.text, /UNKNOWN-EFT-HELD/)
+    assert.match(updatedPage.text, /EFT-HELD · deposit \$60\.00 = Balm \$60\.00 \+ migrated \$0\.00 \+ suspense \$0\.00/)
+    await h.cmd('insurance.remittance.resolve', selection, owner, 409)
+    await h.cmd('insurance.runout.resolve', selection, owner, 409)
+    assert.equal((await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12 }, owner)).duplicate, true)
+    assert.deepEqual(await amounts(c.patient.id), after)
+    assert.deepEqual(await amounts(otherPatient.id), otherBefore)
+    assert.deepEqual((await runout()).deposits, state.deposits)
+  }, { browserHttps: !!process.env.BALM_UI_SCREENSHOTS })
+})
+
 test('a payer denial lands with its reason and fix, and the clinician can draft an appeal and correct the claim', async () => {
   await run(async h => {
     const c = await setup(h)
@@ -812,7 +937,10 @@ test('MOVE-007: reviewed aging and mixed 835 retain migrated payments and unmatc
   await h.cmd('insurance.runout.close',{attest:true},owner,409)
   const screen=await h.send('/app/insurance',undefined,owner);assert.match(screen.text,/Unmatched remittances/);assert.match(screen.text,/synthetic-balm-206/)
   const deskState=await h.state(c.biller.cookie);assert.equal(deskState.insurance.runout,null)
-  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'MOVE-007-mixed-835',path:'/app/insurance',cookie:owner,selector:'#runout',open:'Migrated claims'}])}
+  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[
+   {name:'MOVE-007-runout',path:'/app/insurance',cookie:owner,selector:'#runout',open:'Migrated claims'},
+   {name:'MOVE-007-mixed-835',path:'/app/insurance',cookie:owner,selector:'#unmatched-remittances'},
+  ])}
   // Later reviewed source aging can identify the suspense claim without replaying the original deposit.
   const secondCsv=csvHeader+`synthetic-balm-208,${c.patient.id},${c.payer.id},synthetic-balm-209,synthetic-balm-207,${c.serviceDate},40.00,40.00,open\n`
   const second={source:input.source,csv:secondCsv},secondPreview=await h.cmd('insurance.runout.preview',second,owner)
@@ -893,7 +1021,9 @@ test('MOVE-007: a scanned paper EOB closes one mixed native, legacy and unmatche
   assert.equal((await h.send('/api/balm/insurance/eob/'+paper.id,undefined,c.biller.cookie)).status,403)
   assert.equal((await h.state(c.biller.cookie)).insurance.manualPayers.some(b=>b.id===paper.id),false)
   const original=await h.send('/api/balm/insurance/eob/'+paper.id,undefined,owner);assert.equal(original.status,200);assert.match(original.text,/synthetic-balm-246 original paper EOB/)
-  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'MOVE-007-paper-suspense',path:'/app/insurance',cookie:owner,selector:'#runout'},{name:'MOVE-007-paper-deposit',path:'/app/insurance',cookie:owner,selector:'#payer-batch-'+paper.id}])}
+  const screen=await h.send('/app/insurance',undefined,owner)
+  assert.match(screen.text,/Paper EOB · Patient control synthetic-balm-247/)
+  if(process.env.BALM_UI_SCREENSHOTS){const {viewportProof}=await import('./viewport-proof.mjs');await viewportProof(h,[{name:'MOVE-007-paper-suspense',path:'/app/insurance',cookie:owner,selector:'#unmatched-remittances'},{name:'MOVE-007-paper-deposit',path:'/app/insurance',cookie:owner,selector:'#payer-batch-'+paper.id}])}
  },{browserHttps:!!process.env.BALM_UI_SCREENSHOTS})
 })
 

@@ -65,7 +65,7 @@ export async function eligibility(db: D1Database, client: Data, policy: Data | n
   if(await one(db,"SELECT t.payment_id FROM bm_terminal_payments t JOIN bm_card_payments p ON p.id=t.payment_id WHERE p.client_id=? AND t.state NOT IN ('succeeded','canceled')",client.id))reasons.push('terminal_payment_outcome_pending')
   if(await one(db,'SELECT id FROM bm_finance_sources WHERE client_id=?',client.id))reasons.push('finance_reconciliation_review_pending')
   if(await one(db,'SELECT id FROM bm_finance_observations WHERE client_id=?',client.id))reasons.push('finance_reconciliation_review_pending')
-  if(await one(db,'SELECT 1 FROM bm_remittance_suspense WHERE resolved_claim IS NULL LIMIT 1'))reasons.push('unmatched_remittance_identity_review_required')
+  if(await one(db,'SELECT 1 FROM bm_remittance_suspense WHERE resolved_claim IS NULL AND resolved_native_claim IS NULL LIMIT 1'))reasons.push('unmatched_remittance_identity_review_required')
   if (!applied?.resolved) reasons.push('state_rule_requires_review')
   if (!client.date_of_birth) reasons.push('date_of_birth_required')
   if (!lastTreatment) reasons.push('last_treatment_unknown')

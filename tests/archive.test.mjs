@@ -18,7 +18,7 @@ import { getPlatformProxy } from 'wrangler'
 import { harness } from './harness.mjs'
 import { mriUpload, mriReport, signedPlanFixture } from './chart-document-fixtures.mjs'
 import { modelEdge } from './defensibility-clinic.mjs'
-import { clinic, pastVisit, slots, bookOnline } from './clinic.mjs'
+import { clinic, pastVisit, slots, bookOnline, visitDate } from './clinic.mjs'
 import { fakeProviders } from './fakes/stripe.mjs'
 import { checkInResponsibilityJourney } from './card-payments-journey.mjs'
 import { fakeBucket } from './fakes/s3.mjs'
@@ -1262,6 +1262,54 @@ test('HIPAA-001: public CLI archive restores the readiness review and complete B
   assert.equal(modeAudit.subject_id,current.id,'the old activation audit remains evidence only')
   const audits=(await h.db.prepare("SELECT action FROM bm_audit WHERE action LIKE 'readiness.%'").all()).results.map(r=>r.action)
   assert.ok(audits.includes('readiness.recorded')&&audits.includes('readiness.baa_recorded')&&audits.includes('readiness.baa_revoked'))
+ }finally{if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
+})
+
+test('INS-007: resolved and still-held lines from one deposit survive public CLI archive round trip', {timeout:600_000},async()=>{
+ const {denialFixture}=await import('./denial-resolver-journey.mjs')
+ const temporary=await mkdtemp(join(tmpdir(),'balm-era-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
+ let h
+ try{
+  await checkout(source);await checkout(restored,{migrate:true})
+  h=await harness({root:source,migrate:true})
+  const {payer,patient,visit,claim}=await denialFixture(h)
+  const date=(await visitDate(h,visit)).replaceAll('-','')
+  const base=(await readFile(new URL('./fixtures/insurance/835-paid.x12',import.meta.url),'utf8')).trim()
+  const [header,tail]=base.replace('BPR*I*60*','BPR*I*120*').split('CLP*')
+  const [line]=tail.split('SE*')
+  const posted=line.replace('{{CLAIM}}','LEGACY-PAID')+`NM1*QC*1*DENIAL*SYNTHETIC****MI*synthetic-balm-1~DTM*232*${date}~`
+  const pending=line.replace('{{CLAIM}}','STILL-HELD')+`NM1*QC*1*DENIAL*SYNTHETIC****MI*OTHER-MEMBER~DTM*232*${date}~`
+  const x12=`${header}CLP*${posted}CLP*${pending}SE*16*0001~`
+  const imported=await h.cmd('insurance.remittance.import',{payerId:payer.id,x12})
+  const [matched,held]=imported.claims
+  assert.equal(matched.suspense,true);assert.equal(held.suspense,true)
+  const selection={id:matched.id,claimId:claim.id,attest:true}
+  await h.cmd('insurance.remittance.resolve',selection)
+  const runout=await h.cmd('insurance.runout.read',{})
+  assert.deepEqual(runout.deposits,[{id:imported.id,trace:'EFTPAID001',depositCents:12000,nativeCents:6000,migratedCents:0,suspenseCents:6000}])
+  const suspenseRows=async()=> (await h.db.prepare('SELECT * FROM bm_remittance_suspense WHERE import_id=? ORDER BY patient_control').bind(imported.id).all()).results
+  const originals=await suspenseRows()
+  assert.equal(originals[0].resolved_native_claim,claim.id)
+  assert.equal(originals[1].resolved_native_claim,null)
+  assert.equal(JSON.parse(originals[0].detail).patient.memberId,'synthetic-balm-1')
+  assert.deepEqual(JSON.parse(originals[0].detail).payeeNpis,['1234567893'])
+  const identity={auth:h.auth,owner:h.owner}
+  await h.close();h=null
+  const archive=join(temporary,'era.rer'),reexport=join(temporary,'restored.rer')
+  await command(source,['export','--output',archive,'--no-queue'])
+  await command(restored,['import','--input',archive,'--yes','--no-queue'])
+  await command(restored,['export','--output',reexport,'--no-queue'])
+  assert.deepEqual(archiveRows(await readFile(reexport,'utf8')),archiveRows(await readFile(archive,'utf8')))
+  h=await harness({root:restored,...identity})
+  const owner=await h.signIn(h.auth.OWNER_EMAIL)
+  assert.deepEqual(await suspenseRows(),originals)
+  assert.deepEqual(await h.cmd('insurance.runout.read',{},owner),runout)
+  const file=(await h.send('/api/balm/clients/'+patient.id,undefined,owner)).value
+  assert.equal(file.insurance.claims.find(row=>row.id===claim.id).payer_paid_cents,6000)
+  assert.equal(file.billing.ledger.patientBalanceCents,1500)
+  await h.cmd('insurance.remittance.resolve',selection,owner,409)
+  await h.cmd('insurance.remittance.resolve',{...selection,id:held.id},owner,409)
+  assert.deepEqual(await h.cmd('insurance.runout.read',{},owner),runout)
  }finally{if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
 

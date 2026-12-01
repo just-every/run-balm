@@ -27,7 +27,7 @@ export async function accountingSources(db: D1Database, date: string): Promise<A
           AND (SELECT COUNT(*) FROM bm_audit a WHERE a.subject_id=i.id AND a.action='invoice.voided')<>1)`),
     timed(`SELECT 'accounting_remittance_suspense_requires_resolution_history' AS code
       WHERE EXISTS(SELECT 1 FROM (
-        SELECT s.created_at FROM bm_remittance_suspense s WHERE s.paid_cents<>0
+        SELECT s.created_at FROM bm_remittance_suspense s WHERE s.paid_cents<>0 AND s.resolved_native_claim IS NULL
         UNION ALL SELECT r.created_at FROM bm_runout_postings r JOIN bm_remittance_suspense s
           ON s.resolved_claim=r.migrated_id AND (s.import_id=r.import_id OR s.paper_batch_id=r.paper_batch_id)
           WHERE s.paid_cents<>0) WHERE created_at>=? AND created_at<?)`),

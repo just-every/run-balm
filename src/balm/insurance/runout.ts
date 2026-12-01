@@ -6,6 +6,8 @@ import {readCsv} from '../movein/formats/reader'
 import {cents} from './x12'
 import type {RemitClaim} from './remittance-parser'
 
+export const unresolvedRemittance='q.resolved_claim IS NULL AND q.resolved_native_claim IS NULL'
+
 const headings=['Source claim','Patient ID','Payer ID','Patient control','Payer control','Service date','Billed','Balance','Status']
 const owner=(who:Actor)=>insist(who.role==='owner','runout_owner_required',403)
 const openGuard=(db:D1Database)=>guard(db,'NOT EXISTS(SELECT 1 FROM bm_runout_closures WHERE reopened_at IS NULL)')
@@ -39,18 +41,18 @@ export async function runoutCommand(db:D1Database,initial:Actor,name:string,inpu
   return {id:legacy.id,claimId:claim.id,frequency:'7',originalControl:legacy.payer_control,transferredCents:legacy.balance_cents}
  }
  if(name==='insurance.runout.resolve'){
-  const q=await one(db,'SELECT * FROM bm_remittance_suspense WHERE id=? AND resolved_claim IS NULL',text(input.id,'suspense',100))
+  const q=await one(db,`SELECT q.* FROM bm_remittance_suspense q WHERE q.id=? AND ${unresolvedRemittance}`,text(input.id,'suspense',100))
   insist(q,'unmatched_remittance_not_open',409)
   const claim=await one(db,'SELECT * FROM bm_migrated_claims WHERE id=? AND payer_id=?',text(input.claimId,'migrated_claim',100),q.payer_id)
   insist(claim,'migrated_claim_not_found',404)
   const r=JSON.parse(q.detail) as RemitClaim,posting=runoutPosting(db,who,claim,r,q.import_id,q.paper_batch_id)
   insist(input.attest===true||input.attest==='on','confirm_matching_original_remittance')
-  await commit(db,who,[openGuard(db),...posting.statements,stmt(db,'UPDATE bm_remittance_suspense SET resolved_claim=? WHERE id=? AND resolved_claim IS NULL',claim.id,q.id),guard(db,'changes()=1'),audit(db,who,'insurance.runout_suspense_resolved',claim.client_id,q.id)])
+  await commit(db,who,[openGuard(db),...posting.statements,stmt(db,`UPDATE bm_remittance_suspense AS q SET resolved_claim=? WHERE q.id=? AND ${unresolvedRemittance}`,claim.id,q.id),guard(db,'changes()=1'),audit(db,who,'insurance.runout_suspense_resolved',claim.client_id,q.id)])
   return {id:q.id,claimId:claim.id,resolved:true}
  }
  if(name==='insurance.runout.close'){
   insist(input.attest===true||input.attest==='on','confirm_runout_close')
-  await commit(db,who,[openGuard(db),guard(db,`NOT EXISTS(SELECT 1 FROM bm_migrated_claims WHERE balance_cents<>0) AND NOT EXISTS(SELECT 1 FROM bm_remittance_suspense WHERE resolved_claim IS NULL) AND NOT EXISTS(SELECT 1 FROM bm_migrated_claims m JOIN bm_claims c ON c.id=m.native_claim_id JOIN bm_invoices i ON i.id=c.invoice_id WHERE i.amount_cents>(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_payments WHERE invoice_id=i.id)+(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_adjustments WHERE invoice_id=i.id))`),stmt(db,'INSERT INTO bm_runout_closures(id,closed_by,closed_at) VALUES(?,?,?)',id(),who.email,now()),audit(db,who,'insurance.runout_closed',null)])
+  await commit(db,who,[openGuard(db),guard(db,`NOT EXISTS(SELECT 1 FROM bm_migrated_claims WHERE balance_cents<>0) AND NOT EXISTS(SELECT 1 FROM bm_remittance_suspense q WHERE ${unresolvedRemittance}) AND NOT EXISTS(SELECT 1 FROM bm_migrated_claims m JOIN bm_claims c ON c.id=m.native_claim_id JOIN bm_invoices i ON i.id=c.invoice_id WHERE i.amount_cents>(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_payments WHERE invoice_id=i.id)+(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_adjustments WHERE invoice_id=i.id))`),stmt(db,'INSERT INTO bm_runout_closures(id,closed_by,closed_at) VALUES(?,?,?)',id(),who.email,now()),audit(db,who,'insurance.runout_closed',null)])
   return {closed:true}
  }
  insist(['insurance.runout.preview','insurance.runout.apply'].includes(name),'unknown_runout_command',404)
@@ -106,12 +108,12 @@ export async function runoutState(db:D1Database,who:Actor){
   const carried=await one(db,`SELECT MAX(0,i.amount_cents-(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_payments WHERE invoice_id=i.id)-(SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_adjustments WHERE invoice_id=i.id)) AS cents FROM bm_claims c JOIN bm_invoices i ON i.id=c.invoice_id WHERE c.id=?`,c.native_claim_id)
   c.balance_cents=carried?.cents??c.transferred_cents
  }
- const suspense=await rows(db,`SELECT q.id,q.import_id,q.patient_control,q.paid_cents,q.reason,p.name AS payer,q.payer_id FROM bm_remittance_suspense q JOIN bm_payers p ON p.id=q.payer_id WHERE q.resolved_claim IS NULL ORDER BY q.created_at,q.id`)
+ const suspense=await rows(db,`SELECT q.id,q.import_id,q.patient_control,q.paid_cents,q.reason,p.name AS payer,q.payer_id FROM bm_remittance_suspense q JOIN bm_payers p ON p.id=q.payer_id WHERE ${unresolvedRemittance} ORDER BY q.created_at,q.id`)
  const totals=claims.reduce((t,r)=>{t.importedCents+=r.initial_cents;t.remainingCents+=r.balance_cents;const bucket=r.age_days<=30?'0-30':r.age_days<=60?'31-60':r.age_days<=90?'61-90':'91+';const key=r.payer+' / '+bucket;t.byPayerAge[key]=(t.byPayerAge[key]??0)+r.balance_cents;return t},{importedCents:0,remainingCents:0,byPayerAge:{} as Record<string,number>})
  const posted=await one(db,'SELECT COALESCE(SUM(paid_cents),0) AS paidCents,COALESCE(SUM(adjustment_cents),0) AS adjustmentCents FROM bm_runout_postings')
  const carried=await one(db,`SELECT COALESCE(SUM((SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_payments WHERE invoice_id=c.invoice_id)),0) AS paid,COALESCE(SUM((SELECT COALESCE(SUM(amount_cents),0) FROM bm_invoice_adjustments WHERE invoice_id=c.invoice_id AND reason<>'Incumbent amount settled before cutover')),0) AS adjusted FROM bm_migrated_claims m JOIN bm_claims c ON c.id=m.native_claim_id`)
  posted!.paidCents+=carried!.paid;posted!.adjustmentCents+=carried!.adjusted
- const deposits=await rows(db,`SELECT i.id,i.trace,i.amount_cents AS depositCents,d.native_cents AS nativeCents,(SELECT COALESCE(SUM(paid_cents),0) FROM bm_runout_postings WHERE import_id=i.id) AS migratedCents,(SELECT COALESCE(SUM(paid_cents),0) FROM bm_remittance_suspense WHERE import_id=i.id AND resolved_claim IS NULL) AS suspenseCents FROM bm_insurance_imports i JOIN bm_runout_deposits d ON d.import_id=i.id WHERE i.kind='835' ORDER BY i.imported_at DESC LIMIT 100`)
+ const deposits=await rows(db,`SELECT i.id,i.trace,i.amount_cents AS depositCents,d.native_cents AS nativeCents,(SELECT COALESCE(SUM(paid_cents),0) FROM bm_runout_postings WHERE import_id=i.id) AS migratedCents,(SELECT COALESCE(SUM(paid_cents),0) FROM bm_remittance_suspense q WHERE q.import_id=i.id AND ${unresolvedRemittance}) AS suspenseCents FROM bm_insurance_imports i JOIN bm_runout_deposits d ON d.import_id=i.id WHERE i.kind='835' ORDER BY i.imported_at DESC LIMIT 100`)
  await commit(db,who,[...claims.flatMap(c=>[clientGuard(db,who,c.client_id),audit(db,who,'insurance.runout_read',c.client_id,c.id)]),audit(db,who,'insurance.suspense_read',null)])
  return {claims,suspense,totals,posted,deposits,closed:!!await one(db,'SELECT 1 FROM bm_runout_closures WHERE reopened_at IS NULL')}
 }
