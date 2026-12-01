@@ -183,6 +183,7 @@ test('HIPAA-003: public CLI archive round trip preserves disclosures recorded be
     let original, patient
     const identity={auth:old.auth,owner:old.owner}
     try {
+      await old.cmd('settings.save',{clinicName:'Historical archive clinic',timeZone:'America/Chicago'})
       patient=await old.cmd('client.save',{firstName:'Historical',lastName:'Disclosure'})
       original={id:crypto.randomUUID(),client_id:patient.id,recipient:'Historical attorney',purpose:'Patient request',basis:'Written authorization',records:'Signed evaluation',released_at:'2001-01-02T12:00:00.000Z',recorded_at:'2001-01-03T14:00:00.000Z',recorded_by:old.auth.OWNER_EMAIL}
       await old.db.prepare('INSERT INTO bm_disclosures VALUES(?,?,?,?,?,?,?,?,?)').bind(...Object.values(original)).run()
