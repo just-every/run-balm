@@ -903,6 +903,12 @@
     },
     {
       "binding": "DB",
+      "name": "0143_balm_payment_webhooks.sql",
+      "sha256": "5b61b5f6430c7e00f7578d343ddb1c60b5e13675efaa392041989bb590529855",
+      "sql": "-- Preserve booking-only consent and the existing booking and delivery history.\nALTER TABLE bm_integration_hooks ADD COLUMN event_type TEXT NOT NULL DEFAULT 'appointment.booked'\n CHECK(event_type IN ('appointment.booked','payment.posted'));\n\n-- NULL identifies the existing booking events. Recorded invoice payments already\n-- have an appointment through their invoice and share the same event custody.\nALTER TABLE bm_integration_events ADD COLUMN payment_id TEXT REFERENCES bm_payments(id);\nCREATE UNIQUE INDEX bm_integration_payment_event ON bm_integration_events(payment_id) WHERE payment_id IS NOT NULL;\n"
+    },
+    {
+      "binding": "DB",
       "name": "0143_balm_referral_faxes.sql",
       "sha256": "e5b78e90f093d342a168dd3c5fac05e551dd22d4b22aef286c49ef2005cac7bb",
       "sql": "-- One immutable original per referral, kept under the chart document's retention rules.\nALTER TABLE bm_chart_documents ADD COLUMN referral_id TEXT REFERENCES bm_referrals(id);\nCREATE UNIQUE INDEX bm_chart_documents_referral ON bm_chart_documents(referral_id) WHERE referral_id IS NOT NULL;\nCREATE TRIGGER bm_chart_document_referral_patient BEFORE INSERT ON bm_chart_documents\n WHEN NEW.referral_id IS NOT NULL AND (\n  NEW.document_type <> 'referral' OR NEW.mime <> 'application/pdf' OR\n  NOT EXISTS(SELECT 1 FROM bm_referrals WHERE id=NEW.referral_id AND client_id=NEW.client_id)\n )\n BEGIN SELECT RAISE(ABORT,'referral_document_mismatch'); END;\n\n-- A fax follows its own referral's episode, even when the episode opens later.\nDROP TRIGGER bm_episode_file_document;\nCREATE TRIGGER bm_episode_file_document AFTER INSERT ON bm_chart_documents\n WHEN NEW.referral_id IS NULL AND NOT EXISTS(SELECT 1 FROM bm_episode_records WHERE record_kind='document' AND record_id=NEW.id)\n  AND (SELECT COUNT(*) FROM bm_episodes WHERE client_id=NEW.client_id AND closed_at IS NULL)=1\n BEGIN INSERT INTO bm_episode_records(record_kind,record_id,client_id,episode_id,assigned_at,assigned_by)\n  SELECT 'document',NEW.id,client_id,id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'only open episode' FROM bm_episodes WHERE client_id=NEW.client_id AND closed_at IS NULL; END;\n"
@@ -936,6 +942,12 @@
       "name": "0144_balm_eligibility_review_items.sql",
       "sha256": "5255d86259f9275b521a8f25f4508af66b2fe2ea8be5b4d4b5dd1a05ab203013",
       "sql": "-- A due policy can need review before its 270 inquiry can be prepared.\nCREATE TABLE bm_eligibility_cohort_blockers (\n  batch_id TEXT NOT NULL REFERENCES bm_eligibility_cohorts(id),\n  policy_id TEXT NOT NULL REFERENCES bm_policies(id),\n  client_id TEXT NOT NULL REFERENCES bm_clients(id),\n  PRIMARY KEY(batch_id,policy_id)\n);\nCREATE TRIGGER bm_eligibility_cohort_blockers_epoch_insert AFTER INSERT ON bm_eligibility_cohort_blockers\nBEGIN UPDATE bm_retention_epoch SET version=version+1 WHERE id=1; END;\nCREATE TRIGGER bm_eligibility_cohort_blockers_epoch_delete AFTER DELETE ON bm_eligibility_cohort_blockers\nBEGIN UPDATE bm_retention_epoch SET version=version+1 WHERE id=1; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0144_balm_webhook_delivery_authority.sql",
+      "sha256": "f4cca8b7bb985a69b03ab594a993e4ca9e61e03f6905ad914afe02858a1ebb97",
+      "sql": "-- Keep restored event and attempt history without permitting old events to send.\nALTER TABLE bm_integration_events ADD COLUMN delivery_authority INTEGER NOT NULL DEFAULT 1\n CHECK(delivery_authority IN (0,1));\nCREATE INDEX bm_integration_event_review ON bm_integration_events(created_at DESC,id DESC)\n WHERE delivery_authority=1;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -128,6 +128,120 @@ test('booking webhooks require owner consent and explicit approval, verify raw-b
 })
 
 
+test('INTEG-001: a recorded check queues one opaque payment webhook for explicit owner approval', {timeout:120000}, async()=>{
+ const received=[]
+ const url='https://integrations.synthetic-balm.com/payments'
+ const h=await harness({outbound:async request=>{
+  received.push({url:request.url,body:await request.text(),signature:request.headers.get('balm-signature')})
+  return new Response(null,{status:204})
+ }})
+ try{
+  await h.finishSetup()
+  const {service,practitioners:[priya]}=await clinic(h)
+  const reception=await h.staff('Robin','reception')
+  const patient=await h.cmd('client.save',{firstName:'Marisol',lastName:'Diaz',email:'marisol@patient.example'})
+  const bookingHook=await h.cmd('integration.hook.create',{url:'https://integrations.synthetic-balm.com/bookings',consent:true})
+  const consent={url,eventType:'payment.posted',consent:true}
+  await h.cmd('integration.hook.create',{...consent,consent:false},h.owner,400)
+  await h.cmd('integration.hook.create',consent,reception.cookie,403)
+  const hook=await h.cmd('integration.hook.create',consent)
+
+  const visit=await pastVisit(h,patient.id,priya,service.id)
+  await h.cmd('appointment.attend',{id:visit},priya.cookie)
+  const invoice=await h.cmd('invoice.prepare',{appointmentId:visit})
+  await h.cmd('invoice.approve',{id:invoice.id})
+  const input={invoiceId:invoice.id,amountCents:3500,paymentMethod:'check',reference:'synthetic-check-601'}
+  const payment=await h.cmd('payment.record',input,reception.cookie)
+  await h.cmd('payment.record',input,reception.cookie,409)
+  await h.cmd('payment.record',{...input,amountCents:6001,reference:'synthetic-check-602'},reception.cookie,409)
+  assert.equal(received.length,0,'recording a payment does not send a webhook')
+
+  const eventId='payment:'+payment.id
+  const state=(await h.state()).integrations
+  const events=state.events.filter(event=>event.type==='payment.posted')
+  assert.equal(events.length,1)
+  assert.equal(events[0].id,eventId)
+  assert.equal(events[0].appointment_id,null)
+  assert.deepEqual(state.deliveries,[])
+  assert.equal((await h.state(reception.cookie)).integrations,null)
+
+  const lateHook=await h.cmd('integration.hook.create',consent)
+  const delivery={hookId:hook.id,eventId,confirm:true}
+  await h.cmd('integration.hook.deliver',{...delivery,hookId:lateHook.id},h.owner,404)
+  await h.cmd('integration.hook.deliver',{...delivery,hookId:bookingHook.id},h.owner,404)
+  await h.cmd('integration.hook.deliver',{...delivery,eventId:visit},h.owner,404)
+  await h.cmd('integration.hook.deliver',delivery,reception.cookie,403)
+  const key=await h.cmd('agent.create',{label:'Recorded payments',scopes:['payments.read']})
+  const headers={authorization:'Bearer '+key.token}
+  assert.equal((await h.send('/api/balm/agent/command',{name:'integration.hook.deliver',input:delivery},'',headers)).status,403)
+  const feed=await h.send('/api/balm/agent/payments',undefined,'',headers)
+  assert.equal(feed.status,200)
+  assert.deepEqual(feed.value.records.map(record=>record.id),[eventId])
+  assert.equal(received.length,0)
+
+  const page=await h.send('/app/agent',undefined,h.owner)
+  assert.equal(page.status,200)
+  assert.match(page.text,/<option value="payment.posted"[^>]*>Payment posted<\/option>/)
+  assert.match(page.text,/<button type="submit">Send approved payment notification<\/button>/)
+  assert.ok(page.text.includes(`value="${eventId}"`),'the owner can select the recorded payment event')
+  const sendPath='/app/action?name=integration.hook.deliver&returnTo=%2Fapp%2Fagent'
+  const unconfirmed=await h.form(sendPath,{hookId:hook.id,eventId},h.owner)
+  assert.equal(unconfirmed.status,400)
+  assert.equal(received.length,0)
+  const sent=await h.form(sendPath,{...delivery,confirm:'on'},h.owner)
+  assert.equal(sent.status,303)
+  assert.equal(sent.location,'/app/agent')
+
+  assert.equal(received.length,1)
+  assert.equal(received[0].url,url)
+  const {body,signature}=received[0]
+  const parts=Object.fromEntries(signature.split(',').map(value=>value.split('=')))
+  const expected=createHmac('sha256',hook.secret).update(parts.t+'.'+body).digest()
+  assert.ok(timingSafeEqual(expected,Buffer.from(parts.v1,'hex')))
+  assert.deepEqual(JSON.parse(body),{id:eventId,type:'payment.posted',createdAt:events[0].created_at,paymentId:eventId})
+
+  await h.cmd('integration.hook.deliver',delivery,h.owner,409)
+  assert.equal(received.length,1)
+  const history=(await h.state()).integrations.deliveries
+  assert.equal(history.length,1)
+  assert.equal(history[0].event_id,eventId)
+  assert.equal(history[0].outcome,'accepted')
+  const updated=await h.send('/app/agent',undefined,h.owner)
+  assert.match(updated.text,/Delivery history/)
+  assert.doesNotMatch(updated.text,/Send approved payment notification/)
+
+  const queued = []
+  for(let n=0;n<31;n++){
+   const check = await h.cmd('payment.record',{...input,amountCents:1,reference:'queue-check-'+n},reception.cookie)
+   queued.push('payment:'+check.id)
+  }
+  const latest = await h.send('/app/agent',undefined,h.owner)
+  assert.equal(latest.status,200)
+  assert.ok(latest.text.includes(`value="${queued.at(-1)}"`))
+  assert.ok(!latest.text.includes(`value="${queued[0]}"`))
+  const olderLink = latest.text.match(/href="([^"]+)">Older notifications<\/a>/)
+  assert.ok(olderLink,'the owner can reach pending payments beyond the first page')
+  const older = await h.send(olderLink[1].replaceAll('&amp;','&').split('#')[0],undefined,h.owner)
+  assert.equal(older.status,200)
+  assert.ok(older.text.includes(`value="${queued[0]}"`))
+  assert.ok(!older.text.includes(`value="${eventId}"`),'approved events stay outside the queue')
+  const request = {hookId:hook.id,eventId:queued[0],confirm:'on'}
+  const responses = await Promise.all([h.form(sendPath,request,h.owner),h.form(sendPath,request,h.owner)])
+  assert.deepEqual(responses.map(result=>result.status).sort(),[303,409])
+  assert.equal(received.length,2,'simultaneous approvals send the older event once')
+  assert.equal(JSON.parse(received[1].body).paymentId,queued[0])
+
+  const otherClinic=await harness({auth:{OWNER_EMAIL:'other-owner@clinic.example'}})
+  try{
+   const otherHook=await otherClinic.cmd('integration.hook.create',consent)
+   assert.deepEqual((await otherClinic.state()).integrations.events,[])
+   await otherClinic.cmd('integration.hook.deliver',{...delivery,hookId:otherHook.id},otherClinic.owner,404)
+   assert.equal((await otherClinic.send('/api/balm/agent/payments',undefined,'',headers)).status,401)
+   assert.equal((await h.send('/api/balm/state',undefined,otherClinic.owner)).status,401)
+  }finally{await otherClinic.close()}
+ }finally{await h.close()}
+})
+
 test('the payment scope returns one card receipt or posted external movement without duplicating its invoice allocations', {timeout:120000},async()=>{
  const {h,patient}=await portalBilling()
  try{
