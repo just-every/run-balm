@@ -102,6 +102,10 @@ test('CHART-003: a treating clinician files a signed scan on the exact plan, cle
   const legacyHistory = '/api/balm/clients/' + legacyPatient.id + '/history?historyType=signed_plan&historyEpisode='
   assert.deepEqual((await h.send(legacyHistory + 'none', undefined, filer.cookie)).value.entries.map(r => [r.id, r.episodeId]), [[legacy.documentId, '']])
   assert.equal((await h.send(legacyHistory + legacyEpisode.id, undefined, filer.cookie)).value.total, 0)
+  await h.cmd('episode.assign', { kind: 'document', recordId: legacy.documentId, episodeId: legacyEpisode.id }, h.owner, 409)
+  await h.cmd('episode.assign', { kind: 'plan', recordId: legacyPlan.id, episodeId: legacyEpisode.id }, h.owner)
+  assert.equal((await h.send(legacyHistory + 'none', undefined, filer.cookie)).value.total, 0)
+  assert.deepEqual((await h.send(legacyHistory + legacyEpisode.id, undefined, filer.cookie)).value.entries.map(r => [r.id, r.episodeId]), [[legacy.documentId, legacyEpisode.id]])
 }))
 const view = async (h, clientId, cookie) => (await h.send('/api/balm/clients/' + clientId, undefined, cookie)).value
 

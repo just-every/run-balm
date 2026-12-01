@@ -21,6 +21,8 @@ In the client's file, find the exact plan the physician signed and open **File a
 
 Balm records when the clinic certified the plan and who filed it. The **Chart history** result links the original to that plan and its episode. Filing clears the plan's pending or late item in the owner's **Daily close**. Each plan accepts one certification across the scan and private link.
 
+An older plan with no episode keeps its scan in **Not assigned to an episode**. Assigning the plan to its first episode also files the scan there.
+
 ## Signed or not, on the case
 
 The client's file shows each plan as **Plan of care signed** by the physician on the date they signed, or **Plan of care not signed yet** with who it was sent to and when. The **Schedule** shows the same line on each of the client's visits. Reception sees this status and the dates, but not the plan itself.

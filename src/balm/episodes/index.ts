@@ -54,7 +54,8 @@ export async function episodeIndex(db: D1Database, clientId: string) {
     rows(db, `SELECT record_kind,record_id,episode_id FROM bm_episode_records WHERE client_id=?
       UNION ALL
       SELECT 'document',d.id,r.episode_id FROM bm_chart_documents d JOIN bm_episode_records r
-        ON r.record_kind='plan' AND r.record_id=d.signed_plan_id WHERE d.client_id=?`, clientId, clientId),
+        ON r.record_kind='plan' AND r.record_id=d.signed_plan_id AND r.client_id=d.client_id
+      WHERE d.client_id=?`, clientId, clientId),
   ])
   const filed = new Map(links.map(l => [l.record_kind + ':' + l.record_id, l.episode_id as string]))
   return { episodes, of: (kind: EpisodeKind, recordId: string) => filed.get(kind + ':' + recordId) ?? '' }
@@ -113,15 +114,19 @@ export async function assignEpisode(db: D1Database, who: Actor, input: Data) {
     if (who.staffRole === 'reception') insist(kind === 'visit' || kind === 'authorization', 'clinical_access_required', 403)
     else insist(kind !== 'authorization' && (record.owner === null || record.owner === practitionerId(who)), 'record_not_found', 404)
   }
-  const withoutScan = "NOT EXISTS(SELECT 1 FROM bm_chart_documents WHERE signed_plan_id IS NOT NULL AND (('plan'=? AND signed_plan_id=?) OR ('document'=? AND id=?)))"
-  const scanArgs = [kind, recordId, kind, recordId]
-  insist(await one(db, 'SELECT 1 WHERE '+withoutScan, ...scanArgs), 'signed_plan_episode_is_fixed', 409)
+  // A legacy plan can gain its first episode explicitly. Its scan follows that plan.
+  const movable = `NOT EXISTS(SELECT 1 FROM bm_chart_documents d WHERE d.signed_plan_id IS NOT NULL AND
+    ((?='plan' AND d.signed_plan_id=? AND EXISTS(SELECT 1 FROM bm_episode_records r
+      WHERE r.record_kind='plan' AND r.record_id=d.signed_plan_id AND r.client_id=d.client_id))
+    OR (?='document' AND d.id=?)))`
+  const filingArgs = [kind, recordId, kind, recordId]
+  insist(await one(db, 'SELECT 1 WHERE '+movable, ...filingArgs), 'signed_plan_episode_is_fixed', 409)
   const episodeId = text(input.episodeId, 'episode', 100)
   const target = await one(db, 'SELECT id,closed_at FROM bm_episodes WHERE id=? AND client_id=?', episodeId, client.id)
   insist(target, 'episode_not_found', 404)
   insist(!target.closed_at, 'episode_not_open', 409)
   const previous = await one(db, 'SELECT episode_id FROM bm_episode_records WHERE record_kind=? AND record_id=?', kind, recordId)
-  await commit(db, who, [guard(db, withoutScan, ...scanArgs), link(db, kind, recordId, client.id as string, episodeId, who.email),
+  await commit(db, who, [guard(db, movable, ...filingArgs), link(db, kind, recordId, client.id as string, episodeId, who.email),
     audit(db, who, 'episode.assigned', client.id as string, recordId, `${kind}: ${previous?.episode_id ?? 'not assigned'} -> ${episodeId}`)])
   return { kind, recordId, episodeId }
 }

@@ -868,8 +868,10 @@ test('CHART-003: the signed scan and exact episode survive a public CLI archive 
     assert.deepEqual(history.value.entries.map(d => [d.id, d.planId, d.episodeId, d.filename]),
       [[result.documentId, c.plan.id, c.episode.id, c.attachmentName]])
     assert.deepEqual(history.value.entries, originalHistory.value.entries)
-    const audit = (await h.send(path, undefined, h.owner)).value.audit
-    assert.ok(audit.some(a => a.action === 'plan.certified' && a.subject_id === c.plan.id && a.actor_email === c.practitioners[0].email))
+    const owner = await h.signIn(h.auth.OWNER_EMAIL)
+    const ownerFile = await h.send(path, undefined, owner)
+    assert.equal(ownerFile.status, 200)
+    assert.ok(ownerFile.value.audit.some(a => a.action === 'plan.certified' && a.subject_id === c.plan.id && a.actor_email === c.practitioners[0].email))
     const download = await h.mf.dispatchFetch(h.origin + history.value.entries[0].url, { headers: { cookie: clinician } })
     assert.equal(download.status, 200)
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), c.original)

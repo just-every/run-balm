@@ -76,7 +76,7 @@ function physicianNpi(value: unknown) {
 }
 
 async function byToken(db: D1Database, link: string) {
-  const plan = await one(db, `SELECT p.*,EXISTS(SELECT 1 FROM bm_chart_documents d WHERE d.signed_plan_id=p.id) AS scan_filed
+  const plan = await one(db, `SELECT p.*,EXISTS(SELECT 1 FROM bm_chart_documents d WHERE d.signed_plan_id=p.id AND d.client_id=p.client_id) AS scan_filed
     FROM bm_plans_of_care p WHERE p.sign_token_hash=?`, await sha256(link))
   insist(plan, 'plan_not_found', 404)
   if (plan.status === 'sent' || plan.scan_filed) {
@@ -120,7 +120,7 @@ export async function certifyPlanFromScan(db: D1Database, who: Actor, input: Dat
     AND NOT EXISTS(SELECT 1 FROM bm_staff_access x WHERE x.staff_id=s.id AND x.kind IN ('assistant','student','fellow')))`
   insist(await one(db, 'SELECT 1 WHERE '+treating, clientId, practitioner), 'client_not_found', 404)
   const plan = await one(db, `SELECT p.status,p.version,r.episode_id FROM bm_plans_of_care p LEFT JOIN bm_episode_records r
-    ON r.record_kind='plan' AND r.record_id=p.id WHERE p.id=? AND p.client_id=?`, planId, clientId)
+    ON r.record_kind='plan' AND r.record_id=p.id AND r.client_id=p.client_id WHERE p.id=? AND p.client_id=?`, planId, clientId)
   insist(plan, 'plan_not_found', 404)
   insist(plan.status === 'sent', 'plan_already_signed', 409)
   const episodeId = optional(input.episodeId, 'episode', 100)
@@ -135,8 +135,8 @@ export async function certifyPlanFromScan(db: D1Database, who: Actor, input: Dat
   await commit(db, who, [
     guard(db, treating, clientId, practitioner),
     guard(db, `EXISTS(SELECT 1 FROM bm_plans_of_care WHERE ${pendingPlan} AND client_id=?)
-      AND (SELECT episode_id FROM bm_episode_records WHERE record_kind='plan' AND record_id=?) IS ?`,
-    planId, plan.version, clientId, planId, episodeId),
+      AND (SELECT episode_id FROM bm_episode_records WHERE record_kind='plan' AND record_id=? AND client_id=?) IS ?`,
+    planId, plan.version, clientId, planId, clientId, episodeId),
     stmt(db, "UPDATE bm_plans_of_care SET status='certified',certified_at=?,certifier_name=?,certifier_credentials=?,certifier_npi=?,version=version+1 WHERE id=?",
       at, name, credentials, npi, planId),
     chartDocumentWrite(db, who, clientId, upload, { title: 'Returned signed plan of care', kind: 'signed_plan', date: signedOn, search: name, signedPlanId: planId }),
@@ -150,7 +150,7 @@ export async function certifyPlanFromScan(db: D1Database, who: Actor, input: Dat
 export async function plansFor(db: D1Database, who: Actor, clientId: string) {
   const clinical = who.role === 'owner' || !!practitionerId(who)
   return (await rows(db, `SELECT p.*,d.id AS scan_id,d.document_date AS signed_on FROM bm_plans_of_care p
-    LEFT JOIN bm_chart_documents d ON d.signed_plan_id=p.id WHERE p.client_id=? ORDER BY p.created_at DESC`, clientId)).map(p => ({
+    LEFT JOIN bm_chart_documents d ON d.signed_plan_id=p.id AND d.client_id=p.client_id WHERE p.client_id=? ORDER BY p.created_at DESC`, clientId)).map(p => ({
     id: p.id, authorId: p.author_id, status: p.status, sentAt: p.sent_at, createdAt: p.created_at, physicianName: p.physician_name, physicianEmail: p.physician_email,
     certifiedAt: p.certified_at, certifierName: p.certifier_name, certifierCredentials: p.certifier_credentials, certifierNpi: p.certifier_npi,
     signedOn: p.signed_on, signedScanId: clinical ? p.scan_id : null,
