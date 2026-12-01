@@ -2,7 +2,7 @@ import { one, sha256 } from '../domain/model'
 import { ledger } from '../payments/ledger'
 import { MAX_PLAN_CHARGE_CENTS, MIN_PLAN_CHARGE_CENTS } from '../payments/plan-balance'
 
-export const stalePaymentPlanDraft = 'The payment plan draft is no longer current. Open Cases for a fresh proposal.'
+export const stalePaymentPlanDraft = 'The payment plan draft is no longer current.'
 
 /** A proposal for the patient account's posted balance. The card runner caps the last charge at what is left. */
 export async function proposePaymentPlan(caseId: string, clientId: string, balanceCents: number) {

@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5047a78fd2b2179e837a7acb31833a4c211ae62e68fedde320281e5abba6b705",
+      "sha256": "f39d5a17a768ade6535bd7ff263454e6218e4671fd9627d5ef53e35438942760",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e60b9d3491bed72110012ffd144f6f5bc6bb38384cb96a8a494047a3e2f7ed45",
+      "sha256": "b3d7c3453785dc6b9d70d9d73f61c6560d18d66fe0ce4821f21e0e6d5a178f4e",
       "executable": false
     },
     "DEMO.md": {
@@ -198,11 +198,11 @@
       "executable": false
     },
     "docs/cases.md": {
-      "sha256": "79636be04a2a4b58af8d50f63c46d9d2eb05a67ca4e8ae185e247bcc93642a5f",
+      "sha256": "66f39ad6600388b3607b673cc514e9d8cfc11cabc28ebd5e8dca0b2a495d534d",
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "9fcb26438458705323a35a4d1a708ee7d11d27a394562b6390be3e31c95a6fdc",
+      "sha256": "7623f6cc8fcbe47c3b2f55d01f0c5bcd2d6e492f7054a0cd635725d4e3a4ca0b",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -1546,7 +1546,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "0d180459579da3e7100d21fe97e494b8a95ba9d562821d6b19495753b3a99b5c",
+      "sha256": "fb6df62c24bce40dbd4300178f0baff183a97d673a07bcbb0246ef47a173645c",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -2438,7 +2438,7 @@
       "executable": false
     },
     "src/balm/cases/payment-plan.ts": {
-      "sha256": "8d73d9e839606014174172ddc4f4c255561a123ffa73077506af8db3553ce791",
+      "sha256": "15f4f41c46432012a9d7636de885cefd7073aca6efd266185390d9c61c43a6b6",
       "executable": false
     },
     "src/balm/cases/stages.ts": {
@@ -3890,7 +3890,7 @@
       "executable": false
     },
     "src/balm/ui/payment-plans.ts": {
-      "sha256": "2fc753b8fb19d263b84b6efa1445eda8b412975b95c0d114c0fcca4247f8eda6",
+      "sha256": "195e8e078a6a3879650c04f26b6b1975b7c2989e2e14bd981232bc2d4fd76857",
       "executable": false
     },
     "src/balm/ui/payments-style.ts": {
@@ -6494,7 +6494,7 @@
       "executable": false
     },
     "src/site/landing/sections/CaseAgent.tsx": {
-      "sha256": "fad5cae42981483f1e75c74e563f437339c9bf81f38bc7316d6ce928d69b008b",
+      "sha256": "6ea4e6b3c366221eaae060f9cf53c00812463bd035b5a2f66cc8978a87124cb5",
       "executable": false
     },
     "src/site/landing/sections/Closing.tsx": {

@@ -28,7 +28,7 @@ export function clientPaymentPlans(s: any, f: any) {
   const draft: PaymentPlanDraft | null | undefined = f.paymentPlanDraft
   const active = b.plans?.some((p: any) => p.status === 'active')
   const proposal = draft === undefined ? '' : !draft || active
-    ? `<p class="notice" role="status">${h(stalePaymentPlanDraft)} <a href="/app/cases">Cases</a></p>`
+    ? `<p class="notice" role="status">${h(stalePaymentPlanDraft)} <a href="/app/cases">Get a fresh proposal in Cases</a>.</p>`
     : `<p>${proposedTerms(draft)}</p>${!b.card || b.stripe.block ? '<p>A connected Stripe account and a saved card are required to create a payment plan.</p>' : ''}`
   const draftFields = draft ? hidden('casePlan', draft.caseId) + hidden('planDraft', draft.digest) : ''
   const create = !active && b.card && !b.stripe.block && b.ledger.patientBalanceCents > 0

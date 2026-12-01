@@ -9,7 +9,7 @@ import {parseContract} from '../src/base/seed-contract.mjs'
 
 
 const [mode='check',...requested]=process.argv.slice(2)
-const ids=[...new Set(['INS-011','INS-006','AGENT-002','AGENT-009','AGENT-010','AGENT-007','INS-002','AGENT-005','HIPAA-005','SCHED-005','REPORT-003','PAY-003','PAY-002','PAY-008','AGENT-004','MOVE-006','COMM-002',...requested.filter(id=>!['CHART-011','COMM-003'].includes(id)&&!id.startsWith('BASE-AGENT-'))])]
+const ids=[...new Set(['AGENT-001','INS-011','INS-006','AGENT-002','AGENT-009','AGENT-010','AGENT-007','INS-002','AGENT-005','HIPAA-005','SCHED-005','REPORT-003','PAY-003','PAY-002','PAY-008','AGENT-004','MOVE-006','COMM-002',...requested.filter(id=>!['CHART-011','COMM-003'].includes(id)&&!id.startsWith('BASE-AGENT-'))])]
 assert.ok(['write','check'].includes(mode)&&ids.length,'Usage: contract-docs.mjs write|check CLAUSE...')
 const source=readFileSync('CONTRACT.md','utf8')
 const rows=source.split('\n').filter(line=>/^\| `[A-Z][A-Z0-9-]+` \|/.test(line)).map(line=>{const cells=line.split('|').slice(1,-1).map(cell=>cell.trim());return [line,cells[0].replaceAll('`',''),...cells.slice(1)]}).filter(row=>['published','target','push-further'].includes(row[3])&&['done','partial','missing'].includes(row[4]))
@@ -43,6 +43,9 @@ const projections=ids.map(id=>{
  return row[0]
 })
 let claims=readFileSync('docs/CLAIMS.md','utf8')
+const paymentPlanClaim = contract.match(/^\| 58 \| ([^|]+) \| `AGENT-001`, `PAY-006` \| (?:done|partial|missing) \|$/m)
+assert.ok(paymentPlanClaim, 'The case agent payment plan homepage claim is missing')
+claims = claims.replace(/^\| 46 \| The case agent \|.*$/m, () => `| 46 | The case agent | ${paymentPlanClaim[1].trim()} | partly | AGENT-001's payment plan draft cites the posted balance and opens the PAY-006 authorization form with two installments. A new payment invalidates the draft, and opening it creates no charge or message (\`tests/cases.test.mjs\`). Card plan creation requires Stripe and a saved card. |`)
 const start='<!-- contract-generated:start -->',end='<!-- contract-generated:end -->'
 const generated=start+'\n## Generated clause status\n\nProduct status derived from CONTRACT.md; homepage claims above retain their own scope.\n\n| Clause | Title | Kind | Status | Evidence | Gap |\n| --- | --- | --- | --- | --- | --- |\n'+projections.join('\n')+'\n'+end
 claims=claims.includes(start)?claims.replace(new RegExp(start+'[\\s\\S]*?'+end),()=>generated):claims.trimEnd()+'\n\n'+generated+'\n'

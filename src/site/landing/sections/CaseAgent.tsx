@@ -15,18 +15,17 @@ const ITEMS: { date: string; title: ReactNode; lines: Line[] }[] = [
     { icon: 'send', tone: 'sage', text: <>Sent via Availity · Apr 7 · Maria G., billing</> },
     { icon: 'shieldCheck', tone: 'sage', text: <>Aetna approved 4 visits · Apr 13</>, done: true },
   ] },
-  { date: 'Mar 24', title: <>$86.40 split in two · first $43.20 paid by text</>, lines: [
-    { icon: 'doc', tone: 'sky', text: <>Deductible from the Mar 10 claim</>, cite: 'ERA · Mar 23' },
-    { icon: 'dollar', tone: 'sage', text: <>Paid · card ending {patient.card}</>, done: true },
+  { date: 'Mar 24', title: <>Payment plan draft for $86.40</>, lines: [
+    { icon: 'doc', tone: 'sky', text: <>Two monthly installments of $43.20</>, cite: 'Posted patient balance' },
+    { icon: 'user', tone: 'lilac', text: <>Ready for staff to review with the patient</> },
   ] },
 ]
 
-/** 06: the case agent's log on Ana's case, newest first, every entry finished and citing the note it read; a biller
- * pressed Send on each (CONTRACT AGENT-004). */
+/** The case agent's log on Ana's case, with cited records and the staff review each action requires. */
 export function CaseAgent() {
   return <Stage id="agent" ground="06">
     <Copy id="agent" eyebrow="The case agent" title={<>The case agent <br />keeps it moving.</>}>
-      It reads every case and does the work: the corrected claim, the re‑authorization, the payment plan, each citing the note. Your biller just presses Send.
+      The case agent lines up corrected claims and re‑authorization requests with the records it used. It drafts payment plans from the posted balance for staff to review with the patient and record their authorization.
     </Copy>
     <article className="card agent-card">
       <header className="agent-head"><span className="chip-icon tone-sage"><Icon name="sparkle" /></span><h3 className="card-title">Case agent · {patient.name}</h3><p>3 items on this case</p></header>
