@@ -17,6 +17,22 @@ Billing insurance takes four things. The first three you can fill in today; the 
 
 What waits on a clearinghouse connection: Balm sending claims and eligibility checks for you. You still upload the payer’s answers.
 
+## Print an institutional claim on a UB-04 form
+
+For one original outpatient Medicare rehab-agency visit (bill type 0741), the
+owner records the agency’s billing instructions and revenue mappings in
+**Clinic** and the visit’s occurrences and certified plan under **Institutional
+visit facts** in the patient’s file. Prepare the claim using the **837I** format.
+
+Once the claim passes its checks, an owner or biller can open **Print UB-04
+overlay** on the claim in the patient’s file. Use the browser’s Print command
+with US Letter, 100% scale, and headers and footers turned off. Check alignment
+on plain paper before using approved preprinted UB-04 stock. The overlay uses
+the claim’s reviewed billing details, including its revenue codes, occurrence
+dates, certified plan period, and signed service charges. Review any remaining
+fields your payer requires. Opening or printing the overlay leaves the claim
+status unchanged.
+
 ## Upload a 999 syntax acknowledgment
 
 Under **Insurance → Claim files**, find the exact stored 837P file and choose

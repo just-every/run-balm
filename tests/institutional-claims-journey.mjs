@@ -30,7 +30,11 @@ export async function institutionalFixture(h,{historical=false,multipleCodes=fal
  const signed=await h.form('/plan/'+plan.token,{name:'Synthetic Physician',credentials:'MD',npi:'1234567893',attest:'on'})
  assert.equal(signed.status,303)
  const planRecord=(await h.send('/api/balm/clients/'+patient.id,undefined,h.owner)).value.plans.find(p=>p.id===plan.id)
- const visitInput={appointmentId,policyId:policy.id,planId:plan.id,attendingFirst:'Synthetic',attendingLast:'Physician',attendingNpi:'1234567893',patientStatus:'01',occurrences:(multipleCodes?['29','11','35']:['29']).map(code=>({code,date:serviceDate})),source:'synthetic-balm-306 synthetic occurrence instruction',attest:true}
+ const occurrences=multipleCodes?[
+  {code:'29',date:serviceDate},{code:'11',date:planInput.startDate},{code:'35',date:serviceDate},
+  {code:'17',date:serviceDate},{code:'30',date:planInput.startDate},
+ ]:[{code:'29',date:serviceDate}]
+ const visitInput={appointmentId,policyId:policy.id,planId:plan.id,attendingFirst:'Synthetic',attendingLast:'Physician',attendingNpi:'1234567893',patientStatus:'01',occurrences,source:'synthetic-balm-306 synthetic occurrence instruction',attest:true}
  const input={appointmentId,policyId:policy.id,claimFormat:'837I'}
  const file=async(cookie=h.owner)=>(await h.send('/api/balm/clients/'+patient.id,undefined,cookie)).value
  return {service,priya,payer,payerInput,patient,policy,policyInput,appointmentId,serviceDate,note,invoice,plan,planInput,planRecord,visitInput,input,file,multipleCodes}
@@ -63,11 +67,35 @@ export function inspectInstitutionalFile(body,c,claimId){
   ['HI','ABK:M25561'],
   ...(c.multipleCodes?[['HI','ABF:M25562']]:[]),
   ['HI','BI:74:RD8:'+startDay+'-'+through],
-  c.multipleCodes?['HI','BH:29:D8:'+day,'BH:11:D8:'+day,'BH:35:D8:'+day]:['HI','BH:29:D8:'+day],
+  c.multipleCodes?['HI','BH:29:D8:'+day,'BH:11:D8:'+startDay,'BH:35:D8:'+day,'BH:17:D8:'+day,'BH:30:D8:'+startDay]:['HI','BH:29:D8:'+day],
  ],'principal HI02 is unused, other diagnoses are separate, and occurrences share one HI after the occurrence span')
  assert.deepEqual(all('LX'),[['LX','1'],['LX','2']]);assert.equal(new Set(all('REF').filter(s=>s[1]==='6R').map(s=>s[2])).size,2)
  return createHash('sha256').update(body).digest('hex')
 }
+
+function inspectUb04(body,c){
+ const fields=new Map([...body.matchAll(/<span data-fl="([^"]+)" style="left:([\d.]+)pt;top:([\d.]+)pt;[^"]+">([^<]+)<\/span>/g)]
+  .map(([,locator,left,top,value])=>[locator,[Number(left),Number(top),value]]))
+ const date=iso=>iso.slice(5,7)+iso.slice(8,10)+iso.slice(2,4)
+ const day=date(c.serviceDate),start=date(c.planInput.startDate),through=date(c.planRecord.content.certifiedThrough)
+ assert.match(body,/@page\{size:letter;margin:0\}/)
+ assert.match(body,/@media print\{\.instructions\{display:none\}\}/)
+ for(const [locator,expected] of Object.entries({
+  '4':[545,65,'0741'],'6-from':[431,86,day],'6-through':[476,86,day],
+  '31a-code':[44,150,'29'],'31a-date':[63,150,day],'32a-code':[109,150,'11'],'32a-date':[128,150,start],
+  '31b-code':[44,161,'30'],'31b-date':[63,161,start],
+  '35a-code':[302,150,'74'],'35a-from':[321,150,start],'35a-through':[366,150,through],
+  '42-1':[44,236,'0420'],'44-1':[235,236,'97110GP'],'45-1':[332,236,day],'46-1':[377,236,'2'],
+  '47-1-dollars':[428,236,'70'],'47-1-cents':[476,236,'00'],
+  '42-2':[44,246.74,'0420'],'44-2':[235,246.74,'97140GP'],'46-2':[377,246.74,'1'],
+  '47-2-dollars':[428,246.74,'25'],'47-2-cents':[476,246.74,'00'],
+  '42-3':[44,257.47,'0001'],'47-3-dollars':[428,257.47,'95'],'47-3-cents':[476,257.47,'00'],
+  '60a':[231,537,'SYNTHETIC-BALM-303'],'67':[51,612,'M25561'],'67A':[102.56,612,'M25562'],
+  '76-npi':[426,645,'1234567893'],
+ }))assert.deepEqual(fields.get(locator),expected,'UB-04 locator '+locator)
+ assert.doesNotMatch(body,/Synthetic walking goal|Synthetic signed treatment original/)
+}
+
 export async function institutionalJourney(h){
  const c=await institutionalFixture(h,{multipleCodes:true}),biller=await h.staff('InstitutionalBiller','biller'),reception=await h.staff('InstitutionalDesk','reception')
  const originalLedger=(await c.file()).billing.ledger
@@ -89,13 +117,43 @@ export async function institutionalJourney(h){
  const visitForm={...c.visitInput,attest:'on',occurrenceLines:c.visitInput.occurrences.map(o=>o.code+' '+o.date).join('\n')};delete visitForm.occurrences
  assert.equal((await h.form('/app/action?name=insurance.institutional.visit&returnTo='+encodeURIComponent('/app/clients/'+c.patient.id),visitForm,h.owner)).status,303)
  await h.cmd('insurance.claim.prepare',{...c.input,policyId:otherPolicy.id},h.owner,404)
- const claim=await h.cmd('insurance.claim.prepare',c.input,biller.cookie);assert.equal(claim.status,'ready');assert.equal(claim.amountCents,9500)
+ const enrollment={payerId:c.payer.id,practitionerId:c.priya.id,taxonomy:'225100000X'}
+ await h.cmd('insurance.enrollment.save',{...enrollment,active:false})
+ const claim=await h.cmd('insurance.claim.prepare',c.input,biller.cookie);assert.equal(claim.status,'draft');assert.equal(claim.amountCents,9500)
+ const printUrl='/api/balm/insurance/ub-04/'+claim.id,clientPath='/app/clients/'+c.patient.id
+ const printLink=`href="${printUrl}" target="_blank" rel="noopener">Print UB-04 overlay`
+ const clientPage=async cookie=>(await h.send(clientPath,undefined,cookie)).text
+ assert.equal((await h.send(printUrl,undefined,biller.cookie)).status,409)
+ assert.ok(!(await clientPage(h.owner)).includes(printLink))
+ await h.cmd('insurance.enrollment.save',{...enrollment,active:true})
+ assert.equal((await h.cmd('insurance.claim.scrub',{id:claim.id},biller.cookie)).status,'ready')
  assert.equal(claim.snapshot.institutional.plan.sha256,c.planRecord.sha256)
  assert.ok(!JSON.stringify(claim.snapshot.institutional).includes('Synthetic walking goal'))
+ const currentClaim=async()=>(await c.file()).insurance.claims.find(q=>q.id===claim.id)
+ const beforePrint=await currentClaim(),outboundBeforePrint=h.outboundRequests.length
+ assert.ok((await clientPage(h.owner)).includes(printLink))
+ assert.ok((await clientPage(biller.cookie)).includes(printLink))
+ assert.equal((await h.send(printUrl)).status,401)
+ for(const person of [reception,c.priya]){
+  assert.equal((await h.send(printUrl,undefined,person.cookie)).status,403)
+  assert.ok(!(await clientPage(person.cookie)).includes(printLink))
+ }
+ assert.equal((await h.send('/api/balm/insurance/ub-04/missing',undefined,biller.cookie)).status,404)
+ const printed=await h.send(printUrl,undefined,biller.cookie)
+ assert.equal(printed.status,200)
+ assert.equal(printed.headers.get('content-type'),'text/html; charset=utf-8')
+ assert.match(printed.headers.get('cache-control'),/no-store/)
+ assert.match(printed.headers.get('content-disposition'),/^inline; filename="UB-04.html"$/)
+ inspectUb04(printed.text,c)
+ assert.equal((await h.send(printUrl,undefined,h.owner)).text,printed.text,'owner and biller reprint the same bytes')
+ assert.deepEqual(await currentClaim(),beforePrint,'printing leaves the reviewed claim unchanged')
+ assert.ok((await c.file()).audit.some(a=>a.action==='insurance.ub04_opened'&&a.subject_id===claim.id))
+ assert.equal(h.outboundRequests.length,outboundBeforePrint,'printing makes no outbound request')
  await h.cmd('insurance.claim.prepare',{...c.input,claimFormat:'837P'},h.owner,409)
  await h.cmd('insurance.claim.correct',{id:claim.id,claimFormat:'837P'},h.owner,409)
  // Changes are reviewed on the existing claim; originals cannot be silently rebuilt in a batch.
  await h.cmd('insurance.institutional.settings',{...institutionalInstructions,revenueMappings:[{code:'97110',revenueCode:'0430'}]})
+ assert.equal((await h.send(printUrl,undefined,h.owner)).text,printed.text,'printing uses the reviewed mapping after settings change')
  await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},h.owner,409)
  await h.cmd('insurance.institutional.settings',{...institutionalInstructions,active:false})
  await h.cmd('insurance.batch.prepare',{claimIds:[claim.id]},h.owner,409)
@@ -121,6 +179,7 @@ export async function institutionalJourney(h){
  await h.cmd('pay.codes.save',{appointmentId:secondVisit,icd10:'M25.561'})
  const secondInvoice=await h.cmd('invoice.prepare',{appointmentId:secondVisit});await h.cmd('invoice.approve',{id:secondInvoice.id})
  const professional=await h.cmd('insurance.claim.prepare',{appointmentId:secondVisit,policyId:c.policy.id})
+ assert.equal((await h.send('/api/balm/insurance/ub-04/'+professional.id,undefined,biller.cookie)).status,404)
  await h.cmd('insurance.institutional.visit',{...c.visitInput,appointmentId:secondVisit,occurrences:[{code:'29',date:await visitDate(h,secondVisit)}]})
  await h.cmd('insurance.claim.prepare',{appointmentId:secondVisit,policyId:c.policy.id,claimFormat:'837I'},h.owner,409)
  await h.cmd('insurance.claim.correct',{id:professional.id,claimFormat:'837I'},h.owner,409)
@@ -146,16 +205,32 @@ export async function institutionalJourney(h){
  const file=await c.file();assert.equal(file.insurance.claims.find(q=>q.id===claim.id).status,'exported');assert.ok(file.audit.some(a=>a.action==='insurance.837_exported'))
  await h.cmd('staff.save',{id:biller.id,name:'InstitutionalBiller',email:(await h.state()).staff.find(s=>s.id===biller.id).email,role:'biller',active:false})
  assert.equal((await h.send(url,undefined,biller.cookie)).status,403)
+ assert.equal((await h.send(printUrl,undefined,biller.cookie)).status,403)
  await h.cmd('insurance.batch.prepare',{claimIds:[professional.id]},biller.cookie,403)
  const key=await h.cmd('agent.create',{label:'Synthetic institutional preparation'})
  assert.equal((await h.send('/api/balm/agent/command',{name:'insurance.claim.prepare',input:c.input},'',{authorization:'Bearer '+key.token})).status,403)
  // Later owner-recorded instructions do not rewrite an existing original.
  await h.cmd('insurance.institutional.settings',{...institutionalInstructions,active:false})
  assert.equal((await h.send(url,undefined,h.owner)).text,downloaded.text)
+ const beforeReprint=await currentClaim()
+ assert.equal(beforeReprint.status,'exported')
+ assert.equal((await h.send(printUrl,undefined,h.owner)).text,printed.text)
+ assert.deepEqual(await currentClaim(),beforeReprint,'reprinting leaves the exported claim unchanged')
  if(process.env.BALM_UI_SCREENSHOTS){
   const {viewportProof}=await import('./viewport-proof.mjs')
   await viewportProof(h,[{name:'INS-011-settings',path:'/app/clinic',cookie:h.owner,selector:'#rehab-agency',openSelector:'#institutional-settings > summary'},
   {name:'INS-011-visit-facts',path:'/app/clients/'+c.patient.id,cookie:h.owner,selector:'#institutional-visit',openSelector:'#institutional-visit > summary'},
+  {name:'INS-011-UB-04',path:clientPath,cookie:h.owner,selector:'#claim-'+claim.id,interact:async({page,width})=>{
+   if(width!==1440)return
+   const link=page.getByRole('link',{name:'Print UB-04 overlay'})
+   const [preview]=await Promise.all([page.waitForEvent('popup'),link.click()])
+   await preview.waitForLoadState()
+   assert.equal(new URL(preview.url()).pathname,printUrl)
+   await preview.emulateMedia({media:'print'})
+   assert.equal(await preview.locator('.instructions').isVisible(),false)
+   await preview.pdf({preferCSSPageSize:true,path:process.env.BALM_UI_SCREENSHOTS+'/INS-011-UB-04.pdf'})
+   await preview.close()
+  }},
   {name:'INS-011-claim-download',path:'/app/insurance',cookie:h.owner,selector:'#batches',interact:async({page,width})=>{if(width===1440){const link=page.getByRole('link',{name:'Download 837I claim file'});assert.equal(await link.getAttribute('href'),url);const download=await page.request.get(h.origin+url);assert.equal(await download.text(),downloaded.text)}}}])
  }
  return {...c,claim,batch,body:downloaded.text,url}
