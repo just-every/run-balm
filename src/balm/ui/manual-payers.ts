@@ -3,7 +3,7 @@ import {field,form,h,hidden,money,panel,select,stamp,usDate} from './shared'
 const path='/app/insurance'
 const attestation='<label class="check"><input type="checkbox" name="attest" value="on" required><span>I checked these amounts and codes against the payer’s original.</span></label>'
 const dollars=(name:string,label:string,required=true)=>field(name,label,'','text',`${required?'required ':''}inputmode="decimal" placeholder="0.00"`)
-const claimChoices=(s:any,payerId:string)=>s.insurance.queue.filter((q:any)=>q.snapshot.payer.id===payerId&&!['draft','ready','corrected'].includes(q.status)).map((q:any)=>[q.id,`${q.snapshot.patient.first} ${q.snapshot.patient.last} · ${usDate(q.service_date,'UTC')} · ${q.id.slice(0,8).toUpperCase()} · ${money(q.amount_cents)}`])
+const claimChoices=(s:any,payerId:string)=>s.insurance.queue.filter((q:any)=>q.snapshot.payer.id===payerId&&!['draft','ready','corrected'].includes(q.status)).map((q:any)=>[q.id,`${q.snapshot.patient.first} ${q.snapshot.patient.last} · ${usDate(q.service_date,'UTC')} · ${q.primary_paper_mailing?.control ?? q.id.slice(0,8).toUpperCase()} · ${money(q.amount_cents)}`])
 export function manualPayerPanel(s:any) {
  if(s.actor.role!=='owner'&&s.actor.staffKind!=='biller')return ''
  const i=s.insurance,batches=i.manualPayers??[]

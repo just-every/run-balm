@@ -39,7 +39,7 @@ export function insurancePage(s: any, notice: any) {
 
 function primaryPaper(s: any, claim: any, unsent: boolean) {
   const mailing = claim.primary_paper_mailing
-  if (mailing) return `<p>Paper mailing recorded ${stamp(s, mailing.recordedAt)} · Reference ${h(mailing.reference)}</p>`
+  if (mailing) return `<p>Paper mailing recorded ${stamp(s, mailing.recordedAt)} · Reference ${h(mailing.reference)}${mailing.control ? ` · Paper account no. ${h(mailing.control)}` : ''}</p>`
   if (!unsent || !claim.primary_paper_ready) return ''
   return `<details><summary>Primary paper claim</summary>
     <p><a target="_blank" rel="noopener" href="/api/balm/insurance/cms1500/${h(claim.id)}">Print CMS-1500</a></p>

@@ -17,7 +17,8 @@ import { adapterStatus } from './adapter'
 import { medicarePosition } from './medicare'
 import type { InsuranceEnv } from './types'
 
-const paperMailingColumn = `(SELECT json_object('reference',json_extract(e.detail,'$.reference'),'recordedAt',e.created_at)
+const paperMailingColumn = `(SELECT json_object('reference',json_extract(e.detail,'$.reference'),
+  'control',json_extract(e.detail,'$.control'),'recordedAt',e.created_at)
   FROM bm_claim_events e WHERE e.claim_id=c.id AND e.kind='primary_paper_mailed') AS primary_paper_mailing`
 
 export function claimView(c:Data,who:Actor) {

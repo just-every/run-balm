@@ -18,7 +18,13 @@ export async function importRemittance(db:D1Database,who:Actor,input:Data) {
   const outcomes=[]
   for(const raw of parsed.claims) {
     let r=raw
-    if(!await one(db,'SELECT 1 FROM bm_claims WHERE id=?',r.id)){
+    const native=await one(db,'SELECT id FROM bm_claims WHERE id=?',r.id)
+    const paper=!native && /^[0-9a-f]{14}$/i.test(r.id)
+      ? await one(db,`SELECT MIN(claim_id) AS id, COUNT(DISTINCT claim_id) AS matches FROM bm_claim_events
+        WHERE kind='primary_paper_mailed' AND json_extract(detail,'$.control')=?`,r.id.toUpperCase()) : null
+    insist(!paper||paper.matches<=1,'ambiguous_paper_claim_account_number',409)
+    if(paper?.id)r={...r,id:paper.id}
+    else if(!native){
       insist(who.role==='owner','unmatched_remittance_requires_owner_review',403)
       const migrated=await matchMigrated(db,payerId,r)
       if(migrated?.native_claim_id)r={...r,id:migrated.native_claim_id}

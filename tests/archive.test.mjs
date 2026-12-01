@@ -123,6 +123,23 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const {historicalFunctionalReceipt}=await import('./functional-ack-fixture.mjs')
     const archivePolicy=(await h.send('/api/balm/clients/'+maya.id,undefined,h.owner)).value.insurance.policies[0]
     const syntaxReceipt=await historicalFunctionalReceipt(h,{clientId:maya.id,policyId:archivePolicy.id,appointmentId:visit,invoiceId:invoice.id},true)
+    await h.cmd('pay.npi.save',{staffId:priya.id,npi:'1234567893'})
+    await h.cmd('insurance.enrollment.save',{payerId:payer.id,practitionerId:priya.id,taxonomy:'225100000X',active:true})
+    const paperPatient=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Paper archive',dateOfBirth:'1980-01-01'})
+    const paperVisit=await pastVisit(h,paperPatient.id,priya,service.id,h.owner,5)
+    const paperPolicy=await h.cmd('insurance.policy.save',{clientId:paperPatient.id,payerId:payer.id,memberId:'ARCHIVE-PAPER',relationship:'18',patientSex:'F',address:'200 Oak St',city:'Austin',state:'TX',postalCode:'78701',startsOn:'2000-01-01'})
+    await h.cmd('insurance.payer.save',{id:payer.id,name:'Archive Health',payerId:'ARCHIVE',receiverId:'ARCHIVE',unitMethod:'fixed',fixedUnitMinutes:15,fees:[{code:'97110',cents:9500}]})
+    await h.cmd('appointment.attend',{id:paperVisit})
+    const paperNote=await h.cmd('note.write',{clientId:paperPatient.id,appointmentId:paperVisit,body:'Synthetic insured paper visit.',charges:[{code:'97110',minutes:15}]},priya.cookie)
+    await h.cmd('note.sign',{id:paperNote.id,revision:1,signature:'Priya',credentials:'PT',attest:true},priya.cookie)
+    await h.cmd('pay.codes.save',{appointmentId:paperVisit,icd10:'M25.561'})
+    const paperInvoice=await h.cmd('invoice.prepare',{appointmentId:paperVisit})
+    await h.cmd('invoice.approve',{id:paperInvoice.id})
+    const paperClaim=await h.cmd('insurance.claim.prepare',{appointmentId:paperVisit,policyId:paperPolicy.id})
+    assert.equal(paperClaim.status,'ready',JSON.stringify(paperClaim.errors))
+    assert.equal((await h.send('/api/balm/insurance/cms1500/'+paperClaim.id,undefined,h.owner)).status,200)
+    await h.cmd('insurance.claim.paper.mail',{id:paperClaim.id,version:1,reference:'Archive paper mailing',attest:true})
+    const paperMailing=(await h.send('/api/balm/clients/'+paperPatient.id,undefined,h.owner)).value.insurance.claims[0].primary_paper_mailing
     const external=await h.cmd('pay.entry.prepare',{clientId:maya.id,kind:'credit',amount:'30.00',reason:'Archived external prepayment',reference:'Archive-external-30',occurredOn:'2001-01-02'})
     await h.cmd('pay.entry.approve',{id:external.id,sha256:external.sha256,attest:true})
     const externalReceipt=(await h.send('/api/balm/receipts/'+external.id+'.pdf',undefined,h.owner)).text
@@ -159,12 +176,12 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,paperPatient,paperClaim,paperMailing,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,paperPatient,paperClaim,paperMailing,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -189,6 +206,10 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
       assert.equal((await restoredClinic.send('/api/balm/insurance/999/'+syntaxReceipt.id,undefined,retailCookie)).text,syntaxReceipt.body,'public CLI archive restores unchanged 999 bytes')
       assert.equal((await restoredClinic.cmd('insurance.functional_acknowledgment.import',{batchId:syntaxReceipt.batchId,x12:syntaxReceipt.body},retailCookie)).duplicate,true,'restored original retains replay identity')
+      const restoredPaper=(await restoredClinic.send('/api/balm/clients/'+paperPatient.id,undefined,retailCookie)).value.insurance.claims[0]
+      assert.equal(restoredPaper.status,'submitted')
+      assert.deepEqual(restoredPaper.primary_paper_mailing,paperMailing)
+      await restoredClinic.cmd('insurance.claim.paper.mail',{id:paperClaim.id,version:1,reference:'Archive paper replay',attest:true},retailCookie,409)
       assert.equal((await restoredClinic.send(retail.receiptUrl,undefined,retailCookie)).text,retailOriginal)
       const finance=await restoredClinic.cmd('finance.reconcile.prepare',{month:'2026-09'},retailCookie)
       assert.equal(finance.findings.length,1);assert.equal(finance.findings[0].kind,'missing_era')

@@ -42,7 +42,8 @@ const setup = async h => {
 
 test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records mailing once', () => run(async h => {
   const c = await setup(h), biller = c.biller.cookie, reception = await h.staff('PaperReception', 'reception')
-  const claim = await h.cmd('insurance.claim.prepare', { appointmentId: c.appointmentId, policyId: c.policy.id })
+  const claim = await h.cmd('insurance.claim.prepare', { appointmentId: c.appointmentId, policyId: c.policy.id,
+    referringFirst: 'Taylor', referringLast: 'Morgan', referringNpi: '1234567893' })
   assert.equal(claim.status, 'ready')
   assert.deepEqual(claim.errors, [])
   const printPath = '/api/balm/insurance/cms1500/' + claim.id
@@ -68,6 +69,8 @@ test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records 
   const first = await h.send(printPath, undefined, biller)
   assert.equal(first.status, 200, first.text)
   await h.cmd('pay.codes.save', { appointmentId: c.appointmentId, icd10: 'M25.562' })
+  assert.match((await h.cmd(command, mail, biller, 409)).code, /refresh_and_review_claim/)
+  assert.equal((await close()).length, 1)
   const stale = await h.send(printPath, undefined, biller)
   assert.equal(stale.status, 409)
   assert.match(stale.text, /refresh_and_review_claim_before_printing/)
@@ -86,16 +89,26 @@ test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records 
   const overlay = [...printed.text.matchAll(/<span style="left:([^i]+)in;top:([^i]+)in;[^"]+">([^<]*)<\/span>/g)]
   const fields = new Map(overlay.map(([, left, top, value]) => [`${left},${top}`, value]))
   assert.ok(!overlay.some(([, , top, value]) => top === '1.5' && value === 'X'), 'commercial plan type stays blank for review')
-  const serviceDate = `${c.serviceDate.slice(5).replace('-', ' ')} ${c.serviceDate.slice(2, 4)}`
+  const [year, month, day] = c.serviceDate.split('-')
+  const control = claim.id.replaceAll('-', '').slice(0, 14).toUpperCase()
   for (const [position, value] of Object.entries({
-    '5,0.55': 'Aetna', '0.35,1.84': 'Lee, Maya', '3.35,1.84': '04 02 1988', '5.25,1.5': 'MEMBER123',
-    '0.35,2.17': '200 Oak St', '5.95,4.5': 'X', '0.55,6.5': 'M25562', '0.35,7.45': serviceDate,
-    '2.85,7.45': '97110', '3.55,7.45': 'GP', '4.85,7.45': 'A', '5.35,7.45': '70.00', '6.2,7.45': '2',
-    '7.05,7.45': '1234567893', '0.35,9.45': '123456789', '2.55,9.45': claim.id, '5.35,9.45': '95.00',
+    '5,0.55': 'Aetna', '0.35,1.84': 'Lee, Maya', '3.35,1.84': '04', '3.65,1.84': '02', '3.95,1.84': '1988',
+    '5.25,1.5': 'MEMBER123', '0.35,2.17': '200 Oak St', '5.95,4.5': 'X', '0.55,6.5': 'M25562',
+    '0.55,5.82': 'Taylor Morgan', '3.45,5.82': '1234567893',
+    '0.35,7.45': month, '0.65,7.45': day, '0.95,7.45': year.slice(2), '1.25,7.45': month,
+    '2.85,7.45': '97110', '3.55,7.45': 'GP', '4.8,7.45': 'A', '5.25,7.45': '70', '5.85,7.45': '00', '6.2,7.45': '2',
+    '7.05,7.45': '1234567893', '0.35,9.45': '123456789', '2.55,9.45': control, '5.35,9.45': '95', '6.1,9.45': '00',
     '5.25,9.78': 'Riverside Physio', '5.25,9.95': '100 Main St', '5.4,10.3': '1234567893'
   })) assert.equal(fields.get(position), value, 'printed field at ' + position)
   assert.ok(overlay.some(([, left, , value]) => left === '2.85' && value === '97140'))
   assert.equal((await h.send(printPath, undefined, biller)).text, printed.text)
+  const secondary = await h.cmd('insurance.payer.save', { name: 'Synthetic secondary', payerId: 'SECONDARY', unitMethod: 'cms' })
+  await h.cmd('insurance.policy.save', { clientId: c.patient.id, payerId: secondary.id, priority: 2, memberId: 'SECONDARY123',
+    relationship: '18', patientSex: 'F', address: '200 Oak St', city: 'Austin', state: 'TX', postalCode: '78701', ...coverage })
+  assert.match((await h.cmd(command, mail, biller, 409)).code, /open_the_current_CMS1500/)
+  const withOtherCoverage = await h.send(printPath, undefined, biller)
+  assert.equal(withOtherCoverage.status, 200)
+  assert.match(withOtherCoverage.text, /left:5\.45in;top:4\.5in;[^>]+>X</)
   assert.equal((await close()).length, 1, 'printing and reprinting leave the claim unsent')
   assert.match((await h.send('/app', undefined, h.owner)).text, /Claim ready; not sent/)
   await h.cmd(command, { ...mail, attest: false }, biller, 400)
@@ -119,9 +132,12 @@ test('INS-006: the primary CMS-1500 stays on Daily Close until a biller records 
   const file = await patientFile(h, c.patient.id)
   assert.equal(file.insurance.claims.find(q => q.id === claim.id).status, 'submitted')
   assert.equal(file.insurance.claims.find(q => q.id === claim.id).primary_paper_mailing.reference, reference)
+  assert.equal(file.insurance.claims.find(q => q.id === claim.id).primary_paper_mailing.control, control)
   assert.equal(file.insurance.cob.stages.find(stage => stage.claim_id === claim.id).state, 'sent')
   assert.equal(file.audit.filter(a => a.action === 'insurance.primary_paper_mailed' && a.subject_id === claim.id).length, 1)
   assert.deepEqual(file.billing.ledger, ledger)
+  const paid = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: await fixture('835-paid.x12', { CLAIM: control }) }, biller)
+  assert.equal(paid.claims[0].id, claim.id, 'the payer can return the printed Item 26 number in the ERA')
 }))
 
 test('signed care becomes a scrubbed 837P, a payer acknowledgment and an ERA with the right patient balance exactly once', async () => {
