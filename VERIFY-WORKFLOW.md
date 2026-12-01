@@ -7,15 +7,14 @@ preserving product checks, package pins and the stable `verify` aggregate.
 
 | Entry | Coverage |
 | --- | --- |
-| Branch push, pull request, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
+| Branch push, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
 | Monday and Thursday schedule | Nightly shards only |
 | Release tag beginning with `v` | Every push and nightly shard, always |
 | Nightly journeys dispatch | Every push and nightly shard |
 
-Verify retains unrestricted branch pushes and pull requests. Main's concurrency
-key contains its run ID, so main runs cannot replace one another. Other refs
-cancel superseded runs. Event names separate PR planning from its branch push
-producer and separate scheduled and manual runs.
+Verify runs automatically on branch pushes. Main's concurrency key contains its
+run ID, so main runs cannot replace one another. Other refs cancel superseded
+runs. Event names separate scheduled and manual runs.
 
 The workflows use Ubuntu 24.04. Keep that image and the edition's exact Node,
 pnpm and frozen lockfile pins. The final aggregate requires successful planning
@@ -45,6 +44,13 @@ archives; roles retains both jobs-preservation cases and the retail case.
 Every archive case runs in exactly one partition with every existing assertion,
 test timeout retained. The job limit is 13 minutes for the measured reason
 below.
+
+The source shard checks the 200-test cap in `test-budget.json` against the
+commands in `verification.json`. The counter includes each selected Node test
+registration and each standalone journey invocation across push and nightly
+shards. Clinical letters, booking deposits and institutional claims run in the
+runtime shard with their browser assertions enabled. The billing shard omits
+those three cases so Verify runs each once.
 
 ### Archive fixture cost and shard measurements
 
@@ -118,9 +124,8 @@ optimization. Exact-SHA Verify must demonstrate every shard within 585 seconds
 an expected generated-view failure does not exempt source from these timing
 requirements.
 
-Balm retains its `v*` tag trigger on Verify and its separate Release checks
-workflow, which calls Verify with `tier: all`. Both retain complete release
-coverage. Nightly journeys runs only on its Monday/Thursday schedule and manual
+Balm's Release checks workflow handles `v*` tags by calling Verify with
+`tier: all`. Nightly journeys runs only on its Monday/Thursday schedule and manual
 dispatch; it does not add another tag-triggered run. Scheduled calls use
 `tier: nightly`, while manual Nightly journeys and Release checks use
 `tier: all`. Verify's planner also requires `all` for `v*` tags.
