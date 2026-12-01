@@ -68,7 +68,7 @@ export function parseRemittance(raw:unknown) {
       if(header===0)for(const l of c.lines)insist(l.chargeCents===l.paidCents+l.adjustments.reduce((t,a)=>t+a.amountCents,0),'remittance_service_does_not_balance')
     }
   }
-  return {...parsed,trace:trn[0][2],payerCodes,amountCents:amount,claims}
+  return {...parsed,trace:trn[0][2],payerCodes,paymentDate,amountCents:amount,claims}
 }
 
 function validDate(value:string) {

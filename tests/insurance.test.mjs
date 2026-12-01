@@ -40,6 +40,100 @@ const setup = async h => {
   return { patient, priya, payer, policy, appointmentId, serviceDate, invoice, biller }
 }
 
+test('AGENT-005: one payer EFT reconciles across month-end with both ERA claims and exact cents', async () => {
+  await run(async h => {
+    const c = await setup(h)
+    const second = await h.cmd('client.save', { firstName: 'June', lastName: 'Synthetic', dateOfBirth: '1989-05-03' })
+    const policy = await h.cmd('insurance.policy.save', { clientId: second.id, payerId: c.payer.id, memberId: 'MEMBER456', relationship: '18', patientSex: 'F', address: '200 Oak St', city: 'Austin', state: 'TX', postalCode: '78701', ...coverage })
+    const service = (await h.state()).services.find(service => service.name === 'Initial consultation')
+    const appointmentId = await pastVisit(h, second.id, c.priya, service.id, h.owner, 4)
+    await h.cmd('appointment.attend', { id: appointmentId })
+    const note = await h.cmd('note.write', { clientId: second.id, appointmentId, body: 'Synthetic therapy visit for reconciliation.', charges: [{ code: '97110', minutes: 23 }, { code: '97140', minutes: 15 }] }, c.priya.cookie)
+    await h.cmd('note.sign', { id: note.id, revision: 1, signature: 'Priya Shah', attest: true }, c.priya.cookie)
+    await h.cmd('pay.codes.save', { appointmentId, icd10: 'M25.561' })
+    const invoice = await h.cmd('invoice.prepare', { appointmentId })
+    await h.cmd('invoice.approve', { id: invoice.id })
+    const firstClaim = await h.cmd('insurance.claim.prepare', { appointmentId: c.appointmentId, policyId: c.policy.id })
+    const secondClaim = await h.cmd('insurance.claim.prepare', { appointmentId, policyId: policy.id })
+    const batch = await h.cmd('insurance.batch.prepare', { claimIds: [firstClaim.id, secondClaim.id] })
+    assert.equal((await h.send('/api/balm/insurance/837P/'+batch.id, undefined, c.biller.cookie)).status, 200)
+    const trace = 'SYNTHETIC-EFT104'
+    const segments = ['ST*835*0001*005010X221A1', 'BPR*I*130.50*C*ACH************20261031',
+      'TRN*1*'+trace+'*1234567890', 'N1*PR*AETNA*XV*60054',
+      `CLP*${firstClaim.id}*1*95*60*15*CI*PAYER-A~CAS*CO*45*20~CAS*PR*3*15`,
+      `CLP*${secondClaim.id}*1*95*70.50*0*CI*PAYER-B~CAS*CO*45*24.50`]
+    const body = segments.join('~')
+    const era = await h.cmd('insurance.remittance.import', { payerId: c.payer.id, x12: body+`~SE*${body.split('~').length+1}*0001~` })
+    assert.equal(era.depositCents, 13050)
+    const files = async () => Promise.all([patientFile(h,c.patient.id),patientFile(h,second.id)])
+    const balances = (await files()).map(file => file.billing)
+    const report = '/app/reports?payoutMonth=2026-11'
+    const compare = async month => {
+      const r = await h.send('/api/balm/finance/eft?month='+month, undefined, h.owner)
+      assert.equal(r.status, 200, r.text)
+      return r.value
+    }
+    const original = { payerId:c.payer.id, kind:'deposit', trace, reference:'Synthetic bank 104', occurredOn:'2026-11-01',
+      amountCents:13050, evidence:'Synthetic bank statement', confirm:true }
+    assert.match((await h.send(report, undefined, h.owner)).text, /Record a payer EFT or accounting entry/)
+    const recorded = await h.form('/app/action?name=finance.eft.record&returnTo='+encodeURIComponent(report),
+      { ...original, amount:'130.50', confirm:'on' }, h.owner)
+    assert.equal(recorded.status, 303, recorded.text)
+    assert.equal(recorded.location, report+'#finance-reconciliation')
+    const pending = (await compare('2026-11')).comparisons[0]
+    assert.equal(pending.status, 'owner_review_required')
+    assert.deepEqual(pending.explanations, ['No accounting original for this payer and trace.'])
+    const repeats = await Promise.all([h.cmd('finance.eft.record', original), h.cmd('finance.eft.record', original)])
+    assert.deepEqual(repeats.map(record => record.id), [pending.deposit.id, pending.deposit.id])
+    await h.cmd('finance.eft.record', { ...original, amountCents:13049 }, h.owner, 409)
+
+    const accounting = { ...original, kind:'accounting', reference:'Synthetic journal 104', occurredOn:'2026-12-01', evidence:'Synthetic journal entry' }
+    await h.cmd('finance.eft.record', accounting, c.biller.cookie, 403)
+    await h.cmd('finance.eft.record', accounting)
+    const matched = await compare('2026-11')
+    assert.deepEqual(matched.totals, { recordedDepositCents:13050, matchedDepositCents:13050 })
+    assert.equal(matched.comparisons.length, 1)
+    const [comparison] = matched.comparisons
+    assert.equal(comparison.status, 'recorded_amounts_agree')
+    assert.equal(comparison.era.id, era.id)
+    assert.equal(comparison.era.paymentOn, '2026-10-31')
+    assert.equal(comparison.accounting[0].occurredOn, '2026-12-01')
+    assert.deepEqual(comparison.era.claims.sort((a,b)=>a.paidCents-b.paidCents), [
+      { id:firstClaim.id, clientId:c.patient.id, payerControl:'PAYER-A', paidCents:6000 },
+      { id:secondClaim.id, clientId:second.id, payerControl:'PAYER-B', paidCents:7050 }
+    ])
+    for (const month of ['2026-10','2026-12']) assert.deepEqual((await compare(month)).comparisons, [])
+    const matchedPage = await h.send(report, undefined, h.owner)
+    assert.equal(matchedPage.status, 200)
+    assert.match(matchedPage.text, /Recorded deposits \$130\.50 · Matched deposits \$130\.50/)
+    assert.ok(matchedPage.text.includes(`/app/clients/${c.patient.id}#claim-${firstClaim.id}`))
+    assert.ok(matchedPage.text.includes(`/app/clients/${second.id}#claim-${secondClaim.id}`))
+    assert.equal((await h.send('/api/balm/finance/eft?month=2026-11', undefined, c.biller.cookie)).status, 403)
+    assert.doesNotMatch((await h.send(report, undefined, c.biller.cookie)).text, /Synthetic bank 104/)
+
+    const other = await h.cmd('insurance.payer.save', { name:'Other synthetic payer', payerId:'60055', receiverId:'OTHER', unitMethod:'cms', fees:[] })
+    await h.cmd('finance.eft.record', { ...original, payerId:other.id })
+    const isolated = (await compare('2026-11')).comparisons.find(item => item.payerId === other.id)
+    assert.equal(isolated.era, null)
+    assert.deepEqual(isolated.accounting, [])
+    assert.equal(isolated.status, 'owner_review_required')
+
+    // Another original across the boundary makes the trace ambiguous even if one amount is exact.
+    await h.cmd('finance.eft.record', { ...original, reference:'Competing bank item', occurredOn:'2026-12-02', amountCents:13049 })
+    const ambiguous = await compare('2026-11')
+    assert.equal(ambiguous.totals.matchedDepositCents, 0)
+    assert.match(ambiguous.comparisons.find(item => item.payerId === c.payer.id).explanations[0], /Ambiguous payer trace/)
+    const difference = (await compare('2026-12')).comparisons[0]
+    assert.equal(difference.status, 'owner_review_required')
+    assert.ok(difference.explanations.includes('Deposit less ERA: -1 cents.'))
+    assert.ok(difference.explanations.includes('Deposit less accounting: -1 cents.'))
+    const reviewPage = await h.send('/app/reports?payoutMonth=2026-12', undefined, h.owner)
+    assert.match(reviewPage.text, /Owner review required/)
+    assert.match(reviewPage.text, /Deposit less accounting: -1 cents/)
+    assert.deepEqual((await files()).map(file => file.billing), balances)
+  })
+})
+
 test('signed care becomes a scrubbed 837P, a payer acknowledgment and an ERA with the right patient balance exactly once', async () => {
   const submissions = []
   await run(async h => {

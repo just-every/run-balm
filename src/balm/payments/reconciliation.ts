@@ -1,15 +1,113 @@
-import { payoutCommand, preparePayouts } from './payout-reconciliation'
+import { financeMonth, payoutCommand, preparePayouts } from './payout-reconciliation'
 import { audit, commit, day, guard, human, id, insist, integer, now, one, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
 import { clientVisible } from '../domain/clients'
 import { requireScope } from '../portal/integrations'
 
 function owner(who: Actor) { human(who); insist(who.role==='owner','only_the_owner_reviews_finance',403) }
+
+async function recordEftOriginal(db: D1Database, who: Actor, input: Data) {
+  insist(input.confirm === true, 'confirm_owner_reviewed_eft_original')
+  const payerId = text(input.payerId, 'payer', 100)
+  const kind = text(input.kind, 'eft_original_kind', 10)
+  insist(kind === 'deposit' || kind === 'accounting', 'invalid_eft_original_kind')
+  insist(await one(db, 'SELECT id FROM bm_payers WHERE id=?', payerId), 'payer_not_found', 404)
+  const reference = text(input.reference, 'eft_original_reference', 120)
+  const trace = text(input.trace, 'eft_trace', 120)
+  const amount = integer(input.amountCents, 'amount', 1, 100_000_000)
+  const date = day(input.occurredOn, 'date')
+  const evidence = text(input.evidence, 'source_evidence', 500)
+  const identity = [payerId, kind, reference]
+  await commit(db, who, [
+    stmt(db, `INSERT INTO bm_finance_eft_originals(id,payer_id,kind,reference,trace,amount_cents,occurred_on,evidence,recorded_by,recorded_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(payer_id,kind,reference) DO NOTHING`,
+      id(), ...identity, trace, amount, date, evidence, who.email, now()),
+    guard(db, `EXISTS(SELECT 1 FROM bm_finance_eft_originals
+      WHERE payer_id=? AND kind=? AND reference=? AND trace=? AND amount_cents=? AND occurred_on=? AND evidence=?)`,
+      ...identity, trace, amount, date, evidence),
+    audit(db, who, 'finance.eft_original_submitted', null, payerId, kind)
+  ])
+  const original = await one<{id: string}>(db, 'SELECT id FROM bm_finance_eft_originals WHERE payer_id=? AND kind=? AND reference=?', ...identity)
+  return { id: original!.id, recordedOnly: true }
+}
+
+type EftOriginal = { id: string; reference: string; kind: 'deposit' | 'accounting'; amountCents: number; occurredOn: string; evidence: string }
+type EftClaim = { id: string; clientId: string; payerControl: string; paidCents: number }
+type EftTrace = {
+  payerId: string; payerName: string; trace: string; originals: string; claims: string
+  eraId: string | null; eraCents: number | null; paymentOn: string | null; importedAt: string | null; hasSuspense: number
+}
+
+export async function payerEftView(db: D1Database, who: Actor, inputMonth: unknown) {
+  owner(who)
+  const month = financeMonth(inputMonth)
+  // Only the deposit determines the reporting month. All originals for the same
+  // payer and trace participate so a competing original cannot silently win.
+  const traces = await rows<EftTrace>(db, `
+    WITH monthly_traces AS (
+      SELECT DISTINCT payer_id,trace FROM bm_finance_eft_originals
+      WHERE kind='deposit' AND occurred_on BETWEEN ? AND ?
+    )
+    SELECT p.id AS payerId,p.name AS payerName,t.trace,
+      m.id AS eraId,m.amount_cents AS eraCents,m.payment_on AS paymentOn,m.imported_at AS importedAt,
+      EXISTS(SELECT 1 FROM bm_remittance_suspense s WHERE s.import_id=m.id AND s.resolved_claim IS NULL) AS hasSuspense,
+      (SELECT json_group_array(json_object('id',o.id,'reference',o.reference,'kind',o.kind,'amountCents',o.amount_cents,
+        'occurredOn',o.occurred_on,'evidence',o.evidence) ORDER BY o.occurred_on,o.reference)
+       FROM bm_finance_eft_originals o WHERE o.payer_id=t.payer_id AND o.trace=t.trace) AS originals,
+      (SELECT json_group_array(json_object('id',r.claim_id,'clientId',c.client_id,'payerControl',r.payer_control,
+        'paidCents',r.paid_cents) ORDER BY r.claim_id)
+       FROM (
+         SELECT claim_id,payer_control,paid_cents FROM bm_cob_adjudications WHERE source_kind='835' AND source_id=m.id
+         UNION ALL
+         SELECT r.claim_id,r.payer_control,r.paid_cents FROM bm_remittance_claims r WHERE r.import_id=m.id
+         AND NOT EXISTS(SELECT 1 FROM bm_cob_adjudications a WHERE a.source_kind='835' AND a.source_id=m.id AND a.claim_id=r.claim_id)
+       ) r JOIN bm_claims c ON c.id=r.claim_id JOIN bm_clients cl ON cl.id=c.client_id WHERE cl.erased_at IS NULL) AS claims
+    FROM monthly_traces t JOIN bm_payers p ON p.id=t.payer_id
+    LEFT JOIN bm_insurance_imports m ON m.kind='835' AND m.payer_id=t.payer_id AND m.trace=t.trace
+    ORDER BY p.name,t.trace,t.payer_id`, month+'-01', month+'-31')
+  const comparisons = traces.flatMap(row => {
+    const originals = JSON.parse(row.originals) as EftOriginal[]
+    const claims = JSON.parse(row.claims) as EftClaim[]
+    const deposits = originals.filter(original => original.kind === 'deposit')
+    const accounting = originals.filter(original => original.kind === 'accounting')
+    const era = row.eraId && row.eraCents !== null
+      ? { id: row.eraId, amountCents: row.eraCents, paymentOn: row.paymentOn, importedAt: row.importedAt, claims }
+      : null
+    return deposits.filter(deposit => deposit.occurredOn.startsWith(month+'-')).map(deposit => {
+      const explanations: string[] = []
+      if (deposits.length > 1 || accounting.length > 1) {
+        explanations.push('Ambiguous payer trace: '+deposits.length+' recorded deposits and '+accounting.length+' accounting originals share it.')
+      }
+      if (!era) explanations.push('No imported ERA for this payer and trace.')
+      else {
+        if (era.amountCents !== deposit.amountCents) explanations.push('Deposit less ERA: '+(deposit.amountCents-era.amountCents)+' cents.')
+        if (row.hasSuspense || !claims.length || claims.reduce((sum, claim) => sum + claim.paidCents, 0) !== era.amountCents) {
+          explanations.push('The listed claims do not account for the full ERA or an ERA claim is still in suspense.')
+        }
+      }
+      if (!accounting.length) explanations.push('No accounting original for this payer and trace.')
+      if (accounting.length === 1 && accounting[0].amountCents !== deposit.amountCents) {
+        explanations.push('Deposit less accounting: '+(deposit.amountCents-accounting[0].amountCents)+' cents.')
+      }
+      return { payerId: row.payerId, payerName: row.payerName, trace: row.trace, deposit, era, accounting,
+        competingDeposits: deposits.filter(other => other.id !== deposit.id),
+        status: explanations.length ? 'owner_review_required' : 'recorded_amounts_agree', explanations }
+    })
+  })
+  const totals = comparisons.reduce((total, comparison) => {
+    total.recordedDepositCents += comparison.deposit.amountCents
+    if (comparison.status === 'recorded_amounts_agree') total.matchedDepositCents += comparison.deposit.amountCents
+    return total
+  }, { recordedDepositCents: 0, matchedDepositCents: 0 })
+  const payers = await rows<{id: string; name: string}>(db, 'SELECT id,name FROM bm_payers ORDER BY name,id')
+  await commit(db, who, [audit(db, who, 'finance.eft_comparisons_read', null, null, month)])
+  return { month, comparisons, totals, payers }
+}
+
 export async function reconciliationCommand(db: D1Database,who: Actor,name: string,input: Data) {
   if(name.startsWith('finance.payout.')) return payoutCommand(db,who,name,input)
   if(name==='finance.reconcile.prepare') {
     if(who.role==='agent')requireScope(who,'finance.reconcile.prepare');else owner(who)
-    const month=text(input.month,'month',7)
-    insist(/^\d{4}-(0[1-9]|1[0-2])$/.test(month),'invalid_month')
+    const month=financeMonth(input.month)
     const observations=await rows(db,'SELECT o.* FROM bm_finance_observations o JOIN bm_clients c ON c.id=o.client_id WHERE c.erased_at IS NULL AND substr(o.occurred_on,1,7)=? ORDER BY o.id',month)
     const sources=await rows(db,'SELECT s.* FROM bm_finance_sources s JOIN bm_clients c ON c.id=s.client_id WHERE c.erased_at IS NULL AND substr(s.occurred_on,1,7)=? ORDER BY s.id',month)
     // Each recorded amount appears once. Matching is an explanation, never execution authority.
@@ -72,6 +170,7 @@ export async function reconciliationCommand(db: D1Database,who: Actor,name: stri
     return {month,matching,payouts:await preparePayouts(db,who,month),recordedOnly:true,findings:result.map(r=>({...r,payload:JSON.parse(r.payload)})),outbound:'No request sent and no refund executed.'}
   }
   owner(who)
+  if(name==='finance.eft.record') return recordEftOriginal(db,who,input)
   if(name==='finance.source.record') {
     const client=await clientVisible(db,who,input.clientId),kind=text(input.kind,'source_kind',10)
     insist(['charge','payout','accounting'].includes(kind),'invalid_source_kind')

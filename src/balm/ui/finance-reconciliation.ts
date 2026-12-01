@@ -1,4 +1,35 @@
+import type { payerEftView } from '../payments/reconciliation'
 import { check, empty, entry, field, form, h, hidden, money, panel, select, status, textarea } from './shared'
+
+function payerEftReconciliation(v: Awaited<ReturnType<typeof payerEftView>>, path: string) {
+  const record = v.payers.length
+    ? '<details><summary>Record a payer EFT or accounting entry</summary>'+form('finance.eft.record',path,
+        select('payerId','Payer',v.payers.map(payer=>[payer.id,payer.name]))
+        +select('kind','Original type',[['deposit','Bank EFT deposit'],['accounting','Accounting entry']])
+        +field('trace','EFT trace','','text','required maxlength="120"')
+        +field('reference','Bank or accounting reference','','text','required maxlength="120"')
+        +field('amount','Recorded amount (USD)','','number','required min="0.01" step="0.01"')
+        +field('occurredOn','Original transaction date','','date','required')
+        +textarea('evidence','Original evidence','','required maxlength="500"')
+        +check('confirm','I reviewed this original.'),'Record payer original')+'</details>'
+    : '<p>Add a payer in <a href="/app/insurance">Insurance</a> to record its EFT originals.</p>'
+  const comparisons = v.comparisons.map(({payerName,trace,deposit,era,accounting,competingDeposits,status: outcome,explanations}) => {
+    const original = (item: typeof deposit) => `${h(item.reference)} · ${h(item.occurredOn)} · ${money(item.amountCents)} · ${h(item.evidence)}`
+    const remittance = era
+      ? `<p>ERA ${money(era.amountCents)} · ${era.paymentOn ? 'Payment date '+h(era.paymentOn) : 'Imported '+h(era.importedAt?.slice(0,10))}</p>`
+        +(era.claims.length ? '<ul>'+era.claims.map(claim =>
+          `<li><a href="/app/clients/${h(claim.clientId)}#claim-${h(claim.id)}">Claim ${h(claim.payerControl || claim.id.slice(0,8))}</a> · Paid ${money(claim.paidCents)}</li>`).join('')+'</ul>' : '')
+      : ''
+    return entry(payerName+' · EFT trace '+trace,status(outcome==='recorded_amounts_agree'?'Recorded amounts agree':'Owner review required')
+      +'<p>Bank deposit '+original(deposit)+'</p>'+remittance
+      +accounting.map(item=>'<p>Accounting entry '+original(item)+'</p>').join('')
+      +competingDeposits.map(item=>'<p>Competing deposit '+original(item)+'</p>').join('')
+      +(explanations.length?'<ul>'+explanations.map(explanation=>'<li>'+h(explanation)+'</li>').join('')+'</ul>':''))
+  }).join('')
+  return '<h3>Payer EFT reconciliation</h3><p>Deposits are counted in the month they reached the bank. Matching ERA and accounting originals can come from other months.</p>'
+    +record+`<p>Recorded deposits ${money(v.totals.recordedDepositCents)} · Matched deposits ${money(v.totals.matchedDepositCents)}</p>`
+    +(comparisons||empty('No payer EFT deposits recorded for this month.'))
+}
 
 /** Recorded evidence review on the existing Reports surface. Every action is labelled. */
 export function financeReconciliation(s: any) {
@@ -8,7 +39,7 @@ export function financeReconciliation(s: any) {
   const original = field('occurredOn','Original transaction date','','date','required')+textarea('evidence','Original evidence','','required maxlength="500"')
   const patient = select('clientId','Patient',s.clients.map((c:any)=>[c.id,c.first_name+' '+c.last_name]))
   const sources = `<details><summary>Record settlement or portion</summary><h3>Settlement observation</h3>`+form('finance.observation.record',path,
-    patient+select('kind','Settlement kind',[['card','Card settlement'],['eft','EFT deposit']])+field('amount','Recorded amount (USD)','','number','required min="0.01" step="0.01"')
+    patient+select('kind','Settlement kind',[['card','Card settlement'],['eft','Patient-linked EFT observation']])+field('amount','Recorded amount (USD)','','number','required min="0.01" step="0.01"')
     +field('reference','Settlement reference','','text','required maxlength="120"')+field('sourceReference','Original charge or EFT trace','','text','required maxlength="120"')+original,'Record settlement')
     +'<h3>Allocated source original</h3>'+form('finance.source.record',path,patient+select('kind','Source kind',[['payout','Allocated payout portion'],['charge','Charge original'],['accounting','Accounting original']])
     +field('amount','Recorded net or original amount (USD)','','number','required min="0.01" step="0.01"')+field('fee','Recorded portion fee (USD)','0.00','number','required min="0" step="0.01"')
@@ -38,8 +69,9 @@ export function financeReconciliation(s: any) {
       +`<p>Comparison digest: <code>${h(r.sha256)}</code></p>`
       +(r.approved_at?`<p>Preparation approved ${h(r.approved_at)}. This historical approval grants no execution authority.</p>`:form('finance.payout.approve',path,hidden('id',r.id)+hidden('sha256',r.sha256)+check('confirm','Approve only this exact preparation; no payment or request is authorized.'),'Approve preparation'))+'</details>')
   }).join('')
-  return panel('Recorded payout comparisons','<p>Compare owner-recorded originals. This does not verify Stripe or a bank, correct allocations, change balances, send a request or execute a refund.</p>'
-    +`<form method="get" action="/app/reports#finance-reconciliation">${field('payoutMonth','Payout month',v.month,'month','required')}<button type="submit">Show payout month</button></form>`
-    +sources+record+(payouts||empty('No whole payout recorded for this month.'))
+  return panel('Recorded deposit and payout comparisons','<p>Compare owner-recorded originals. This does not verify Stripe or a bank, correct allocations, change balances, send a request or execute a refund.</p>'
+    +`<form method="get" action="/app/reports#finance-reconciliation">${field('payoutMonth','Reconciliation month',v.month,'month','required')}<button type="submit">Show month</button></form>`
+    +payerEftReconciliation(s.payerEftReconciliation,path)
+    +'<h3>Recorded payout comparisons</h3>'+sources+record+(payouts||empty('No whole payout recorded for this month.'))
     +form('finance.reconcile.prepare',path,hidden('month',v.month),'Prepare cited comparisons')+(reviews||empty('No saved payout comparison.')),'full','finance-reconciliation')
 }

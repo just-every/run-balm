@@ -54,7 +54,7 @@ import { outcomeCsv, outcomeReport } from './reports/outcomes'
 // Every handler below resolves the actor and enforces its role server-side;
 // pages and JSON share the same domain commands. Adapted from Strap's HTTP layer.
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
-import { reconciliationCommand } from './payments/reconciliation'
+import { payerEftView, reconciliationCommand } from './payments/reconciliation'
 import { approvals, command, preparations, snapshot, type Actor } from './domain'
 import { bookingScope, bookOnline, openSlots } from './domain/booking'
 import { calendarView } from './domain/calendar'
@@ -140,7 +140,11 @@ async function page(env: Bindings, who: Actor, target: string, notice: Parameter
   }
   if(path==='/app/insurance'&&(who.role==='owner'||biller(who)))s.insurance.work=await claimWork(env.DB,who,Object.fromEntries(new URLSearchParams(query)))
   if (path === '/app/cases' && (who.role === 'owner' || who.staffRole === 'reception' || who.staffKind==='biller')) s.cases = await caseList(env, who)
-  if (path === '/app/reports' && who.role === 'owner') s.payoutReconciliation = await payoutView(env.DB,who,new URLSearchParams(query).get('payoutMonth') ?? new Date().toISOString().slice(0,7))
+  if (path === '/app/reports' && who.role === 'owner') {
+    const month = new URLSearchParams(query).get('payoutMonth') ?? new Date().toISOString().slice(0,7)
+    s.payoutReconciliation = await payoutView(env.DB,who,month)
+    s.payerEftReconciliation = await payerEftView(env.DB,who,month)
+  }
   if (path === '/app/reports' && who.role === 'owner') s.reports = await operationalReports(env.DB, who, Object.fromEntries(new URLSearchParams(query)))
     .catch(async error => { s.reportError = message(error).text; return operationalReports(env.DB, who, {}) })
   if (path === '/app/reports' && (who.role === 'owner' || biller(who))) s.financial = await financialReports(env.DB, who, s.reports ? { from: s.reports.from, to: s.reports.to } : {})
@@ -586,6 +590,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         return new Response(outcomeCsv(report),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="balm-outcomes.csv"','content-security-policy':"default-src 'none'"}})
       }
       if (path === '/api/balm/finance/payouts') return json(await payoutView(env.DB,who,url.searchParams.get('month')))
+      if (path === '/api/balm/finance/eft') return json(await payerEftView(env.DB,who,url.searchParams.get('month')))
       const financial = path.match(/^\/api\/balm\/reports\/financial\/([a-z-]+)\.csv$/)
       if (financial && (financialKinds as readonly string[]).includes(financial[1])) {
         const report = await financialReports(env.DB, who, Object.fromEntries(url.searchParams))

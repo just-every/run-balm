@@ -14,7 +14,7 @@ export async function importRemittance(db:D1Database,who:Actor,input:Data) {
   const duplicate=await one(db,'SELECT id,payer_id FROM bm_insurance_imports WHERE sha256=?',hash)
   if(duplicate){insist(duplicate.payer_id===payerId,'remittance_payer_does_not_match');return {id:duplicate.id,duplicate:true}}
   insist(!await one(db,"SELECT id FROM bm_insurance_imports WHERE kind='835' AND payer_id=? AND trace=?",payerId,parsed.trace),'remittance_trace_already_imported_with_different_content',409)
-  const key=id(),at=now(),statements:D1PreparedStatement[]=[payerAuthority(db,who),stmt(db,"INSERT INTO bm_insurance_imports(id,kind,sha256,trace,payer_id,amount_cents,imported_by,imported_at) VALUES(?,'835',?,?,?,?,?,?)",key,hash,parsed.trace,payerId,parsed.amountCents,who.email,at)]
+  const key=id(),at=now(),statements:D1PreparedStatement[]=[payerAuthority(db,who),stmt(db,"INSERT INTO bm_insurance_imports(id,kind,sha256,trace,payer_id,amount_cents,imported_by,imported_at,payment_on) VALUES(?,'835',?,?,?,?,?,?,?)",key,hash,parsed.trace,payerId,parsed.amountCents,who.email,at,parsed.paymentDate||null)]
   const outcomes=[]
   for(const raw of parsed.claims) {
     let r=raw

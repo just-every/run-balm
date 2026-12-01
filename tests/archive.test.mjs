@@ -697,6 +697,15 @@ test('retail and finance originals, paused entitlements and preparation authorit
     assert.deepEqual(accountingSources.find(s=>s.id==='membership-settlement:'+giftSettlement.member.id),{id:'membership-settlement:'+giftSettlement.member.id,kind:'refund',method:'gift',cents:3001,debit:'income',credit:'liability'})
     const key=await h.cmd('agent.create',{label:'Synthetic excluded finance grant',scopes:['finance.reconcile.prepare']})
     const payer=await h.cmd('insurance.payer.save',{name:'Synthetic archive carry payer',payerId:'ARCHIVE'})
+    const eft={payerId:payer.id,trace:'SYNTHETIC-ARCHIVE-EFT',kind:'deposit',reference:'Synthetic bank original',
+      occurredOn:'2026-09-30',amountCents:5012,evidence:'Synthetic bank statement',confirm:true}
+    const eftDeposit=await h.cmd('finance.eft.record',eft)
+    await h.cmd('finance.eft.record',{...eft,kind:'accounting',reference:'Synthetic accounting original',occurredOn:'2026-10-01'})
+    const eftPath='/api/balm/finance/eft?month=2026-09'
+    const eftBefore=await h.send(eftPath,undefined,h.owner)
+    assert.equal(eftBefore.status,200)
+    assert.deepEqual(eftBefore.value.totals,{recordedDepositCents:5012,matchedDepositCents:0})
+    assert.deepEqual(eftBefore.value.comparisons[0].explanations,['No imported ERA for this payer and trace.'])
     const claimCarryInput=cutoverClaims(payer.id),claimCarryPreview=await h.cmd('movein.prepare',claimCarryInput)
     const moveinClaims=await h.cmd('movein.cutover',{...claimCarryInput,fingerprint:claimCarryPreview.fingerprint,mappingApproval:claimCarryPreview.mappingDigest,cutoverApproval:claimCarryPreview.fingerprint,acceptanceReason:'Original aging exactly matches carried receivables; retain the source records.'})
     const authorizationInput=cutoverAuthorizations(payer.id,priya.id),authorizationPreview=await h.cmd('movein.prepare',authorizationInput)
@@ -780,6 +789,9 @@ test('retail and finance originals, paused entitlements and preparation authorit
     assert.ok(finance.matching.find(x=>x.reference==='synthetic-balm-archive-charge').explanations.some(x=>x.includes('No recorded card settlement')))
     const payoutAfter=(await h.send('/api/balm/finance/payouts?month=2026-09',undefined,owner)).value
     assert.deepEqual(payoutAfter,payoutBefore,'whole payout originals, cited portions, fixed comparisons and historical approvals survive CLI restore')
+    assert.deepEqual((await h.send(eftPath,undefined,owner)).value,eftBefore.value,'payer deposit and cross-period accounting originals survive CLI restore')
+    assert.equal((await h.cmd('finance.eft.record',eft,owner)).id,eftDeposit.id)
+    await h.cmd('finance.eft.record',eft,inactive.cookie,401)
     assert.deepEqual(payoutAfter.reviews[0].payload.totals,{grossCents:30000,feeCents:900,netCents:29100,settlementCents:30000,chargeCents:30000,accountingCents:30000,unallocatedGrossCents:5000,unallocatedFeeCents:150,unallocatedNetCents:4850})
     await h.cmd('finance.payout.approve',{id:payoutReview.id,sha256:payoutReview.sha256,confirm:true},owner,409)
     await h.cmd('finance.payout.approve',{id:payoutReview.id,sha256:payoutReview.sha256,confirm:true},inactive.cookie,401)
