@@ -112,6 +112,9 @@ Balm pins `@runeditrun/rer@0.2.140` (package mode) and started from Base's commi
 To give Balm your own brand, public booking copy, client reference and booking
 rules, follow [Adapting Balm for a business](docs/adapt-balm.md).
 
+Before the first browser verification run, install the Chromium headless shell
+for the checkout's Playwright version with `pnpm exec playwright install chromium --only-shell`.
+
 ```sh
 pnpm run test:balm
 pnpm run test:archive

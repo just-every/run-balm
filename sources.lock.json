@@ -1494,7 +1494,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "be7d6837c612bfd08faf33acc0050ea85e38bbe97af7918f9d9b9db8d0afc275",
+      "sha256": "739030a96ebe7929d14347a59da084738780d4f02df70740d4ea4a8bef12cd89",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1538,7 +1538,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "49d99f8d6d8e04eb6d08e18d2db99e66487ce6e445469f6937163beabd1ea067",
+      "sha256": "b3c90c26f0691a1bac798eb331c1fc654831d3426e825e1992b1a03f41657906",
       "executable": false
     },
     "scripts/agent-docs.mjs": {
@@ -2330,7 +2330,7 @@
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
-      "sha256": "650ec1bf649945601a3edc54d3222b66762381e62ed712c432e9e6eab857bc36",
+      "sha256": "e160d0017eed92abcb662b80eed9e4abc213a8996cefad3bceeabc2dc2fc6115",
       "executable": false
     },
     "seed.json": {
