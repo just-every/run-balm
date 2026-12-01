@@ -58,17 +58,17 @@ async function reportingPeriod(db: D1Database) {
   const settings = await one(db, 'SELECT time_zone,abn FROM bm_settings WHERE id=1')
   insist(settings?.time_zone, 'clinic_time_zone_not_set', 409)
   const today = hostDateAt(new Date(), settings.time_zone)
-  return { through: today < measure182.end ? today : measure182.end, tin: String(settings.abn).replaceAll('-', '') }
+  return { through: today < measure182.end ? today : measure182.end, yearToDate: today <= measure182.end, tin: String(settings.abn).replaceAll('-', '') }
 }
 
 export async function mipsReport(db: D1Database, who: Actor) {
   human(who)
   insist(canReadMips(who), 'quality_reporting_requires_clinical_access', 403)
   const owner = who.role === 'owner', provider = owner ? null : practitionerId(who)!
-  const { through, tin } = await reportingPeriod(db)
+  const { through, yearToDate, tin } = await reportingPeriod(db)
   const result = await measureCounts(db, provider, through)
   await commit(db, who, [audit(db, who, 'report.mips_read', null, provider, String(measure182.year))])
-  return { through, tinReady: owner && /^\d{9}$/.test(tin), rows: result.map(({ npi, ...r }) => {
+  return { through, yearToDate, tinReady: owner && /^\d{9}$/.test(tin), rows: result.map(({ npi, ...r }) => {
     const scored = r.performanceMet + r.performanceNotMet
     const reported = scored + r.eligiblePopulationException
     return { ...r, unreported: r.eligiblePopulation - reported, rate: percent(r.performanceMet, scored),

@@ -83,13 +83,31 @@ test('REPORT-003: signed 2026 Measure 182 rates and individual QPP JSON reconcil
   assert.match((await h.send(chartPath,undefined,priya.cookie)).text,/value="G8539" selected/)
   await sign(timed,priya,409)
   assert.match((await quality()).text,/No eligible signed visits/)
-  await sign(timed,priya,200,2) // The patient turns 18 on the clinic-local date, though it is still Jan 1 UTC.
+  // The patient turns 18 on the clinic-local date, though it is still Jan 1 UTC.
+  const competing = await Promise.all([1,2].map(() => h.send('/api/balm/command',{
+    name:'note.sign',input:{id:timed.id,revision:2,signature:priya.name,credentials:'PT',attest:true},
+  },priya.cookie)))
+  assert.deepEqual(competing.map(response=>response.status).sort(),[200,409])
+  assert.equal((await h.db.prepare("SELECT COUNT(*) AS n FROM bm_audit WHERE action='note.signed' AND subject_id=?").bind(timed.id).first()).n,1)
   await sign(timed,priya,409,2)
   await h.cmd('note.addendum',{id:timed.id,body:'Synthetic addendum leaves the signed result fixed'},priya.cookie)
   await sign(await write(birthday,priya,visit,'G8541'),priya) // Second eligible note for the same visit.
 
   // More visits for the same self-pay patient still count as separate encounters.
-  for(const [date,code] of encounters) await sign(await write(adult,priya,onDate(adult,date),code),priya)
+  const [[formDate,formCode],...remainingEncounters]=encounters
+  const adultPath='/app/clients/'+adult.id
+  const draft=await h.form('/app/action?name=note.write&returnTo='+encodeURIComponent(adultPath),{
+    clientId:adult.id,appointmentId:onDate(adult,formDate),body:'Synthetic assessment with no functional deficits',
+    charge_code_0:'97161',mips182:formCode,
+  },priya.cookie)
+  assert.equal(draft.status,303)
+  const adultNotes=(await h.send('/api/balm/clients/'+adult.id,undefined,priya.cookie)).value.notes
+  const draftNote=adultNotes.find(note=>note.appointmentId===onDate(adult,formDate))
+  assert.equal(draftNote.revisions[0].documentation.mips182,formCode)
+  assert.equal((await h.form('/app/action?name=note.sign&returnTo='+encodeURIComponent(adultPath),{
+    id:draftNote.id,revision:'1',signature:priya.name,credentials:'PT',attest:'on',
+  },priya.cookie)).status,303)
+  for(const [date,code] of remainingEncounters) await sign(await write(adult,priya,onDate(adult,date),code),priya)
   await sign(await write(birthday,priya,onDate(birthday,'2026-01-01'),'G8542'),priya) // Under 18.
   await sign(await write(noBirthDate,priya,onDate(noBirthDate,'2026-01-10'),'G8542'),priya)
   await sign(await write(adult,priya,onDate(adult,'2026-01-11'),'G8542','97110'),priya) // Ineligible CPT.
@@ -108,11 +126,13 @@ test('REPORT-003: signed 2026 Measure 182 rates and individual QPP JSON reconcil
   assert.deepEqual(cells(other,'Sam'),['1','0','0','1','0','—','100%'])
   assert.deepEqual(cells(clinicReport,'Priya'),cells(own,'Priya'))
   assert.deepEqual(cells(clinicReport,'Sam'),cells(other,'Sam'))
-  assert.doesNotMatch(own.text,/<th scope="row">Sam|Download JSON|Synthetic chart narrative|Measure patient/)
-  assert.doesNotMatch(other.text,/<th scope="row">Priya|Download JSON/)
+  assert.doesNotMatch(own.text,/<th scope="row">Sam|qpp\.json|Synthetic chart narrative|Measure patient/)
+  assert.doesNotMatch(other.text,/<th scope="row">Priya|qpp\.json/)
   assert.equal((await quality(reception.cookie)).status,403)
   assert.equal((await download(priya,priya.cookie)).status,403)
   assert.equal((await download(priya,reception.cookie)).status,403)
+  const agent=await h.cmd('agent.create',{label:'Quality report access test'})
+  assert.equal((await h.send(exportPath(priya),undefined,'',{authorization:'Bearer '+agent.token})).status,401)
   assert.equal((await download(priya,h.owner,2025)).status,400)
   assert.equal((await download(priya)).status,409) // No NPI configured yet.
   assert.match(clinicReport.text,/Add the clinic TIN and clinician NPI in Clinic/)
@@ -126,6 +146,10 @@ test('REPORT-003: signed 2026 Measure 182 rates and individual QPP JSON reconcil
   assert.equal(file.headers.get('cache-control'),'no-store')
   assert.equal(file.headers.get('content-disposition'),'attachment; filename="balm-mips-2026.json"')
   const through=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
+  if (through<='2026-12-31') {
+    assert.match(ready.text,/Download year-to-date JSON/)
+    assert.match(ready.text,/CMS quality reporting uses the full calendar year/)
+  }
   // CMS's submission resource and singlePerformanceRate value shape, checked offline.
   // https://cmsgov.github.io/qpp-submissions-docs/
   const qpp=JSON.parse(file.text)

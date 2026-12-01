@@ -66,6 +66,28 @@ async function historicalErasurePatient(h,priya,service) {
   await historicalInbox(h,patient.id)
   return {...patient,eligibilityRequestId:cohort.requestId}
 }
+async function signedQuality(h, practitioner, service) {
+  const bundle={provider:'cliniko',practitionerId:practitioner.id,serviceId:service.id,dateFormat:'MDY',files:[
+    {kind:'patients',name:'patients.csv',csv:'Patient ID,First Name,Last Name,Date of Birth\nq182,Synthetic,Archive quality patient,1980-01-01\n'},
+    {kind:'appointments',name:'appointments.csv',csv:'Source ID,Patient ID,Start At,End At,Status\nvisit182,q182,2026-01-16T00:00:00Z,2026-01-16T00:45:00Z,attended\n'},
+  ]}
+  const {fingerprint}=await h.cmd('movein.preview',bundle)
+  const {records}=await h.cmd('movein.apply',{...bundle,fingerprint,acceptanceReason:'Reviewed synthetic quality encounter.'})
+  const clientId=records.find(row=>row.kind==='patient').target_id
+  const appointmentId=records.find(row=>row.kind==='appointment').target_id
+  const note=await h.cmd('note.write',{clientId,appointmentId,
+    body:'Synthetic functional assessment without deficiencies.',charges:[{code:'97161',minutes:0}],mips182:'G8542',
+  },practitioner.cookie)
+  await h.cmd('note.sign',{id:note.id,revision:1,signature:practitioner.name,credentials:'PT',attest:true},practitioner.cookie)
+  await h.cmd('pay.npi.save',{staffId:practitioner.id,npi:'1234567893'})
+  const path='/api/balm/reports/mips/qpp.json?year=2026&practitionerId='+practitioner.id
+  const qpp=await h.send(path,undefined,h.owner)
+  assert.equal(qpp.status,200)
+  return {path, qpp:qpp.value, row:{
+    note_id:note.id,appointment_id:appointmentId,practitioner_id:practitioner.id,
+    measure_id:'182',performance_year:2026,service_date:'2026-01-16',outcome_code:'G8542',result:'met',
+  }}
+}
 async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
   const temporary = await mkdtemp(join(tmpdir(),'balm-archive-')), source=join(temporary,'source'), restored=join(temporary,'restored'), erased=join(temporary,'erased'), refused=join(temporary,'refused')
   let h
@@ -156,15 +178,16 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const libraryCsv='title,title_es,instructions,instructions_es,discipline,region,position,equipment,sets,reps,hold_seconds,frequency,media\nArchive practice exercise,Ejercicio de archivo,Move as directed.,Muévase según la indicación.,ot,hand,seated,none,1,5,0,Daily,archive.png'
     await h.cmd('exercise.library.import',{csv:libraryCsv,media:{'archive.png':card},rights:true},priya.cookie)
     const tie = signedTie ? await prepareSignedTie(h) : null
+    const quality = signedTie ? await signedQuality(h,priya,service) : null
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie,quality}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie,quality}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -187,6 +210,12 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     try {
       await assertSignedTie(restoredClinic, tie)
       const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
+      assert.deepEqual(await restoredClinic.db.prepare('SELECT * FROM bm_mips_results WHERE note_id=?').bind(quality.row.note_id).first(),quality.row)
+      const qualityDownload=await restoredClinic.send(quality.path,undefined,retailCookie)
+      assert.equal(qualityDownload.status,200)
+      const clinicDate=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
+      quality.qpp.measurementSets[0].performanceEnd=clinicDate<'2026-12-31'?clinicDate:'2026-12-31'
+      assert.deepEqual(qualityDownload.value,quality.qpp,'Measure 182 results reproduce the same QPP counts and identifiers after restore')
       assert.equal((await restoredClinic.send('/api/balm/insurance/999/'+syntaxReceipt.id,undefined,retailCookie)).text,syntaxReceipt.body,'public CLI archive restores unchanged 999 bytes')
       assert.equal((await restoredClinic.cmd('insurance.functional_acknowledgment.import',{batchId:syntaxReceipt.batchId,x12:syntaxReceipt.body},retailCookie)).duplicate,true,'restored original retains replay identity')
       assert.equal((await restoredClinic.send(retail.receiptUrl,undefined,retailCookie)).text,retailOriginal)

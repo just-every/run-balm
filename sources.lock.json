@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "68eee1006cad7080f5a5d51df2bafbf9228d700d9c1f015939aadb938b12f199",
+      "sha256": "33605d1e9e9298b00a7665e2a7b167321da6ce8f4524ab2bc24859c6bf632d2f",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c3d7079206e4c55ddfa35b546e92d3cf95ba9c0a7945471b1b340a3d5be89adc",
+      "sha256": "e9e090a01705bb62becaef85cfacf5e6710c8ceaba26cd150cb2e7ffbb741e7c",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "67859915aef127334ef0d9eb4ff0adf59a21e8a5f4d4c2c823a18a3a810914b6",
+      "sha256": "8ef2577e39da1479e5422ff89a9ea3414834f18325acbc1ad49c9ca21a218e04",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -2718,7 +2718,7 @@
       "executable": false
     },
     "src/balm/domain/signing.ts": {
-      "sha256": "efdcf91cb3eb3849bc6c68c85b45ffb5ced4b86b24a2ee847f46712c5d72ef7c",
+      "sha256": "e1c1f165a218a43f20755d390961ed6f295d2251ddba1c2a2b95f1a83b7a523d",
       "executable": false
     },
     "src/balm/domain/supervision.ts": {
@@ -3426,11 +3426,11 @@
       "executable": false
     },
     "src/balm/reports/measure-182.ts": {
-      "sha256": "2b93ce397c051f3c1f4a81a63d068f7592959f71836936c055bc1cf7b8ed8ebe",
+      "sha256": "e1c194cc98d0a0df6b7db81fd1751b81d75bd223da6fa43ae8f2089cd5b9845c",
       "executable": false
     },
     "src/balm/reports/mips.ts": {
-      "sha256": "93ed046948036049fe8949ac709acf94bb2eee52bb25c80a4a6504c3a65994fb",
+      "sha256": "20b899d8b797f23bc494b92d9f90e4d6b34fc1d101e4d28c0c15539b196ab627",
       "executable": false
     },
     "src/balm/reports/operational.ts": {
@@ -3722,7 +3722,7 @@
       "executable": false
     },
     "src/balm/ui/documentation.ts": {
-      "sha256": "7b18b8fd9309247d12cef7d559c77bcac9c0bb33eaf504fa071951e3f942209a",
+      "sha256": "4a17afb9d1ed8829790a6ccd81e1daf294062af496619651ff56eaab0ee83626",
       "executable": false
     },
     "src/balm/ui/drag.ts": {
@@ -3954,7 +3954,7 @@
       "executable": false
     },
     "src/balm/ui/quality.ts": {
-      "sha256": "228373a1c5aedfc468d6ea2b5593024ba19f646407975b1c446e89b3f53010d3",
+      "sha256": "ee48c8e7d72a84a8e724e8e25efaf485e5054561c385cd305f67407e47d83e8e",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -6678,7 +6678,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "30ac5d8a65f9666639b078ad4b858b633faa1df2ed6bc1decf2806c7c6a3d116",
+      "sha256": "f20066bd425d346111e697c0846396cfb55051875409ef53d26ca2ec834b904d",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7130,7 +7130,7 @@
       "executable": false
     },
     "tests/report.test.mjs": {
-      "sha256": "08a6b5d9be103850046b7f982a0063ce1cd9b8d7ee5faeb62305481ab2bf0de0",
+      "sha256": "dcb25a2a67a1ec4ed388625582ee251bc09dcf1e5ab23b1d098490435126c75c",
       "executable": false
     },
     "tests/retail-browser.mjs": {

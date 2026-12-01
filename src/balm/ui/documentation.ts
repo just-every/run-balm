@@ -4,7 +4,7 @@ import { isMeasure182Outcome, measure182, measure182Outcomes } from '../reports/
 
 export function mipsFields(visitDate: string, value: unknown = '') {
   if (visitDate < measure182.start || visitDate > measure182.end) return ''
-  return '<fieldset><legend>2026 MIPS Measure 182</legend><p class="help">For qualifying adult visits, record the result supported by this note. Include the standardized tool, findings, dates and care plan or exception as applicable. A pain-only scale does not qualify.</p>'
+  return '<fieldset><legend>2026 MIPS Measure 182</legend><p class="help">For qualifying adult visits, record the result supported by this note. Name the standardized tool and record the findings and dates. Discuss the follow-up plan at the qualifying visit and document it within two calendar days, or document the reason for an exception. A pain-only scale does not qualify. The first qualifying signature fixes this visit’s result, including an unreported result.</p>'
     + select('mips182', 'Functional outcome assessment', [['', 'No outcome reported'], ...Object.entries(measure182Outcomes).map(([code, outcome]): [string,string] => [code, outcome.label])], isMeasure182Outcome(value) ? value : '', '') + '</fieldset>'
 }
 

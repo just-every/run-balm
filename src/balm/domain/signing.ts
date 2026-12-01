@@ -111,7 +111,7 @@ export async function signNote(db: D1Database, who: Actor, input: Data, mode: 'a
     guard(db, 'NOT EXISTS(SELECT 1 FROM bm_note_revisions WHERE note_id=? AND number>?)', note.id, latest.number),
     ...(visit ? [guard(db, "EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND start_at=? AND status!='cancelled')", note.appointment_id, visit.start_at)] : []),
     stmt(db, 'UPDATE bm_notes SET signed_at=?,signed_revision=?,signer_name=?,signer_credentials=?,signed_sha256=? WHERE id=? AND signed_at IS NULL', signedAt, latest.number, by.name, by.credentials, digest, note.id),
-    guard(db, 'EXISTS(SELECT 1 FROM bm_notes WHERE id=? AND signed_at=?)', note.id, signedAt),
+    guard(db, 'changes()=1'),
     ...quality,
     audit(db, who, 'note.signed', note.client_id as string, note.id as string, `revision ${latest.number}`),
   ])

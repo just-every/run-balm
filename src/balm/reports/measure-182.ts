@@ -21,8 +21,8 @@ export const measure182Outcomes = {
   G8539: { result: 'met', label: 'Standardized assessment today found deficits and a care plan for them was documented within two days' },
   G8542: { result: 'met', label: 'Standardized assessment today found no functional deficits' },
   G8942: { result: 'met', label: 'Standardized assessment in the previous 30 days and a care plan for the deficits documented within two days of the assessment' },
-  G8540: { result: 'exception', label: 'Documented reason the patient was ineligible for a standardized assessment today' },
-  G9227: { result: 'exception', label: 'Assessment documented with a reason the patient was ineligible for a care plan today' },
+  G8540: { result: 'exception', label: 'No standardized assessment today and the reason for ineligibility was documented' },
+  G9227: { result: 'exception', label: 'Assessment documented, no care plan today, and the reason for ineligibility was documented' },
   G8541: { result: 'not_met', label: 'Standardized assessment absent without a documented reason' },
   G8543: { result: 'not_met', label: 'Positive standardized assessment documented, care plan late or absent without a documented reason' },
 } as const
