@@ -6666,7 +6666,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "5fe8db3f6e7149ce6f71386ed3e623663a8850aca57618d474a9b16873a33baa",
+      "sha256": "cd0cb8310ff9e02fe994b2572262b533dc280ac298eb11139ff4fb6224954c65",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -6722,7 +6722,7 @@
       "executable": false
     },
     "tests/clinical-letter-journey.mjs": {
-      "sha256": "9f4c3c1b66f1d4425257cae4e2db46a8f85b277ec9ab795f973af3972bbffc6e",
+      "sha256": "172f4c3a78704005f5c54c4d316b13e70c945c51b89678d29e4787578da01bc9",
       "executable": false
     },
     "tests/cob-browser.mjs": {

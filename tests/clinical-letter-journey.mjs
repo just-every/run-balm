@@ -111,7 +111,7 @@ export async function letterJourney(h) {
  return {patient,letter,sent,original:original.text}
 }
 
-export async function dischargeFixture(h, priya, service) {
+export async function dischargeFixture(h, priya, service, signature) {
  const patient = await h.cmd('client.save', { firstName: 'Discharge', lastName: 'Patient', email: 'discharge@patient.example' })
  const referral = await h.cmd('case.open', {
   clientId: patient.id, receivedOn: '2026-01-01', source: 'physician', referringFirst: 'Avery', referringLast: 'Reed',
@@ -124,7 +124,7 @@ export async function dischargeFixture(h, priya, service) {
  clinical.clinical.goals[0].status = 'met'
  const note = await h.cmd('note.write', { clientId: patient.id, appointmentId: visit, template: 'pt.discharge', ...clinical }, priya.cookie)
  await h.cmd('note.measure', { noteId: note.id, kind: 'score', name: 'LEFS', value: '74', unit: 'points' }, priya.cookie)
- await h.cmd('note.sign', { id: note.id, revision: 1, signature: 'Priya', credentials: 'PT', attest: true }, priya.cookie)
+ await h.cmd('note.sign', { id: note.id, revision: 1, signature, credentials: 'PT', attest: true }, priya.cookie)
  await h.cmd('episode.close', { id: referral.episodeId, reason: 'Goals met' }, priya.cookie)
  return { patient, referral, note }
 }
@@ -133,7 +133,7 @@ export async function dischargeJourney(h) {
  await h.finishSetup()
  const { service, practitioners: [priya, other] } = await clinic(h, ['Priya', 'Other'])
  const desk = await h.staff('Dischargedesk', 'reception')
- const { patient, referral, note } = await dischargeFixture(h, priya, service)
+ const { patient, referral, note } = await dischargeFixture(h, priya, service, 'Priya')
  const decoy = await h.cmd('case.open', {
   clientId: patient.id, receivedOn: '2026-02-01', source: 'other_provider', referringFirst: 'Decoy', referringLast: 'Provider',
   episodeTitle: 'Unrelated open episode',

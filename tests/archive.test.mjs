@@ -813,7 +813,7 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   assert.equal(letterSource.status,200)
   const letterOriginal=Buffer.from(await letterSource.arrayBuffer())
   const {dischargeFixture}=await import('./clinical-letter-journey.mjs')
-  const discharge=await dischargeFixture(h,c.priya,c.service)
+  const discharge=await dischargeFixture(h,c.priya,c.service,'Priya Shah')
   const summary=await h.cmd('letter.prepare',{noteId:discharge.note.id,kind:'discharge'},c.priya.cookie)
   const handoff=await h.cmd('letter.handoff',{...summary,attest:true},c.priya.cookie)
   const summaryUrl='/api/balm/chart-documents/'+handoff.documentId
