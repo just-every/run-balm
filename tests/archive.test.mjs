@@ -833,6 +833,21 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   const letterSource=await h.mf.dispatchFetch(h.origin+'/api/balm/chart-documents/'+deliveredLetter.documentId,{headers:{cookie:h.owner}})
   assert.equal(letterSource.status,200)
   const letterOriginal=Buffer.from(await letterSource.arrayBuffer())
+  const {dischargeFixture}=await import('./clinical-letter-journey.mjs')
+  const discharge=await dischargeFixture(h,c.priya,c.service,'Priya Shah')
+  const summary=await h.cmd('letter.prepare',{noteId:discharge.note.id,kind:'discharge'},c.priya.cookie)
+  const handoff=await h.cmd('letter.handoff',{...summary,attest:true},c.priya.cookie)
+  const summaryUrl='/api/balm/chart-documents/'+handoff.documentId
+  const summarySource=await h.mf.dispatchFetch(h.origin+summaryUrl,{headers:{cookie:h.owner}})
+  assert.equal(summarySource.status,200)
+  const summaryOriginal=Buffer.from(await summarySource.arrayBuffer())
+  const handoffRows=async db=>({
+   letter:await db.prepare('SELECT * FROM bm_clinical_letters WHERE id=?').bind(summary.id).first(),
+   delivery:await db.prepare('SELECT * FROM bm_letter_deliveries WHERE letter_id=?').bind(summary.id).first(),
+   document:await db.prepare('SELECT * FROM bm_chart_documents WHERE id=?').bind(handoff.documentId).first(),
+   filing:await db.prepare("SELECT * FROM bm_episode_records WHERE record_kind='document' AND record_id=?").bind(handoff.documentId).first(),
+  })
+  const originalHandoff=await handoffRows(h.db)
   const identity={auth:h.auth,owner:h.owner}
   await h.close();h=null
   const archive=join(temporary,'authorization.rer')
@@ -850,6 +865,15 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   assert.deepEqual(Buffer.from(await letterRestored.arrayBuffer()),letterOriginal)
   const restoredLetter=await h.db.prepare('SELECT l.author_id,l.episode_id,d.sha256,d.channel FROM bm_clinical_letters l JOIN bm_letter_deliveries d ON d.letter_id=l.id WHERE l.id=?').bind(clinicalLetter.id).first()
   assert.equal(restoredLetter.episode_id,c.referral.episodeId);assert.equal(restoredLetter.author_id,c.priya.id);assert.equal(restoredLetter.sha256,deliveredLetter.sha256);assert.equal(restoredLetter.channel,'portal')
+  const restoredSummary=await h.mf.dispatchFetch(h.origin+summaryUrl,{headers:{cookie:owner}})
+  assert.equal(restoredSummary.status,200)
+  assert.deepEqual(Buffer.from(await restoredSummary.arrayBuffer()),summaryOriginal)
+  const dischargeHistory=await h.send('/api/balm/clients/'+discharge.patient.id+'/history?historyType=discharge_summary&historyEpisode='+discharge.referral.episodeId+'&historyText=Avery+Reed',undefined,owner)
+  assert.equal(dischargeHistory.status,200)
+  assert.deepEqual(dischargeHistory.value.entries.map(e=>e.id),[handoff.documentId])
+  const restoredHandoff=await h.db.prepare("SELECT channel, delivered_by, sha256 FROM bm_letter_deliveries WHERE letter_id=?").bind(summary.id).first()
+  assert.deepEqual(restoredHandoff,{channel:'print',delivered_by:c.priya.email,sha256:summary.sha256})
+  assert.deepEqual(await handoffRows(h.db),originalHandoff)
   assert.ok(file.audit.some(a=>a.action==='insurance.authorization_decision_recorded'))
   await h.cmd('insurance.authorization_request.decide',{...c.approval,...request},owner,409)
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}

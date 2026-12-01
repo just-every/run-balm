@@ -17,6 +17,7 @@ const sentences: Record<string, string> = {
   referral_already_started_an_episode: 'That referral already started an episode of care.',
   referral_lost: 'That referral was recorded as lost.',
   referral_has_visits: 'This referral has booked or attended visits, so it was not lost. Cancel booked visits first if the patient is not coming.',
+  the_discharge_referral_changed_prepare_a_new_summary: 'The source episode or referring provider changed. Prepare a new discharge summary.',
   npi_registry_unavailable: 'The NPPES NPI registry could not be reached, so the NPI was not checked. Try again, or record the NPI by hand (it stays labelled not checked).',
   npi_lookup_not_enabled: 'The NPPES lookup is off. The owner can turn it on in Clinic settings; until then NPIs are recorded by hand and labelled not checked.',
   npi_not_found_in_nppes: 'The NPPES NPI registry has no provider with that NPI. Check the number.',
