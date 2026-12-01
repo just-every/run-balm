@@ -7,8 +7,9 @@ function disclosureFields(s: any, d?: any) {
   const required = d ? '' : 'required'
   return field('recipient', 'Recipient name and contact details', d?.recipient, 'text', 'required maxlength="300"')
     + textarea('records', 'Records released', d?.records, 'required maxlength="2000"')
-    + textarea('purpose', 'Purpose of release', d?.purpose, 'required maxlength="1000"')
-    + textarea('basis', 'Authority or basis for release', d?.basis, 'required maxlength="1000"')
+    + '<p class="help">Enter a purpose, a legal basis, or both.</p>'
+    + textarea('purpose', 'Purpose of release', d?.purpose, 'maxlength="1000"')
+    + textarea('basis', 'Authority or basis for release', d?.basis, 'maxlength="1000"')
     + `<p class="help">Actual release date and time in ${h(s.settings.time_zone)}.${d ? ' Leave both blank to keep the original release date and time.' : ''}</p>`
     + `<div class="pair">${field('releasedDate', 'Release date', '', 'date', required)}${field('releasedTime', 'Release time', '', 'time', required)}</div>`
 }
@@ -29,14 +30,17 @@ export function disclosuresPanel(s: any, f: any, path: string) {
     const correctionForm = d.corrects_id ? '' : `<details><summary>Correct this disclosure</summary><p>Save corrected details as a new entry. The original stays in the chart.</p>${form('disclosure.correct', path,
       hidden('clientId', f.client.id) + hidden('correctsId', d.id) + disclosureFields(s, d), 'Record correction')}</details>`
     return entry(d.corrects_id ? `Correction: ${d.recipient}` : d.recipient,
-      `<p>Released ${stamp(s, d.released_at)}</p><p><strong>Records:</strong> ${h(d.records)}</p><p><strong>Purpose:</strong> ${h(d.purpose)}</p><p><strong>Authority or basis:</strong> ${h(d.basis)}</p><p class="help">Recorded ${stamp(s, d.recorded_at)} by ${h(d.recorded_by)}.</p>`
+      `<p>Released ${stamp(s, d.released_at)}</p><p><strong>Records:</strong> ${h(d.records)}</p>`
+      + (d.purpose ? `<p><strong>Purpose:</strong> ${h(d.purpose)}</p>` : '')
+      + (d.basis ? `<p><strong>Authority or basis:</strong> ${h(d.basis)}</p>` : '')
+      + `<p class="help">Recorded ${stamp(s, d.recorded_at)} by ${h(d.recorded_by)}.</p>`
       + links + correctionForm, disclosureAnchor(d.id))
   }).join('')
   const date = hostDateAt(new Date(), s.settings.time_zone), endpoint = `/api/balm/clients/${encodeURIComponent(f.client.id)}`
   const report = (suffix: string, label: string) => `<form method="get" action="${h(endpoint + suffix)}">`
     + `<div class="pair">${field('from', 'From', '1900-01-01', 'date', 'required')}${field('to', 'Through', date, 'date', 'required')}</div>`
     + hidden('format', 'csv') + `<button type="submit" class="secondary">${h(label)}</button></form>`
-  return panel('Record disclosures', '<p>Record a release of records already completed outside Balm. This form does not send records. Record the recipient, what was released, why, and the authority or basis for that release. Entries are permanent.</p>'
+  return panel('Record disclosures', '<p>Record a release of records already completed outside Balm. This form does not send records. Corrections appear as separate entries.</p>'
     + `<details><summary>Record a completed disclosure</summary>${form('disclosure.record', path,
       hidden('clientId', f.client.id) + disclosureFields(s), 'Record completed disclosure')}</details>`
     + (records || empty('No external releases recorded.'))

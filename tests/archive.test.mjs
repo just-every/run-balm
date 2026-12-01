@@ -172,6 +172,38 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
+test('HIPAA-003: public CLI archive round trip preserves disclosures recorded before corrections', {timeout:180_000},async()=>{
+  const temporary=await mkdtemp(join(tmpdir(),'balm-legacy-disclosure-'))
+  const source=join(temporary,'source'), restored=join(temporary,'restored'), archive=join(temporary,'before-corrections.rer')
+  try {
+    await checkout(source)
+    await rm(join(source,'migrations/core/0144_balm_disclosure_corrections.sql'))
+    await checkout(restored,{migrate:true})
+    const old=await harness({root:source,migrate:true})
+    let original, patient
+    const identity={auth:old.auth,owner:old.owner}
+    try {
+      patient=await old.cmd('client.save',{firstName:'Historical',lastName:'Disclosure'})
+      original={id:crypto.randomUUID(),client_id:patient.id,recipient:'Historical attorney',purpose:'Patient request',basis:'Written authorization',records:'Signed evaluation',released_at:'2001-01-02T12:00:00.000Z',recorded_at:'2001-01-03T14:00:00.000Z',recorded_by:old.auth.OWNER_EMAIL}
+      await old.db.prepare('INSERT INTO bm_disclosures VALUES(?,?,?,?,?,?,?,?,?)').bind(...Object.values(original)).run()
+    } finally { await old.close() }
+    await command(source,['export','--output',archive,'--no-queue'])
+    await command(restored,['import','--input',archive,'--yes','--no-queue'])
+    const current=await harness({root:restored,...identity})
+    try {
+      const cookie=await current.signIn(current.auth.OWNER_EMAIL)
+      const path=`/api/balm/clients/${patient.id}/disclosures?from=2001-01-01&to=2001-01-04`
+      const report=await current.send(path,undefined,cookie)
+      assert.equal(report.status,200,report.text)
+      assert.deepEqual(report.value.disclosures,[{...original,corrects_id:null}])
+      const correction=await current.cmd('disclosure.correct',{clientId:patient.id,correctsId:original.id,recipient:original.recipient,purpose:original.purpose,records:'Signed evaluation and summary'},cookie)
+      const after=await current.send(path,undefined,cookie)
+      assert.equal(after.status,200,after.text)
+      assert.equal(after.value.disclosures.find(row=>row.id===correction.id).corrects_id,original.id)
+    } finally { await current.close() }
+  } finally { await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100}) }
+})
+
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
   const {syntaxReceipt,archivedCalls,archivedDisclosures,disclosureReportPath,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{

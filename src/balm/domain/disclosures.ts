@@ -1,6 +1,6 @@
 import { datePlus, firstInstantOfHostDate, wallClockInstants } from '../availability/timezone'
 import { clientVisible } from './clients'
-import { audit, commit, day, guard, human, id, insist, need, now, one, rows, stmt, text, type Actor, type Data } from './model'
+import { audit, commit, day, guard, human, id, insist, need, now, one, optional, rows, stmt, text, type Actor, type Data } from './model'
 
 const ownerOnly = (who: Actor) => { human(who); need(who, 'owner') }
 const patientGuard = (db: D1Database, clientId: string) => guard(db, 'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL)', clientId)
@@ -48,8 +48,9 @@ async function appendDisclosure(db: D1Database, who: Actor, input: Data, correct
   const client = await clientVisible(db, who, input.clientId), zone = await timeZone(db)
   const original = correctsId ? await one<{ released_at: string }>(db, originalDisclosure, correctsId, client.id) : null
   insist(!correctsId || original, 'disclosure_original_not_found', 404)
-  const recipient = text(input.recipient, 'recipient', 300), purpose = text(input.purpose, 'purpose', 1000)
-  const basis = text(input.basis, 'disclosure_basis', 1000), records = text(input.records, 'records_released', 2000)
+  const recipient = text(input.recipient, 'recipient', 300), records = text(input.records, 'records_released', 2000)
+  const purpose = optional(input.purpose, 'purpose', 1000) ?? '', basis = optional(input.basis, 'disclosure_basis', 1000) ?? ''
+  insist(purpose || basis, 'disclosure_purpose_or_basis_required')
   const releasedAt = original && !input.releasedAt && !input.releasedDate && !input.releasedTime
     ? original.released_at : releaseInstant(input, zone)
   const disclosureId = id(), recordedAt = now()

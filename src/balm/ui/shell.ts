@@ -39,7 +39,7 @@ function person(s: any) {
   return { name: me ? `${me.name}${me.credentials ? `, ${me.credentials}` : ''}` : s.actor.email, initials: me?.name ?? s.actor.email }
 }
 
-export const lockup = `<span class="lockup"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>${h(branding.name)}</span></span>`
+export const lockup = `<span class="lockup${branding.name.length > 20 ? ' lockup-long' : ''}"><img src="/brand/mark.svg" alt="" width="30" height="30"><span data-rer-name>${h(branding.name)}</span></span>`
 
 export function shell(s: any, o: { tabs: Tab[]; section: string; zoneUnset: boolean; top: string; content: string }) {
   const clinicName = s.settings?.clinic_name ?? branding.name, me = person(s)

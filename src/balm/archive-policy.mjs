@@ -19,6 +19,17 @@ export default {
     if (table === 'bm_inbox_preparations') return { ...row, authority: 0 }
     return table === 'bm_offer_recipients' ? { ...row, offer_authority: 0 } : row
   },
+  async validateStaged({ db, tables, manifest }) {
+    // Restore suspends triggers. Check the same patient and original-entry rules before publishing rows.
+    const disclosures = manifest.tables.find(table => table.name === 'bm_disclosures')
+    if (!disclosures?.columns.some(column => column.name === 'corrects_id')) return true
+    const staged = '"' + tables.bm_disclosures.replaceAll('"', '""') + '"'
+    const invalid = await db.prepare(`SELECT 1 FROM ${staged} correction
+      LEFT JOIN ${staged} original ON original.id=correction.corrects_id
+        AND original.client_id=correction.client_id AND original.corrects_id IS NULL
+      WHERE correction.corrects_id IS NOT NULL AND original.id IS NULL LIMIT 1`).first()
+    return !invalid
+  },
   includeTables: ['agent_door_audit', 'rer_mail_event_receipts', 'rer_mail_event_states', 'oa_operators', 'oa_bootstrap', 'oa_invitation_cancellations'],
   secretColumns: {bm_booking_payments:['checkout_url']},
   excludeTables: ['agent_door_state','agent_door_agents','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_team','bs_audit','bs_logo','bs_overrides','bs_assert','bm_continuity_revision','bm_hosting_qualifications','bm_patient_mode','bm_retail_staff_grants','bm_booking_payment_tokens','bm_accounting_connection','bm_portal_sms_codes','bm_guardian_links','bm_guardian_sessions','bm_integration_hooks','bm_schedule_revision','bm_staff_factors','bm_staff_factor_pending','bm_staff_recovery','bm_staff_session_proofs','bm_staff_factor_attempts','bm_mail_reply_links', 'bm_calendar_feeds', 'bm_agent_keys', 'bm_pay_links', 'bm_stripe', 'bm_scribe', 'bm_backup_settings', 'bm_backup_runs', 'bm_message_links', 'bm_visit_reply_links', 'bm_portal_links', 'bm_portal_sessions', 'bm_portal_rates', 'bm_consent_links'],

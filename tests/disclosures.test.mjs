@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { run } from './harness.mjs'
 import { clinic, pastVisit } from './clinic.mjs'
+import archivePolicy from '../src/balm/archive-policy.mjs'
 
 const today = () => new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 10)
 const release = clientId => ({ clientId, recipient: 'Attorney Morgan, legal@example.test', purpose: 'Patient-requested litigation records', basis: 'Written patient authorization retained by the practice', records: 'Evaluation and signed treatment notes', releasedAt: '2001-01-02T00:00:00+10:00' })
@@ -20,7 +21,7 @@ test('HIPAA-003: completed external releases and individual clinical accesses pr
   assert.equal((await h.send(`/api/balm/invoices/${invoice.id}.html`, undefined, h.owner)).status, 200)
   await h.send(path, undefined, priya.cookie)
   await h.send(path, undefined, priya.cookie)
-  const attorney = await h.cmd('disclosure.record', release(client.id))
+  const attorney = await h.cmd('disclosure.record', { ...release(client.id), purpose: '' })
   const submitted = await h.form(`/app/action?name=disclosure.record&returnTo=${encodeURIComponent('/app/clients/' + client.id)}`, {
     ...release(client.id), releasedAt: '', releasedDate: '2001-01-02', releasedTime: '23:59',
     recipient: 'Referring provider, provider@example.test', purpose: 'Continuity of care', basis: 'Treatment disclosure',
@@ -34,6 +35,7 @@ test('HIPAA-003: completed external releases and individual clinical accesses pr
   assert.equal(accounting.value.disclosures.length, 2)
   const original = accounting.value.disclosures.find(d => d.id === attorney.id)
   assert.equal(original.records, release(client.id).records)
+  assert.equal(original.purpose, '')
   assert.equal(original.corrects_id, null)
   assert.ok(accounting.value.disclosures.some(d => d.recipient.startsWith('Referring provider') && d.released_at === '2001-01-02T13:59:00.000Z'))
   const report = await h.send(path + `/access-report?from=${today()}&to=${today()}`, undefined, h.owner)
@@ -62,7 +64,7 @@ test('HIPAA-003: completed external releases and individual clinical accesses pr
   assert.match(originalArticle, /name="records"[^>]*>Evaluation and signed treatment notes<\/textarea>/)
   const action = originalArticle.match(/action="([^"]+)"/)[1].replaceAll('&amp;', '&')
   const { releasedAt, ...unchangedDetails } = release(client.id)
-  const correctedDetails = { ...unchangedDetails, correctsId: attorney.id, records: 'Evaluation only' }
+  const correctedDetails = { ...unchangedDetails, correctsId: attorney.id, records: 'Evaluation only', basis: '', releasedDate: '', releasedTime: '' }
   const sentBefore = h.outboundRequests.length
   const correction = await h.form(action, correctedDetails, h.owner)
   assert.equal(correction.status, 303, correction.text)
@@ -72,6 +74,8 @@ test('HIPAA-003: completed external releases and individual clinical accesses pr
   assert.deepEqual(chart.value.disclosures.find(d => d.id === attorney.id), original, 'all original fields survive the correction')
   const corrected = chart.value.disclosures.find(d => d.corrects_id === attorney.id)
   assert.equal(corrected.records, correctedDetails.records)
+  assert.equal(corrected.purpose, correctedDetails.purpose)
+  assert.equal(corrected.basis, '')
   assert.equal(corrected.released_at, original.released_at)
   assert.equal(correction.location, `/app/clients/${client.id}#disclosure-${corrected.id}`)
   assert.ok(chart.value.audit.some(a => a.action === 'disclosure.corrected' && a.subject_id === corrected.id && !a.detail))
@@ -111,9 +115,11 @@ test('HIPAA-003: disclosure recording and reports require a native owner and pre
   const agent = await h.send('/api/balm/agent/command', { name: 'disclosure.record', input }, '', { authorization: 'Bearer ' + key.token })
   assert.equal(agent.status, 403)
   assert.equal((await h.send('/api/balm/agent/command', { name: 'disclosure.correct', input: correction }, '', { authorization: 'Bearer ' + key.token })).status, 403)
-  for (const invalid of [{ records: '' }, { basis: '' }, { releasedAt: '2001-02-30T12:00:00Z' }, { releasedAt: '2001-01-01T12:00:00' }, { releasedAt: new Date(Date.now() + 86400_000).toISOString() }]) {
+  for (const invalid of [{ records: '' }, { purpose: '', basis: '' }, { releasedAt: '2001-02-30T12:00:00Z' }, { releasedAt: '2001-01-01T12:00:00' }, { releasedAt: new Date(Date.now() + 86400_000).toISOString() }]) {
     await h.cmd('disclosure.record', { ...input, ...invalid }, h.owner, 400)
+    await h.cmd('disclosure.correct', { ...correction, ...invalid }, h.owner, 400)
   }
+  await h.cmd('disclosure.correct', { ...correction, releasedAt: '', releasedDate: '2001-01-03' }, h.owner, 400)
   await h.cmd('disclosure.correct', { ...correction, clientId: other.id }, h.owner, 404)
   await h.cmd('disclosure.correct', { ...correction, correctsId: '' }, h.owner, 400)
   const otherChart = await h.send(`/api/balm/clients/${other.id}`, undefined, h.owner)
@@ -134,4 +140,17 @@ test('HIPAA-003: disclosure recording and reports require a native owner and pre
   assert.deepEqual(accounting.value.disclosures.map(d => d.id), [saved.id])
   const later = await h.send(path + '/disclosures?from=2001-01-03&to=2001-01-03', undefined, h.owner)
   assert.deepEqual(later.value.disclosures.map(d => [d.id, d.corrects_id]), [[corrected.id, saved.id]])
+}))
+
+test('HIPAA-003: archive validation checks correction links while restore triggers are suspended', () => run(async h => {
+  const staged = 'staged_disclosures'
+  const manifest = { tables: [{ name: 'bm_disclosures', columns: [{ name: 'corrects_id' }] }] }
+  const validate = () => archivePolicy.validateStaged({ db: h.db, tables: { bm_disclosures: staged }, manifest })
+  await h.db.prepare(`CREATE TABLE ${staged} (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, corrects_id TEXT)`).run()
+  await h.db.prepare(`INSERT INTO ${staged} VALUES ('original', 'patient-1', NULL), ('correction', 'patient-1', 'original')`).run()
+  assert.equal(await validate(), true)
+  for (const [patient, original] of [['patient-2', 'original'], ['patient-1', 'missing'], ['patient-1', 'correction']]) {
+    await h.db.prepare(`UPDATE ${staged} SET client_id=?,corrects_id=? WHERE id='correction'`).bind(patient, original).run()
+    assert.equal(await validate(), false)
+  }
 }))
