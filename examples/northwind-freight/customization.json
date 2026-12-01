@@ -1,0 +1,7 @@
+{
+  "publicBooking": {
+    "heading": "Book a driver care visit",
+    "introduction": "Northwind Freight drivers can book occupational physical therapy at the Toledo terminal. Book at least 12 hours ahead so the clinic can prepare for your arrival, and tell dispatch if the visit affects your route."
+  },
+  "clientReferenceLabel": "Fleet driver ID"
+}

@@ -40,6 +40,61 @@ const localClock = t => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour:
 const unescape = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const hiddenValue = (html, name) => unescape(html.match(new RegExp(`name="${name}" value="([^"]*)"`))[1])
 
+test('Northwind edition uses its booking copy, client reference and existing notice rule through public doors', () => run(async h => {
+  await h.finishSetup()
+  const timeZone = 'America/New_York'
+  await h.cmd('settings.save', { clinicName: 'Northwind Freight Driver Care', timeZone })
+  const serviceDetails = { name: 'Driver mobility evaluation', durationMinutes: 45, priceCents: 9500 }
+  const service = await h.cmd('service.save', serviceDetails)
+  const therapist = await h.staff('Morgan', 'practitioner')
+  const reception = await h.staff('Riley', 'reception')
+  await h.cmd('hours.save', { practitionerId: therapist.id, hours: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start: '00:00', end: '24:00' })) })
+
+  const from = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format()
+  const booking = '/book?' + new URLSearchParams({ serviceId: service.id, practitionerId: therapist.id, from })
+  const starts = page => [...page.text.matchAll(/start=([0-9T%A-Z.-]+Z)/g)].map(m => decodeURIComponent(m[1]))
+  const before = await h.send(booking)
+  assert.match(before.text, /<h1>Book a driver care visit<\/h1>/)
+  assert.match(before.text, /Toledo terminal/)
+  assert.match((await h.send('/portal')).text, /<title>Patient sign-in · Northwind Freight Driver Care<\/title>/)
+  const cutoff = Date.now() + 12 * 3600_000
+  const soon = starts(before).find(start => Date.parse(start) < cutoff)
+  assert.ok(soon, 'the default notice offers some shorter-notice slots')
+  await h.cmd('service.save', { ...serviceDetails, id: service.id, selfBookNoticeMinutes: 720 })
+  const after = starts(await h.send(booking))
+  assert.ok(after.length)
+  assert.ok(after.every(start => Date.parse(start) >= cutoff))
+  assert.equal((await bookOnline(h, service.id, therapist.id, soon)).status, 409)
+  assert.equal((await bookOnline(h, service.id, therapist.id, after[0])).status, 303)
+
+  const clients = '/app/clients'
+  const add = await h.form('/app/action?name=client.save&returnTo=%2Fapp%2Fclients',
+    { firstName: 'Avery', lastName: 'Ortiz', localReference: '  NW-1842  ' }, reception.cookie)
+  assert.equal(add.status, 303)
+  const other = await h.cmd('client.save', { firstName: 'Robin', lastName: 'West', localReference: '=NW-9999' })
+  const directory = await h.send(clients, undefined, h.owner)
+  assert.match(directory.text, /name="localReference"/)
+  assert.match(directory.text, /Fleet driver ID: NW-1842/)
+  assert.match(directory.text, /Robin West/)
+  const search = await h.send(clients + '?q=nw-1842', undefined, reception.cookie)
+  assert.match(search.text, /Avery Ortiz/)
+  assert.doesNotMatch(search.text, /Robin West|Download client directory CSV/)
+  assert.match((await h.send(clients + '?q=nw-1842', undefined, therapist.cookie)).text, /No clients match/)
+
+  const exportPath = '/api/balm/client-directory.csv'
+  const csv = await h.send(exportPath + '?q=nw-1842', undefined, h.owner)
+  assert.equal(csv.status, 200)
+  assert.equal(csv.text, '"First name","Last name","Fleet driver ID"\r\n"Avery","Ortiz","NW-1842"\r\n')
+  assert.equal((await h.send(exportPath, undefined, reception.cookie)).status, 403)
+  assert.match((await h.send(exportPath, undefined, h.owner)).text, /"'=NW-9999"/)
+  assert.equal(await h.db.prepare("SELECT COUNT(*) AS total FROM bm_audit WHERE action='client_directory.exported' AND detail=''").first('total'), 2)
+
+  await h.cmd('client.save', { id: other.id, firstName: 'Robin', lastName: 'West' })
+  assert.match((await h.send(clients + '?q=NW-9999', undefined, h.owner)).text, /Robin West/)
+  await h.cmd('client.erase', { id: other.id })
+  assert.equal(await h.db.prepare('SELECT local_reference FROM bm_clients WHERE id=?').bind(other.id).first('local_reference'), null)
+}, { edition: 'examples/northwind-freight', codeSets: false, readiness: false }))
+
 test('US-001: US clinic setup, availability, booking and immutable USD invoices', () => run(async h => {
   await h.finishSetup()
   // No zone is assumed: the owner's first page asks for it (US zones first), and booking waits for it.

@@ -1,10 +1,11 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { localPortability } from '@runeditrun/rer/portability';
+import { accentInk } from '../../src/modules/operator-auth/branding.mjs';
 import * as model from './ui/seed.mjs';
 
 // Local lifecycle commands need no Wrangler registry lookup or telemetry.
@@ -22,7 +23,19 @@ const lifecycle = operatorInstaller({
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
-  await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
+  const brandingPath = join(root, 'src/branding.json');
+  const themePath = join(root, 'public/rer-theme.css');
+  const [brandingSource, theme] = await Promise.all([readFile(brandingPath, 'utf8'), readFile(themePath, 'utf8')]);
+  const current = JSON.parse(brandingSource);
+  const name = input.APP_NAME ?? current.name;
+  const primaryColor = input.PRIMARY_COLOR ?? current.primaryColor;
+  // Base's served theme tokens take precedence over the runtime branding accent.
+  if (!/^#[a-f\d]{6}$/i.test(primaryColor)) throw new Error('PRIMARY_COLOR must be #rrggbb.');
+  const themed = theme.replace(/(--rer-accent: )#[a-f\d]{6};/i, `$1${primaryColor};`)
+    .replace(/(--rer-accent-text: )#[a-f\d]{6};/i, `$1${accentInk(primaryColor)};`);
+  if (themed !== theme) await writeFile(themePath, themed);
+  const branding = JSON.stringify({ name, primaryColor }, null, 2) + '\n';
+  if (branding !== brandingSource) await writeFile(brandingPath, branding);
  },
 });
 export const adapter = lifecycle;

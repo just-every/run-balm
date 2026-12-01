@@ -24,6 +24,8 @@ Without `rer` on PATH, install it once with the installer script, which brings i
 `curl -fsSL https://runeditrun.com/install.sh | sh`. With Node 22 or later already installed, `npx -y @runeditrun/rer cli install` does the same.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
 If an automatic download fails, follow [pinned toolchain recovery](RUN-LOCALLY.md#recover-the-pinned-toolchain), then repeat `rer dev` from the checkout root.
+If setup reaches owner claim and then reports a generic failure in a Linux
+container, see [container setup recovery](RUN-LOCALLY.md#recover-setup-in-a-linux-container).
 
 ## Run it locally
 
@@ -140,6 +142,8 @@ schema, UI, framework or infrastructure. Preserve owner requirements and
 applied migration history; choose any integration method and verify the result.
 Roll useful implementations and tests into shared source where that supports
 their maintenance.
+For business-specific booking copy, a client reference and booking rules, start
+with [Adapting Balm for a business](docs/adapt-balm.md).
 
 Pinned reference: https://github.com/runeditrun/base/blob/ada9f574d8a7247edc3a1180b593ad182b1fbb37/TANSTACK-START-MIGRATION.md
 Native-session/runtime evidence: https://github.com/runeditrun/base/tree/ada9f574d8a7247edc3a1180b593ad182b1fbb37/default-seed

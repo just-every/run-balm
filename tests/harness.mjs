@@ -6,7 +6,7 @@ import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { unstable_splitSqlQuery } from 'wrangler'
@@ -14,8 +14,29 @@ import { unstable_splitSqlQuery } from 'wrangler'
 const bundles = new Map()
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
-  if (!bundles.has(entry)) bundles.set(entry, await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' }))
-  const bundle = bundles.get(entry)
+  const bundleKey = JSON.stringify([entry, options.edition])
+  if (!bundles.has(bundleKey)) {
+    const plugins = []
+    if (options.edition) {
+      const dir = options.edition
+      const answers = JSON.parse(await readFile(join(dir, 'branding.answers.json'), 'utf8'))
+      const overrides = new Map([
+        [resolve('src/branding.json'), JSON.stringify({ name: answers.APP_NAME, primaryColor: answers.PRIMARY_COLOR })],
+        [resolve('src/balm/customization.json'), await readFile(join(dir, 'customization.json'), 'utf8')],
+      ])
+      plugins.push({
+        name: 'edition-config',
+        setup(build) {
+          build.onLoad({ filter: /(?:branding|customization)\.json$/ }, ({ path }) => {
+            const contents = overrides.get(path)
+            return contents === undefined ? undefined : { contents, loader: 'json' }
+          })
+        },
+      })
+    }
+    bundles.set(bundleKey, await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023', plugins }))
+  }
+  const bundle = bundles.get(bundleKey)
   const socket = createServer(); await new Promise(r => socket.listen(0, '127.0.0.1', r)); const port = socket.address().port; await new Promise(r => socket.close(r))
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'balm-test-')), origin = options.origin ?? `${options.https === false ? 'http' : 'https'}://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
   const auth = { AUTH_LOCAL: 'false', OWNER_EMAIL: 'owner@clinic.example', SESSION_SECRET: randomBytes(32).toString('hex'), INSTALLATION_KEY: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'resend', MAIL_API_KEY: 'synthetic-balm-1', MAIL_FROM: 'auth@clinic.example', ...options.auth, AUTH_ORIGIN: origin }

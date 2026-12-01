@@ -26,9 +26,14 @@ To use your own email as the owner, run `npx -y @runeditrun/rer setup just-every
 
 ## Your first week
 
+For a local trial with invented patients, open **Clinic → Hosting and patient mode →
+Change patient mode** and choose **Demo: synthetic data only**. Give a reason
+and confirm the change. The default blocks creation of patient records until
+the owner chooses an appropriate mode.
+
 1. **Clinic**: enter your clinic's name, time zone (chosen at setup; change it here if needed), tax ID and address. Add a service with its length and price in dollars (for example `95.00`). Add each practitioner with their profession and provider number, which appear on invoices, and any reception staff. If you treat clients yourself, add yourself as a practitioner using your own sign-in email. Under each practitioner, **Set weekly hours**: check the days they work, and enter a start time, an end time and any break for each.
 2. **Invite staff**: select **Invite to sign in** next to each person. A deployed Balm emails the invitation, and it opens in any browser. Each person sets up their own authenticator and completes its second step before opening patient information. **Staff security** lists devices; the owner can sign one out and set the idle timeout (15 minutes by default). On your computer, work as a staff member by running `rer dev --as person@example.com` (with their email) in the Balm folder and opening the `RER_OPEN` link it prints, in another browser or profile.
-3. **Online booking**: share `/book` on your app's address (`http://127.0.0.1:<port>/book` locally). A new client picks a service, a practitioner and an open time (at least two hours ahead, up to 60 days), enters their details and agrees to the clinic keeping their records. They land on their private intake link, which is also emailed to them. A slot someone else just took is refused.
+3. **Online booking**: share `/book` on your app's address (`http://127.0.0.1:<port>/book` locally). A new client picks a service, a practitioner and an open time (at least two hours ahead by default, up to 60 days), enters their details and agrees to the clinic keeping their records. Under **Clinic → Services**, set **Minimum booking notice (minutes)** on each service that needs more time. Clients land on their private intake link, which is also emailed to them. A slot someone else just took is refused.
 4. **Intake**: the client completes the form once. Their answers appear in the client file for their practitioner and the owner. Reception sees only that the form was received. Edit the questions under **Intake form**: you prepare a new version, then publish it.
 5. **Treatment notes**: the practitioner opens **Clients**, then the client's file, and writes a note against the appointment. Only that practitioner and the owner can read it. **Edit draft** keeps every earlier revision; once signed, a note changes only by **Add an addendum**.
 6. **Invoices**: after the visit, mark the appointment **attended** on the **Schedule**. In the client file, **Prepare invoice**; then reception or the owner reviews and **Approve and number invoice**. **Download invoice** always returns the same file, for the client to pay. Record payments you receive elsewhere with a unique reference.
@@ -103,6 +108,9 @@ It deletes the Worker and D1 database rer created for that environment, confirms
 ## Develop
 
 Balm pins `@runeditrun/rer@0.2.140` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).
+
+To give Balm your own brand, public booking copy, client reference and booking
+rules, follow [Adapting Balm for a business](docs/adapt-balm.md).
 
 ```sh
 pnpm run test:balm

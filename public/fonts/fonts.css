@@ -26,7 +26,7 @@ button, input, select, textarea { font-family: inherit; }
   --body: #536477;
   --soft: #64707d;
   --pill: var(--rer-accent);
-  --pill-hover: #1f5450;
+  --pill-hover: color-mix(in srgb, var(--rer-accent) 89%, var(--rer-accent-text));
   --teal: #1e907e;
   --teal-ink: #17675b;
   --sage: #6e9d77;

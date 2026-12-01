@@ -29,6 +29,22 @@ Use the versions declared by `engines.node` and `packageManager` in
 verification commands. A failed download leaves completed work in place for
 the retry.
 
+## Recover setup in a Linux container
+
+If setup applies migrations and claims the owner, then ends with
+`Your application is running locally failed (Error)`, run
+`ps -eo ppid,stat,comm`. A `workerd` process with parent 1 and a status starting
+with `Z` indicates the container is leaving an exited Worker unreaped.
+Run the same launch under the included Linux child reaper:
+
+```sh
+python3 scripts/run-with-reaper.py rer dev --foreground
+```
+
+The retry keeps the saved owner and data. The same wrapper accepts
+`rer setup` and its original options when finishing an explicit setup.
+Stop a foreground launch from a second shell with `rer dev --stop`.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs

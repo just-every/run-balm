@@ -33,7 +33,8 @@ Balm owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, which stores the app's name and primary colour, and
+  `public/rer-theme.css`, whose accent and contrast text tokens setup updates.
 
 The manifest starts with `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL` and managed
 secrets. See [rer-setup.json](rer-setup.json) for the complete input list. The owner email is required; the local CLI
