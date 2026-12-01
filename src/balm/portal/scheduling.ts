@@ -32,7 +32,7 @@ export async function portalSchedule(env: Bindings, patient: Patient, input: Dat
   }
   await commit(db, null, [portalGuard(db, patient), audit(db, guardianActor(patient), 'portal.scheduling_opened', patient.clientId, moving?.id ?? null)])
   const rooms=await rows(db,'SELECT r.id,r.name,l.name AS location FROM bm_rooms r JOIN bm_room_locations x ON x.room_id=r.id JOIN bm_locations l ON l.id=x.location_id WHERE r.active=1 AND l.active=1 ORDER BY l.name,r.name')
-  return { rooms, clinic, patient: { firstName: patient.firstName, lastName: patient.lastName }, services, practitioners, params, moving, slots: available }
+  return { rooms, clinic, patient: { firstName: patient.firstName, lastName: patient.lastName }, services, practitioners, params, moving, slots: available, canManageWaitlist: !patient.guardianEmail }
 }
 export async function portalAppointmentAction(env: Bindings, patient: Patient, name: string, input: Data) {
   const db = env.DB, authority = [portalGuard(db, patient)]

@@ -46,12 +46,11 @@ export function preferencesFit(entry: Data, startAt: string, duration: number, z
 }
 
 
-export async function addToWaitlist(db: D1Database, who: Actor, input: Data) {
-  need(who, 'owner', 'reception', 'practitioner'); human(who)
-  const client = await clientVisible(db, who, input.clientId)
-  const own = practitionerId(who), desk = who.role === 'owner' || who.staffRole === 'reception'
-  const practitioner = input.practitionerId ? text(input.practitionerId, 'practitioner', 100) : null
-  insist(desk || (own && practitioner === own), 'practitioners_book_their_own_diary', 403)
+const preferredPractitioner = (input: Data) => input.practitionerId ? text(input.practitionerId, 'practitioner', 100) : null
+type WaitlistAuthor = { email: string; role: string }
+const waitingEntry = "SELECT 1 FROM bm_waitlist WHERE client_id=? AND service_id=? AND practitioner_id IS ? AND status='waiting'"
+
+async function newEntry(db: D1Database, who: WaitlistAuthor, client: { id: string; email: string | null }, practitioner: string | null, input: Data) {
   if (practitioner) insist(await one(db, "SELECT 1 FROM bm_staff WHERE id=? AND role='practitioner' AND active=1 AND erased_at IS NULL", practitioner), 'practitioner_not_found', 404)
   const service = await one(db, 'SELECT id FROM bm_services WHERE id=? AND active=1', text(input.serviceId, 'service', 100))
   insist(service, 'service_not_found', 404)
@@ -60,13 +59,42 @@ export async function addToWaitlist(db: D1Database, who: Actor, input: Data) {
   insist(earliest <= latest, 'latest_date_before_earliest_date')
   insist(client.email, 'client_needs_an_email_for_offers', 409)
   const entryId = id(), preferred = preferences(input)
-  await commit(db, who, [
-    guard(db, "NOT EXISTS(SELECT 1 FROM bm_waitlist WHERE client_id=? AND service_id=? AND practitioner_id IS ? AND status='waiting')", client.id, service.id, practitioner),
+  const statements = [
+    guard(db, "EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL AND email IS NOT NULL) AND EXISTS(SELECT 1 FROM bm_services WHERE id=? AND active=1)", client.id, service.id),
+    ...(practitioner ? [guard(db, "EXISTS(SELECT 1 FROM bm_staff WHERE id=? AND role='practitioner' AND active=1 AND erased_at IS NULL)", practitioner)] : []),
+    guard(db, `NOT EXISTS(${waitingEntry})`, client.id, service.id, practitioner),
     stmt(db, "INSERT INTO bm_waitlist(id,client_id,practitioner_id,service_id,earliest_date,latest_date,note,preferred_weekdays,preferred_start_minute,preferred_end_minute,status,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?)",
       entryId, client.id, practitioner, service.id, earliest, latest, optional(input.note, 'note', 300) ?? '', preferred.weekdays, preferred.from, preferred.until, now(), who.email),
-    audit(db, who, 'waitlist.added', client.id as string, entryId),
-  ])
-  return { id: entryId }
+    audit(db, who, 'waitlist.added', client.id, entryId),
+  ]
+  return { id: entryId, serviceId: service.id, statements }
+}
+
+export async function addToWaitlist(db: D1Database, who: Actor, input: Data) {
+  need(who, 'owner', 'reception', 'practitioner'); human(who)
+  const client = await clientVisible(db, who, input.clientId)
+  const own = practitionerId(who), desk = who.role === 'owner' || who.staffRole === 'reception'
+  const practitioner = preferredPractitioner(input)
+  insist(desk || (own && practitioner === own), 'practitioners_book_their_own_diary', 403)
+  const entry = await newEntry(db, who, { id: client.id, email: client.email }, practitioner, input)
+  await commit(db, who, entry.statements)
+  return { id: entry.id }
+}
+
+export async function joinOwnWaitlist(db: D1Database, who: WaitlistAuthor, clientId: string, authority: D1PreparedStatement, input: Data) {
+  const client = await one<{ id: string; email: string | null }>(db, 'SELECT id,email FROM bm_clients WHERE id=? AND erased_at IS NULL', clientId)
+  insist(client, 'client_not_found', 404)
+  const practitioner = preferredPractitioner(input)
+  const entry = await newEntry(db, who, client, practitioner, { ...input, note: undefined })
+  try {
+    await commit(db, null, [authority, ...entry.statements])
+  } catch (error) {
+    if (error instanceof DomainError && error.code === 'changed_refresh_and_retry' &&
+        await one(db, waitingEntry, clientId, entry.serviceId, practitioner)) {
+      throw new DomainError('already_on_waitlist', 409)
+    }
+    throw error
+  }
 }
 
 async function visibleEntry(db: D1Database, who: Actor, key: unknown) {
@@ -77,13 +105,23 @@ async function visibleEntry(db: D1Database, who: Actor, key: unknown) {
 export async function removeFromWaitlist(db: D1Database, who: Actor, input: Data) {
   need(who, 'owner', 'reception', 'practitioner'); human(who)
   const entry = await visibleEntry(db, who, input.id)
-  insist(entry.status === 'waiting', 'entry_not_waiting', 409)
-  await commit(db, who, [
-    stmt(db, "UPDATE bm_waitlist SET status='removed',version=version+1 WHERE id=? AND status='waiting'", entry.id),
-    guard(db, "EXISTS(SELECT 1 FROM bm_waitlist WHERE id=? AND status='removed')", entry.id),
-    audit(db, who, 'waitlist.removed', entry.client_id, entry.id),
-  ])
+  await commit(db, who, removeEntry(db, who, entry))
   return { id: entry.id, status: 'removed' }
+}
+
+export async function leaveOwnWaitlist(db: D1Database, who: WaitlistAuthor, clientId: string, authority: D1PreparedStatement, input: Data) {
+  const entry = await one(db, 'SELECT id,client_id,status FROM bm_waitlist WHERE id=? AND client_id=?', text(input.id, 'entry', 100), clientId)
+  insist(entry, 'waitlist_entry_not_found', 404)
+  await commit(db, null, [authority, ...removeEntry(db, who, entry)])
+}
+
+function removeEntry(db: D1Database, who: WaitlistAuthor, entry: Data) {
+  insist(entry.status === 'waiting', 'entry_not_waiting', 409)
+  return [
+    stmt(db, "UPDATE bm_waitlist SET status='removed',version=version+1 WHERE id=? AND client_id=? AND status='waiting'", entry.id, entry.client_id),
+    guard(db, 'changes()=1'),
+    audit(db, who, 'waitlist.removed', entry.client_id, entry.id),
+  ]
 }
 
 /** Role-scoped waitlist and recent offers, for the signed-in screens. */

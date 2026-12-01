@@ -13,6 +13,7 @@ import {aeobsFor} from '../payments/aeobs'
 import { estimatesFor } from '../payments/estimates'
 import { getVisitPolicy } from '../scheduling/policy'
 import { portalAppointmentAction } from './scheduling'
+import { portalWaitlist, portalWaitlistAction } from './waitlist'
 import { externalReceipts } from '../payments/account-documents'
 import { statementsFor, statementOriginal } from '../payments/statements'
 import { patientPlans } from '../payments/plans'
@@ -33,7 +34,7 @@ export async function portalHome(env: Bindings, patient: Patient, setupId?: stri
   const db = env.DB, at = now()
   const bookingPayments=await patientBookingPayments(env,patient.clientId)
   const policy = await getVisitPolicy(db)
-  const [clinic, appointments, exercises, messages, balance, block, receipts, superbills, messageRecipients] = await Promise.all([
+  const [clinic, appointments, exercises, messages, balance, block, receipts, superbills, messageRecipients, waitlist] = await Promise.all([
     one<{ clinic_name: string; time_zone: string }>(db, 'SELECT clinic_name,time_zone FROM bm_settings WHERE id=1'),
     rows(db, `SELECT a.id,a.start_at,a.end_at,a.status,p.name AS practitioner,s.name AS service,s.self_book_enabled,
       CASE WHEN a.status='booked' AND a.end_at>? AND a.intake_token_hash IS NOT NULL AND NOT EXISTS(SELECT 1 FROM bm_intake_responses r WHERE r.appointment_id=a.id) THEN 1 ELSE 0 END AS intake_open
@@ -43,6 +44,7 @@ export async function portalHome(env: Bindings, patient: Patient, setupId?: stri
     rows(db, "SELECT id,receipt_number,amount_cents,succeeded_at FROM bm_card_payments WHERE client_id=? AND status='succeeded' AND receipt_number IS NOT NULL ORDER BY succeeded_at DESC", patient.clientId),
     rows(db, "SELECT id,number,approved_at FROM bm_invoices WHERE client_id=? AND status='approved' ORDER BY number DESC", patient.clientId),
     recipients(db, patient.clientId),
+    portalWaitlist(db, patient),
   ])
   await commit(db, null, [portalGuard(db, patient), audit(db, guardianActor(patient), 'portal.viewed', patient.clientId),
     audit(db, guardianActor(patient), 'message.thread_read', patient.clientId), ...messages.map(m => audit(db, guardianActor(patient), 'message.read', patient.clientId, m.id)),
@@ -56,7 +58,7 @@ export async function portalHome(env: Bindings, patient: Patient, setupId?: stri
     language:await patientLanguage(db,patient),
     guardianChildren:await guardianChildren(db,patient),clientId:patient.clientId,profile:await patientProfile(db,patient),
     recordRequests: await patientRecordRequests(db,patient),
-    clinic: clinic!, patient: { firstName: patient.firstName, lastName: patient.lastName },
+    clinic: clinic!, patient: { firstName: patient.firstName, lastName: patient.lastName }, waitlist,
     upcoming: appointments.filter(a => a.end_at >= at && a.status === 'booked').map(a => ({ ...a, canCancel: Date.parse(a.start_at) >= Date.now() + policy.noticeHours * 3600_000, canMove: a.self_book_enabled === 1 && Date.parse(a.start_at) >= Date.now() + policy.noticeHours * 3600_000 })),
     past: appointments.filter(a => a.end_at < at || a.status !== 'booked').reverse(),
     intake: appointments.filter(a => a.intake_open).map(a => ({ appointmentId: a.id, id: a.id, startAt: a.start_at, service: a.service })),
@@ -105,6 +107,7 @@ export async function portalAction(env: Bindings, patient: Patient, name: string
     case 'profile.contact':case 'profile.insurance':return submitProfile(env.DB,patient,name,input)
     case 'record.request': return requestRecord(env.DB,patient)
     case 'appointment.book': case 'appointment.move': case 'appointment.cancel': return portalAppointmentAction(env, patient, name, input)
+    case 'waitlist.add': case 'waitlist.remove': return portalWaitlistAction(env.DB, patient, name, input)
     case 'exercise.seen': return exerciseProgress(env.DB, patient, input, false)
     case 'exercise.done': return exerciseProgress(env.DB, patient, input, true)
     case 'message.send': return messageSend(env, patient, input)

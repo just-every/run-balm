@@ -131,6 +131,69 @@ test('SCHED-003: plan cadence, named holiday and visit conflicts, atomic series 
 
 }))
 
+test('SCHED-005: patients join and leave their own waitlist and receive a matching cancellation offer', () => run(async h => {
+  await h.finishSetup()
+  const { service, practitioners: [priya] } = await clinic(h)
+  const email = 'waitlist-patient@patient.example', otherEmail = 'waitlist-other@patient.example'
+  const patient = await h.cmd('client.save', { firstName: 'Ava', lastName: 'Example', email })
+  const other = await h.cmd('client.save', { firstName: 'Ben', lastName: 'Example', email: otherEmail })
+  const cookie = await portalLogin(h, email), otherCookie = await portalLogin(h, otherEmail)
+  const home = '/portal/home', action = '/portal/action'
+  const monday = '2099-03-09'
+  const criteria = {
+    name: 'waitlist.add', serviceId: service.id, practitionerId: priya.id,
+    earliestDate: monday, latestDate: '2099-03-12', weekdaysSelected: 'on', weekday_1: 'on', timeFrom: '10:00', timeUntil: '10:45',
+  }
+  const page = await h.send(home, undefined, cookie)
+  assert.equal(page.status, 200)
+  assert.match(page.text, /href="#waitlist"/)
+  const panel = page.text.match(/<section id="waitlist".*?<\/section>/s)[0]
+  for (const control of ['serviceId', 'practitionerId', 'earliestDate', 'latestDate', 'weekday_1', 'timeFrom', 'timeUntil']) {
+    assert.match(panel, new RegExp(`name="${control}"`))
+  }
+  assert.match(panel, /<select name="practitionerId"\s*><option value="" selected>Any practitioner/)
+  assert.equal((await h.form(action, criteria)).location, '/portal')
+  const invalid = await h.form(action, { ...criteria, weekday_1: '' }, cookie)
+  assert.equal(invalid.status, 400)
+  assert.match(invalid.text, /Choose at least one preferred day/)
+  const joins = await Promise.all([h.form(action, { ...criteria, clientId: other.id }, cookie), h.form(action, { ...criteria, clientId: other.id }, cookie)])
+  assert.deepEqual(joins.map(r => r.status).sort(), [303, 409])
+  assert.match(joins.find(r => r.status === 409).text, /already waiting/)
+  assert.equal(joins.find(r => r.status === 303).location, home + '?waitlistJoined=1#waitlist')
+  const entries = (await h.state()).waitlist.entries
+  assert.equal(entries.length, 1)
+  const [entry] = entries
+  assert.equal(entry.client_id, patient.id)
+  assert.deepEqual([entry.service_id, entry.practitioner_id, entry.earliest_date, entry.latest_date, entry.preferred_weekdays, entry.preferred_start_minute, entry.preferred_end_minute],
+    [service.id, priya.id, monday, criteria.latestDate, '[1]', 600, 645])
+  const mine = await h.send(home, undefined, cookie)
+  assert.match(mine.text, /Monday · 10:00 to 10:45/)
+  assert.match(mine.text, /Leave waitlist/)
+  assert.ok(!(await h.send(home, undefined, otherCookie)).text.includes(entry.id))
+  const leave = { name: 'waitlist.remove', id: entry.id }
+  assert.equal((await h.form(action, { ...leave, clientId: patient.id }, otherCookie)).status, 404)
+
+  const cancel = async date => {
+    const visit = await h.cmd('appointment.book', { clientId: other.id, practitionerId: priya.id, serviceId: service.id, date, time: '10:00' })
+    const before = h.mail.length
+    await h.cmd('appointment.cancel', { id: visit.appointmentId, reason: 'Patient requested cancellation' })
+    return h.mail.slice(before).filter(m => m.subject.startsWith('A time opened up'))
+  }
+  assert.equal((await cancel('2099-03-10')).length, 0, 'Tuesday is outside the selected weekdays')
+  const offers = await cancel(monday)
+  assert.deepEqual(offers.flatMap(m => m.to), [email])
+  const offer = new URL(offers[0].text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
+  assert.match((await h.send(offer)).text, /Held for you until/)
+  const left = await h.form(action, leave, cookie)
+  assert.equal(left.location, home + '?waitlistLeft=1#waitlist')
+  assert.ok(!(await h.send(home, undefined, cookie)).text.includes(entry.id))
+  assert.equal((await h.state()).waitlist.entries[0].status, 'removed')
+  assert.equal((await h.form(offer, {})).status, 409, 'leaving revokes the existing offer')
+  assert.equal((await h.form(action, { ...criteria, practitionerId: '' }, cookie)).status, 303)
+  const waiting = (await h.state()).waitlist.entries.filter(e => e.status === 'waiting')
+  assert.deepEqual(waiting.map(e => [e.client_id, e.practitioner_id]), [[patient.id, null]])
+}))
+
 test('INTAKE-001 SCHED-005: ordered email holds expire to the next patient, book once and retain intake reuse', () => run(async h => {
   await h.finishSetup()
   const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])
