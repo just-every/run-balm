@@ -1,5 +1,6 @@
 import { exportGuide } from './movein-guide'
 import { dateFormats } from '../movein/csv'
+import { janePatientFields, type JaneColumns } from '../movein/jane-patients'
 import { fileField } from '../forms'
 import { dollarsField, empty, entry, field, form, h, hidden, money, panel, practitioners, result, rows, select, services, stamp, textarea, usDate, when, zoneOf } from './shared'
 
@@ -8,7 +9,7 @@ const table = (heads: string[], body: string[][], className = '') => `<div class
 const label = (s: any) => providers.find(([id]) => id === s)?.[1] ?? s
 
 function upload(s: any) {
-  const body = select('provider', 'Move from', providers, 'cliniko').replace('<option value="jane"', '<option disabled value="jane"')
+  const body = select('provider', 'Move from', providers, 'cliniko')
     + '<label>Patient list (.csv, .xlsx or .xls)<input type="file" name="patients" accept=".csv,.xlsx,.xls,text/csv" required></label>'
     + '<details><summary>Also bring a WebPT Scheduled Visits report</summary><p>Use the report named in the WebPT instructions below. Balm matches each visit to one patient in the patient list. Two patients with the same name need a report with enough information to distinguish them; Balm will stop and name those rows.</p><label>Scheduled Visits (.csv)<input type="file" name="appointments" accept=".csv,text/csv"></label>'
     + select('practitionerId', 'Assign these visits to', [['', 'Choose a practitioner'], ...practitioners(s).map(p => [p.id, p.name] as [string, string])], '', '')
@@ -21,12 +22,61 @@ function upload(s: any) {
     + select('dateFormat', 'Dates in the files', dateFormats, 'MDY')
     + field('expectedPatients', 'Patient count reported by your old system (optional)', '', 'number', 'min="0" step="1"')
     + '<p class="help">Up to 50,000 records and 20 MB per file. Large imports are processed in smaller groups automatically. You review the totals before any record is added.</p><button type="submit">Preview move-in</button>'
-  return panel('Upload your exports', '<p>Download the named patient list below and upload it as it is. No spreadsheet editing is needed. Jane’s current export columns are not yet verified, so direct Jane imports are unavailable.</p><form method="post" enctype="multipart/form-data" action="/app/action?name=movein.prepare&amp;returnTo=%2Fapp%2Fimport">' + body + '</form>' + exportGuide())
+  return panel('Upload your exports', '<p>Download the patient list below and upload it as it is. For Jane, choose the Patient List CSV, then map its columns in Balm.</p><form method="post" enctype="multipart/form-data" action="/app/action?name=movein.prepare&amp;returnTo=%2Fapp%2Fimport">' + body + '</form>' + exportGuide())
+}
+
+function janePreview(s: any, data: any) {
+  const { headers, columns, recordCount, reviewed } = data.janePatientList as { headers: string[]; columns: JaneColumns; recordCount: number; reviewed: boolean }
+  const input = data.reviewInput
+  const source = { provider: input.provider, files: input.files, dateFormat: input.dateFormat, janePatientList: true }
+  const choices: [unknown, unknown][] = [['', 'Leave unmapped'], ...headers.map((name, index): [number, string] => [index, `${index + 1}. ${name}`])]
+  const controls = Object.entries(janePatientFields).map(([key, title]) =>
+    select('janeColumn_' + key, title, choices, columns[key as keyof JaneColumns] ?? '', '')).join('')
+  const editor = form('movein.prepare', '/app/import', hidden('bundleBase64', fileField(JSON.stringify(source))) + hidden('editJaneMapping', '1')
+    + controls + select('dateFormat', 'Birth dates in the file', dateFormats, input.dateFormat ?? 'MDY')
+    + field('expectedPatients', 'Patient count reported by Jane (optional)', input.expectedTotals?.patients ?? '', 'number', 'min="0" step="1"'), 'Preview mapped patients')
+  const diagnostics = (data.diagnostics ?? []).map((d: any) => `${d.row ? `Row ${d.row}. ` : ''}${d.message}`)
+  const issues = diagnostics.length ? '<ul>' + diagnostics.map((message: string) => `<li>${h(message)}</li>`).join('') + '</ul>' : ''
+  const mapping = `<p>${h(input.files[0].name)} · ${h(recordCount)} patient rows</p><p>Choose a source column for each field you want to import. Map first and last names separately or choose a full name. For each patient, Balm needs a patient number, a birth date or an email address.</p>${editor}`
+  if (!reviewed) return panel('Map Jane Patient List columns', issues + mapping, 'full movein-preview')
+
+  const matches = new Map<number, { status: string; clientIds?: string[] }>(data.patientMatches.map((p: any) => [p.row, p]))
+  const labels: Record<string, string> = { new: 'New patient', imported: 'Already imported', undone: 'Import was undone', existing: 'Possible match in Balm', ambiguous: 'Ambiguous identity' }
+  const records = data.patients.map((p: any) => {
+    const match = matches.get(p.row)!
+    const links = match.clientIds?.slice(0, 5).map((id, i) => `<a href="/app/clients/${encodeURIComponent(id)}">Balm patient ${i + 1}</a>`).join(' · ')
+    return [h(p.row), h(`${p.firstName} ${p.lastName}`), h(p.dateOfBirth ? usDate(p.dateOfBirth, zoneOf(s)) : '—'), h(p.email ?? '—'), h(p.phone ?? '—'),
+      h(p.sourceId.startsWith('derived:') ? '—' : p.sourceId), h(labels[match.status]) + (links ? `<div>${links}</div>` : '')]
+  })
+  const sourceCount = data.reconciliation.source.patients
+  const blockedRows = new Set(data.diagnostics.filter((d: any) => d.severity === 'error' && d.row > 1).map((d: any) => d.row))
+  const newPatients = [...matches].filter(([row, match]) => match.status === 'new' && !blockedRows.has(row)).length
+  const imported = [...matches.values()].filter(match => match.status === 'imported').length
+  const summary = table(['Total', 'Patients'], [
+    ['Rows in CSV', h(recordCount)], ['Jane control total', h(sourceCount)], ['New patients', h(newPatients)],
+    ['Already imported', h(imported)], ['Rows needing review', h(blockedRows.size)],
+  ])
+  const omitted = data.unmappedColumns.map((c: any) => `<li>${h(c.column)}</li>`).join('')
+  const differences = data.reconciliation.mismatches.length ? '<p><strong>The Jane control total differs from the number of mapped patients.</strong> Check the count or explain the difference before approval.</p>' : ''
+  const carry = hidden('bundleBase64', fileField(JSON.stringify({ ...source, janeColumns: columns, expectedTotals: input.expectedTotals }))) + hidden('fingerprint', data.fingerprint)
+  const approval = data.canApply && data.mappingPrepared ? form('movein.cutover', '/app/import', carry
+    + (data.requiresAcceptance ? textarea('acceptanceReason', 'Reason for accepting differences or omitted columns', input.acceptanceReason ?? '', 'maxlength="1000" required') : '')
+    + `<label class="check"><input type="checkbox" name="mappingApproval" value="${h(data.mappingDigest)}" required><span>I approve this column mapping, omissions and totals.</span></label>
+      <label class="check"><input type="checkbox" name="cutoverApproval" value="${h(data.fingerprint)}" required><span>I approve importing this reviewed patient list.</span></label>`, 'Apply move-in')
+    : '<p><strong>Resolve the listed issues and preview the mapped patients again before applying.</strong></p>'
+  return panel('Jane Patient List preview', '<p>Review the patient matches, omitted columns and totals. New patients are added after approval.</p>'
+    + (data.existingJob ? `<p><strong>This patient list was already ${h(data.existingJob.state)}. Applying it again changes nothing.</strong></p>` : '')
+    + '<details><summary>Change column mapping or source total</summary>' + mapping + '</details>'
+    + '<h3>Patient matches</h3>' + table(['CSV row', 'Patient', 'Birth date', 'Email', 'Phone', 'Jane patient number', 'Match'], records, 'movein-records')
+    + issues + (omitted ? '<h3>Omitted columns</h3><ul>' + omitted + '</ul>' : '')
+    + '<h3>Patient totals</h3>' + summary + differences + approval, 'full movein-preview')
 }
 
 function mappingProposal(data: any) {
   const report = data.migrationReport
   if (!report) return ''
+  if (report.method === 'owner-selected-columns') return '<h3>Approved field mapping</h3>'
+    + table(['Source column', 'Destination'], report.fields.map((f: any) => [h(f.column), h(janePatientFields[f.target as keyof typeof janePatientFields] ?? 'Omitted')]), 'movein-records')
   return '<h3>Proposed field mapping</h3><p>The migration assistant uses the same supported header rules as the importer. Review every omitted field; unusual fields are never assigned a meaning automatically. Examples below are visible only to the owner.</p>'
     + table(['File', 'Source column', 'Proposed destination', 'Examples of omitted values'], report.fields.map((f: any) => [h(f.file), h(f.column), h(f.target ?? 'Omitted — no supported field'), (f.examples ?? []).map((e: any) => `Row ${h(e.row)}: ${h(e.value)}`).join('<br>')]), 'movein-records')
     + (report.unmappedRecords.length ? '<h3>Records needing a decision</h3><ul>' + report.unmappedRecords.map((r: any) => `<li>${h(r.file)}, row ${h(r.row)}: ${h(r.explanations.join(' '))} ${r.blocking ? '<strong>Cutover is blocked.</strong>' : 'This record is omitted; resolve it or explicitly accept the omission.'}</li>`).join('') + '</ul>' : '')
@@ -48,6 +98,7 @@ function totals(data: any, input: any) {
 function preview(s: any, notice: any) {
   const data = result(notice)
   if (!data?.reconciliation || !data.fingerprint || !data.reviewInput) return ''
+  if (data.janePatientList) return janePreview(s, data)
   const input = data.reviewInput
   const omitted = new Map<string, string[]>()
   for (const column of data.unmappedColumns ?? []) omitted.set(column.file, [...(omitted.get(column.file) ?? []), column.column])

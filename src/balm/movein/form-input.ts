@@ -1,5 +1,6 @@
 import { fileFromField } from '../forms'
 import { ImportError } from './errors'
+import { janePatientFields } from './jane-patients'
 
 const kinds = ['patients', 'appointments', 'notes', 'balances', 'insurance', 'invoices', 'authorizations', 'claims'] as const
 
@@ -15,6 +16,15 @@ export function bundleFormInput(input: Record<string, unknown>) {
   // Approval checkboxes must be present in this submission, never inherited.
   for (const approval of ['mappingApproval', 'cutoverApproval']) if (input[approval] === undefined) delete next[approval]
   if (!Array.isArray(next.files)) next.files = kinds.filter(kind => typeof input[kind] === 'string' && input[kind]).map(kind => ({ kind, name: input[kind + 'Name'] ?? kind + '.csv', csv: input[kind] }))
+  if (next.janePatientList === true || (next.provider === 'jane' && typeof input.patients === 'string')) {
+    next.janePatientList = true
+    if (input.editJaneMapping === '1') {
+      next.janeColumns = Object.fromEntries(Object.keys(janePatientFields).flatMap(field => {
+        const value = input['janeColumn_' + field]
+        return value === undefined || value === '' ? [] : [[field, Number(value)]]
+      }))
+    }
+  }
   const expected: Record<string, any> = {}
   for (const field of ['patients', 'documents', 'insurance', 'invoices', 'authorizations', 'claims']) {
     const value = input['expected' + field[0].toUpperCase() + field.slice(1)]

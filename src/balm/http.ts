@@ -295,7 +295,8 @@ async function inputBody(request: Request): Promise<Record<string, unknown>> {
   if (request.headers.get('content-type')?.includes('multipart/form-data')) {
     if (Number(request.headers.get('content-length') ?? 0) > limit) fail('request_too_large', 413)
     const input: Record<string, unknown> = {}
-    for (const [key, value] of await request.formData()) {
+    const fields = await request.formData()
+    for (const [key, value] of fields) {
       if (typeof value === 'string') { input[key] = value; continue }
       if (value.size > (moving || licensed ? 20_000_000 : 1_000_000)) fail(moving || licensed ? 'This file is larger than 20 MB. Use a smaller reviewed export.' : 'The file is larger than 1 MB.', 413)
       if (value.size) {
@@ -316,7 +317,7 @@ async function inputBody(request: Request): Promise<Record<string, unknown>> {
           const bytes = new Uint8Array(await value.arrayBuffer())
           let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte)
           input.image = `data:${value.type};base64,${btoa(binary)}`
-        } else { input[key] = moving ? await uploadText(value) : await value.text(); input[key + 'Name'] = value.name }
+        } else { input[key] = moving ? await uploadText(value, key === 'patients' && fields.get('provider') === 'jane') : await value.text(); input[key + 'Name'] = value.name }
       }
     }
     return input
