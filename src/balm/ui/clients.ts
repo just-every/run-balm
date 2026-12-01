@@ -1,3 +1,4 @@
+import localFields from '../client-fields.json'
 import { continuityPanel } from './continuity'
 import { lettersPanel } from './letters'
 import { communicationsPanel } from './communications'
@@ -38,11 +39,17 @@ const clientFields = (c?: any) => `<div class="pair">${field('firstName', 'First
   + `<div class="pair">${field('dateOfBirth', 'Date of birth', c?.date_of_birth ?? '', 'date')}${field('phone', 'Mobile', c?.phone ?? '', 'tel', 'maxlength="40" placeholder="+1 (312) 555-0100"')}</div>${field('email', 'Email', c?.email ?? '', 'email', 'maxlength="254"')}`
   + field('smsTimeZone', 'Patient time zone for text reminders', c?.sms_time_zone ?? '', 'text', 'maxlength="100" placeholder="America/Chicago"')
   + '<p class="help">Record the IANA zone the patient gives you. Leave blank if unknown; scheduled texts will wait. This is separate from text consent.</p>'
+  + (localFields.quantityLabel ? field('clientQuantity', localFields.quantityLabel, c?.local_quantity ?? '', 'number', 'min="0" max="10000000" step="1"') : '')
 
-export function clientList(s: any) {
-  const list = rows(s, 'clients').map(c => `<li>${avatar(clientName(c))}<a href="/app/clients/${h(c.id)}">${h(clientName(c))}</a>${c.date_of_birth ? ` <span class="help">born ${h(usDate(c.date_of_birth, zoneOf(s)))}</span>` : ''} ${c.created_via === 'import' ? status('Imported') : ''}</li>`).join('')
+export function clientList(s: any, query: URLSearchParams) {
+  const quantityLabel = desk(s) ? localFields.quantityLabel : null
+  const requested = quantityLabel ? query.get('quantity') ?? '' : ''
+  const filter = quantityLabel ? `<form action="/app/clients" method="get">${field('quantity', quantityLabel, requested, 'number', 'min="0" max="10000000" step="1"')}<button type="submit">Search</button>${requested ? ' <a href="/app/clients">Clear search</a>' : ''}</form>` : ''
+  const clients = rows(s, 'clients').filter(c => !requested || (/^\d+$/.test(requested) && c.local_quantity === Number(requested)))
+  const list = clients.map(c => `<li>${avatar(clientName(c))}<a href="/app/clients/${h(c.id)}">${h(clientName(c))}</a>${c.date_of_birth ? ` <span class="help">born ${h(usDate(c.date_of_birth, zoneOf(s)))}</span>` : ''} ${c.created_via === 'import' ? status('Imported') : ''}${quantityLabel && c.local_quantity != null ? ` <span class="help">${h(quantityLabel)}: ${h(c.local_quantity)}</span>` : ''}</li>`).join('')
   const intro = desk(s) ? 'Every client of the clinic. Opening a file is recorded in its access audit.' : 'Clients you have appointments with. Opening a file is recorded in its access audit.'
-  return `<h1>Clients</h1><p>${intro}</p><div class="grid">${panel('Client files', list ? `<ul class="plain client-list">${list}</ul>` : empty(desk(s) ? 'No clients yet. They appear when someone books online, when you add one, or after a move-in.' : 'No clients yet. Clients appear here once they are booked with you.'))}${desk(s) ? panel('Add a client', form('client.save', '/app/clients', clientFields(), 'Add client')) : ''}</div>`
+  const noClients = requested ? 'No clients match that quantity.' : desk(s) ? 'No clients yet. They appear when someone books online, when you add one, or after a move-in.' : 'No clients yet. Clients appear here once they are booked with you.'
+  return `<h1>Clients</h1><p>${intro}</p><div class="grid">${panel('Client files', filter + (list ? `<ul class="plain client-list">${list}</ul>` : empty(noClients)))}${desk(s) ? panel('Add a client', form('client.save', '/app/clients', clientFields(), 'Add client')) : ''}</div>`
 }
 
 export function bookingResult(s: any, notice: any) {

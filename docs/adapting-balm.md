@@ -6,6 +6,18 @@ repository. A `.rer` archive protects database records. Keep the source revision
 any settings outside the database and any integration secrets in their own
 appropriate stores so you can rebuild the same installation.
 
+## Add a local client quantity
+
+Set `quantityLabel` in `src/balm/client-fields.json` to show an optional
+whole-number field for the owner and reception. They can enter it on create
+and edit, see it on the Clients list and search for an exact value. Existing
+records start empty. A blank field clears a value, while omitting
+`clientQuantity` from a `client.save` command preserves it. The database
+column is `bm_clients.local_quantity` and travels in `rer export`.
+Use a new migration if you need to change the meaning of previously recorded
+values. The [Kettle & Crumb example](../examples/kettle-and-crumb/README.md)
+uses it for a weekly production forecast.
+
 ## Rehearse a seed upgrade
 
 Use the next Balm release tag and read its entry in [CHANGELOG.md](../CHANGELOG.md).
@@ -58,3 +70,12 @@ When you next start your existing installation, check that its forward
 migrations have applied and repeat the application checks. To go back after a
 schema change, restore the pre-upgrade archive into an empty checkout of its
 recorded revision.
+
+### Balm v0.2.0 to v0.2.1 rehearsal
+
+The Kettle & Crumb branding, theme, client quantity migration and example
+files merged cleanly. The release updated package and release metadata plus
+demo sign-in behavior. A second rehearsal editing the heading of
+`CHANGELOG.md` on both sides produced conflicts in the changelog and
+`sources.lock.json`. Keep business release notes with your example, and
+resolve the source conflict before regenerating the lock.

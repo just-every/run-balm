@@ -12,6 +12,28 @@ The owner assigns and revokes each job in **Clinic → Staff**. Job changes and 
 | Supervisor | Practitioner access plus the exact notes submitted to them and their review history. Submission alone grants no other patient-file access or contact/demographic details. Returning the note revokes that access until the author submits again | Own practitioner work; co-sign or return their named submissions. No editing another author's revision |
 | Location manager | Schedule and visit-count reports for the one assigned location; each named patient audited | Book existing location patients, move/cancel visits, and check in without charging, in assigned rooms only. Both source and destination are guarded; no patient-file or other commands |
 
+## Check a second account locally
+
+1. In the owner's browser, open **Clinic → Staff** and add an active staff
+   member with a different email. Choose **Reception** for scheduling and
+   client details, or choose a narrower job from the table for a different task.
+2. Select **Enable local sign-in**. Development suppresses email. Run
+   `rer dev --as desk@example.com` from the same checkout, leaving the existing
+   server running. Open that person's private `RER_OPEN` link in a separate
+   browser profile and enroll a separate authenticator. On hosted installs use
+   **Invite to sign in** and let the staff member open their own invitation.
+3. As Reception, open **Schedule** and **Clients**. Try `/app/clinic` and
+   `/api/balm/access-refusals.csv` directly and expect HTTP 403. Confirm any
+   client record shows only administrative information and the intake status.
+4. Back in the owner profile, deactivate the staff member. Refresh the staff
+   profile to confirm its existing session loses access. Reactivate the staff
+   member when they should work again.
+
+These steps exercise Balm's application access. Local backup and restore use
+your computer account and can read the database directly. Give reception the
+app session only and keep the checkout, backups and shell access with whoever
+administers the installation.
+
 New commands default to refusal for billers, supervised staff and location managers until explicitly included. Agent keys keep their existing preparation-only permissions and never become staff.
 
 **Locations** group treatment rooms. The owner assigns a room before it is used; a room with visits cannot be moved to another location because that would change historical scope. Visits with an unassigned room or no room are excluded from a location manager's view. Location managers cannot follow a patient link or obtain an unscoped clinic state. Their choices include only patient names previously scheduled at their location, active practitioner/service names and their assigned rooms.

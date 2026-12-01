@@ -1,0 +1,16 @@
+diff --git a/public/rer-theme.css b/public/rer-theme.css
+--- a/public/rer-theme.css
++++ b/public/rer-theme.css
+@@ -19,9 +19,9 @@
+   --rer-muted: #56636b;
+   /* A field edge needs 3:1 on white: #a9b7b1 was 2.08:1. */
+   --rer-border: #8b9891;
+-  --rer-focus: #1e907e;
+-  --rer-link: #17675b;
+-  --rer-accent: #16403d;
++  --rer-focus: #a55739;
++  --rer-link: #793f28;
++  --rer-accent: #793f28;
+   --rer-accent-text: #ffffff;
+   --rer-radius: 12px;
+   --rer-logo: url('/brand/mark.svg');

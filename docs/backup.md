@@ -9,7 +9,21 @@ rer dev --stop
 rer export --output exports/balm.rer
 ```
 
-The archive holds the clinic settings, staff, clients, appointments, intake answers, notes with every revision, invoices, payments, approvals, the access audit and move-in journals. Sessions, sign-in links, agent keys and secrets are not included: everyone signs in again.
+The archive holds the clinic settings, staff roles, clients, appointments,
+intake answers, notes with every revision, invoices, payments, approvals, the
+access audit, move-in originals and journals, and attachments held in D1.
+It also retains nullable local client fields stored on the client records.
+The archive is a Balm restore format. A CSV or an individual record download
+covers its own screen or subject only.
+
+Keep a copy of the exact source revision alongside the archive. That includes
+your migration files, source branding and field definitions. These are needed
+to interpret the records in an adapted copy. Keep installation credentials in
+your secret store. The archive omits sessions, staff authenticators and
+recovery codes, sign-in links, agent keys, patient-mode approval, temporary
+grants and provider connections such as Stripe, the scribe and backup storage.
+After restore, enroll authenticators again and reconnect the integrations you
+intend to use.
 
 ## Automatic backups
 
@@ -81,16 +95,39 @@ The restore prints how many clients, visits, notes, invoices and audit entries c
 
 ## Restore
 
-Restore into a fresh copy of the same version of Balm, before setup and before any data:
+Restore into a fresh checkout of the exact revision recorded with the backup.
+From the source checkout, create a sibling worktree with no local settings or
+data. Replace `SOURCE_COMMIT` with the recorded commit and set the archive path
+to your private copy.
 
 ```sh
+git worktree add --detach ../balm-restored SOURCE_COMMIT
+cd ../balm-restored
 rer install
 rer import --input ~/backups/balm.rer --yes
 rer setup --owner-email original-owner@example.com
 rer dev
 ```
 
-Setup must use the archived owner's email. A damaged archive, or a copy that already holds data, is refused:
+Run the import before setup or dev claims a destination owner. Setup must
+then use the archived owner's email. In dev, open the new owner session,
+enroll an authenticator and finish owner setup if prompted. Check the client
+list, a representative record with
+an attachment or audit history, and the restored role of a second staff member.
+Use synthetic patient mode again when testing with synthetic data.
+
+For a round trip check, stop dev, export again to a new file, and compare
+representative records and totals with the original export. The new archive
+has its own export time and sign-in or access checks can add audit entries.
+
+Common refusals:
+
+- **`schema_mismatch`**. Restore at the archived revision with its original
+  migrations and runner. An upgrade can accept an older archive when the
+  runner verifies its migration history and additive schema changes. Rehearse
+  that import in an empty upgraded checkout before relying on it. If refused,
+  restore using the archived revision first, then upgrade that restored worktree
+  and apply the forward migrations.
 
 - **`target_not_empty`**: this copy already holds a clinic, and a restore never mixes two. Restore into a fresh copy, or keep this one with `rer export --output exports/before-restore.rer`, then `rer reset --yes` and import again.
 - **`content_checksum` or `archive_checksum`**: the archive was damaged or changed after export. Use another copy.

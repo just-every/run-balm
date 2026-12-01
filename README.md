@@ -27,7 +27,7 @@ To use your own email as the owner, run `npx -y @runeditrun/rer setup just-every
 ## Your first week
 
 1. **Clinic**: enter your clinic's name, time zone (chosen at setup; change it here if needed), tax ID and address. Add a service with its length and price in dollars (for example `95.00`). Add each practitioner with their profession and provider number, which appear on invoices, and any reception staff. If you treat clients yourself, add yourself as a practitioner using your own sign-in email. Under each practitioner, **Set weekly hours**: check the days they work, and enter a start time, an end time and any break for each.
-2. **Invite staff**: select **Invite to sign in** next to each person. A deployed Balm emails the invitation, and it opens in any browser. Each person sets up their own authenticator and completes its second step before opening patient information. **Staff security** lists devices; the owner can sign one out and set the idle timeout (15 minutes by default). On your computer, work as a staff member by running `rer dev --as person@example.com` (with their email) in the Balm folder and opening the `RER_OPEN` link it prints, in another browser or profile.
+2. **Invite staff**. On a deployed Balm, select **Invite to sign in** to email the invitation. Locally, select **Enable local sign-in** and use a separate browser profile. Each person enrolls their own authenticator. See [staff roles and the local access check](docs/ACCESS-MATRIX.md#check-a-second-account-locally).
 3. **Online booking**: share `/book` on your app's address (`http://127.0.0.1:<port>/book` locally). A new client picks a service, a practitioner and an open time (at least two hours ahead, up to 60 days), enters their details and agrees to the clinic keeping their records. They land on their private intake link, which is also emailed to them. A slot someone else just took is refused.
 4. **Intake**: the client completes the form once. Their answers appear in the client file for their practitioner and the owner. Reception sees only that the form was received. Edit the questions under **Intake form**: you prepare a new version, then publish it.
 5. **Treatment notes**: the practitioner opens **Clients**, then the client's file, and writes a note against the appointment. Only that practitioner and the owner can read it. **Edit draft** keeps every earlier revision; once signed, a note changes only by **Add an addendum**.
@@ -59,16 +59,11 @@ rer export --output exports/balm.rer
 
 A hosted Balm keeps its clinic in your Cloudflare account, and `rer export` never saves it (it refuses a hosted address). It can back itself up automatically, encrypted, to a bucket you control, and show the recovery point on your schedule ([Automatic backups](docs/backup.md#automatic-backups); `rer run backup:keygen`, `backup:drill`, `backup:restore`). You can also back it up by hand from the folder you deploy from with `rer run backup:hosted -- --environment NAME`: one SQL file in `exports/`, readable only by you, that `rer run restore:hosted -- --input FILE` restores into a fresh copy ([Back up and restore](docs/backup.md#back-up-a-hosted-balm)).
 
-To restore, use a fresh clone of the same revision, before setup or any data:
-
-```sh
-rer install
-rer import --input /private/path/balm.rer --yes
-rer setup --owner-email original-owner@example.com
-rer dev
-```
-
-Clinic settings, staff, clients, appointments, intake answers, notes with all revisions, invoices, payments, approvals, the access audit and move-in journals travel. Sessions, sign-in links, agent keys and secrets do not; sign in again and enroll a new authenticator on the restored installation. Setup must use the archived owner's email. Damaged archives and populated destinations are refused. After an erasure, pass a later archive as the journal so an older backup cannot bring erased details back: `rer import --input OLD.rer --journal LATER.rer --yes`. `rer reset --yes` deletes local data and settings; export first if you need them.
+Restore into a fresh checkout at the revision recorded with the backup.
+Import before setup, then use the archived owner's email and enroll a new
+authenticator. See [the restore walkthrough](docs/backup.md#restore) for the
+commands, the records to check and the recovery path for a schema mismatch.
+After an erasure, use the [later archive as a journal](docs/backup.md#after-an-erasure).
 
 ## Deploy to your own Cloudflare account
 
@@ -102,7 +97,7 @@ It deletes the Worker and D1 database rer created for that environment, confirms
 
 ## Adapt and upgrade Balm
 
-See [Maintain an adapted Balm checkout](docs/adapting-balm.md) for a release merge, migration review and recovery rehearsal.
+See [Maintain an adapted Balm checkout](docs/adapting-balm.md) for a release merge, migration review and recovery rehearsal. The [Kettle & Crumb example](examples/kettle-and-crumb/README.md) shows how an Auckland bakery can use the scheduler for wholesale pickups.
 
 ## Develop
 
