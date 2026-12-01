@@ -131,6 +131,90 @@ test('SCHED-003: plan cadence, named holiday and visit conflicts, atomic series 
 
 }))
 
+test('SCHED-005: patients join and leave their own waitlist and receive a matching cancellation offer', () => run(async h => {
+  await h.finishSetup()
+  const { service, practitioners: [priya] } = await clinic(h)
+  const staffOnly = await h.cmd('service.save', { name: 'Staff-only evaluation', durationMinutes: 45, priceCents: 9500, selfBookEnabled: false })
+  const email = 'waitlist-patient@patient.example', otherEmail = 'waitlist-other@patient.example'
+  const patient = await h.cmd('client.save', { firstName: 'Ava', lastName: 'Example', email })
+  const other = await h.cmd('client.save', { firstName: 'Ben', lastName: 'Example', email: otherEmail })
+  const cookie = await portalLogin(h, email), otherCookie = await portalLogin(h, otherEmail)
+  const home = '/portal/home', action = '/portal/action'
+  const monday = '2099-03-09'
+  const criteria = {
+    name: 'waitlist.add', serviceId: service.id, practitionerId: priya.id,
+    earliestDate: monday, latestDate: '2099-03-12', weekdaysSelected: 'on', weekday_1: 'on', timeFrom: '10:00', timeUntil: '10:45',
+  }
+  const page = await h.send(home, undefined, cookie)
+  assert.equal(page.status, 200)
+  assert.match(page.text, /href="#waitlist"/)
+  const panel = page.text.match(/<section id="waitlist".*?<\/section>/s)[0]
+  for (const control of ['serviceId', 'practitionerId', 'earliestDate', 'latestDate', 'weekday_1', 'timeFrom', 'timeUntil']) {
+    assert.match(panel, new RegExp(`name="${control}"`))
+  }
+  assert.match(panel, /<select name="practitionerId"\s*><option value="" selected>Any practitioner/)
+  assert.equal((await h.form(action, criteria)).location, '/portal')
+  assert.equal((await h.form(action, { ...criteria, serviceId: staffOnly.id }, cookie)).status, 409)
+  assert.ok(!panel.includes(staffOnly.id), 'staff-only services are absent from the patient waitlist choices')
+  assert.equal((await h.form(action, { ...criteria, latestDate: '2099-13-01' }, cookie)).status, 400)
+  const invalid = await h.form(action, { ...criteria, weekday_1: '' }, cookie)
+  assert.equal(invalid.status, 400)
+  assert.match(invalid.text, /Choose at least one preferred day/)
+  const joins = await Promise.all([h.form(action, { ...criteria, clientId: other.id }, cookie), h.form(action, { ...criteria, clientId: other.id }, cookie)])
+  assert.deepEqual(joins.map(r => r.status).sort(), [303, 409])
+  assert.match(joins.find(r => r.status === 409).text, /already waiting/)
+  assert.equal(joins.find(r => r.status === 303).location, home + '?waitlistJoined=1#waitlist')
+  const entries = (await h.state()).waitlist.entries
+  assert.equal(entries.length, 1)
+  const [entry] = entries
+  assert.equal(entry.client_id, patient.id)
+  assert.deepEqual([entry.service_id, entry.practitioner_id, entry.earliest_date, entry.latest_date, entry.preferred_weekdays, entry.preferred_start_minute, entry.preferred_end_minute],
+    [service.id, priya.id, monday, criteria.latestDate, '[1]', 600, 645])
+  const mine = await h.send(home, undefined, cookie)
+  assert.match(mine.text, /Monday · 10:00 to 10:45/)
+  assert.match(mine.text, /Leave waitlist/)
+  assert.ok(!(await h.send(home, undefined, otherCookie)).text.includes(entry.id))
+  const leave = { name: 'waitlist.remove', id: entry.id }
+  assert.equal((await h.form(action, { ...leave, clientId: patient.id }, otherCookie)).status, 404)
+
+  const cancel = async (date, serviceId = service.id) => {
+    const visit = await h.cmd('appointment.book', { clientId: other.id, practitionerId: priya.id, serviceId, date, time: '10:00' })
+    const before = h.mail.length
+    await h.cmd('appointment.cancel', { id: visit.appointmentId, reason: 'Patient requested cancellation' })
+    return h.mail.slice(before).filter(m => m.subject.startsWith('A time opened up'))
+  }
+  assert.equal((await cancel('2099-03-10')).length, 0, 'Tuesday is outside the selected weekdays')
+  assert.equal((await cancel(monday, staffOnly.id)).length, 0, 'a different service does not trigger an offer')
+  const offers = await cancel(monday)
+  assert.deepEqual(offers.flatMap(m => m.to), [email])
+  const offer = new URL(offers[0].text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
+  assert.match((await h.send(offer)).text, /Held for you until/)
+  const serviceFields = { id: service.id, name: 'Initial consultation', durationMinutes: 45, priceCents: 9500 }
+  await h.cmd('service.save', { ...serviceFields, selfBookPlanRequired: true })
+  assert.equal((await h.form(offer, {})).status, 409, 'an offer cannot bypass a newly required plan of care')
+  await h.cmd('service.save', { ...serviceFields, selfBookPlanRequired: false })
+  await h.cmd('service.save', { ...serviceFields, selfBookEnabled: false })
+  assert.equal((await h.form(offer, {})).status, 409, 'disabling self-booking revokes booking authority for a patient-joined offer')
+  await h.cmd('service.save', { ...serviceFields, selfBookEnabled: true })
+  const left = await h.form(action, leave, cookie)
+  assert.equal(left.location, home + '?waitlistLeft=1#waitlist')
+  assert.ok(!(await h.send(home, undefined, cookie)).text.includes(entry.id))
+  assert.equal((await h.state()).waitlist.entries[0].status, 'removed')
+  assert.equal((await h.form(offer, {})).status, 409, 'leaving revokes the existing offer')
+  assert.equal((await h.form(action, { ...criteria, practitionerId: '' }, cookie)).status, 303)
+  const waiting = (await h.state()).waitlist.entries.filter(e => e.status === 'waiting')
+  assert.deepEqual(waiting.map(e => [e.client_id, e.practitioner_id]), [[patient.id, null]])
+  const [newOffer] = await cancel(monday)
+  const newOfferPath = new URL(newOffer.text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
+  assert.equal((await h.form(newOfferPath, {})).status, 303)
+  assert.ok((await h.state()).appointments.some(a => a.status === 'booked' && a.client_id === patient.id && a.service_id === service.id))
+
+  await h.cmd('waitlist.add', { ...criteria, clientId: patient.id, serviceId: staffOnly.id, weekday_1: '', weekday_2: 'on' })
+  const [staffOffer] = await cancel('2099-03-10', staffOnly.id)
+  const staffOfferPath = new URL(staffOffer.text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
+  assert.equal((await h.form(staffOfferPath, {})).status, 303, 'staff can still arrange an offer for a staff-only service')
+}))
+
 test('INTAKE-001 SCHED-005: ordered email holds expire to the next patient, book once and retain intake reuse', () => run(async h => {
   await h.finishSetup()
   const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])

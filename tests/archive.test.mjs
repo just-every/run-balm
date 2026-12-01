@@ -1052,7 +1052,8 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   await checkout(source);await checkout(restored,{migrate:true})
   h=await harness({root:source,migrate:true,codeSets:false})
   const desk=await h.staff('Rosa','reception')
-  const patient=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Call custody',dateOfBirth:'1988-04-02',email:['synthetic-balm-510','patient.example'].join('@'),smsTimeZone:'America/New_York'})
+  const patientEmail=['synthetic-balm-510','patient.example'].join('@')
+  const patient=await h.cmd('client.save',{firstName:'Synthetic',lastName:'Call custody',dateOfBirth:'1988-04-02',email:patientEmail,smsTimeZone:'America/New_York'})
   await h.cmd('reminders.quiet_hours',{intervals:'21:00-08:00',source:'synthetic-balm-403 earlier reviewed policy',attest:true})
   const policy=await h.cmd('reminders.quiet_hours',{intervals:'22:00-08:00\n12:00-13:00',source:'synthetic-balm-404 current reviewed policy',attest:true})
   const ids=[]
@@ -1074,7 +1075,10 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   assert.equal((await h.form(offerPath,{})).status,303)
   const removed=await h.cmd('waitlist.add',{...entryInput,timeFrom:'10:00',timeUntil:'11:00'})
   await h.cmd('waitlist.remove',{id:removed.id})
-  await h.cmd('waitlist.add',{...entryInput,weekdays:[1,3],timeFrom:'14:00',timeUntil:'16:00'})
+  const portal=await portalLogin(h,patientEmail)
+  const portalEntry={name:'waitlist.add',practitionerId:priya.id,serviceId:service.id,earliestDate:entryInput.earliestDate,latestDate:entryInput.latestDate,
+   weekdaysSelected:'on',weekday_1:'on',weekday_3:'on',timeFrom:'14:00',timeUntil:'16:00'}
+  assert.equal((await h.form('/portal/action',portalEntry,portal)).status,303)
   const secondVisit=await h.cmd('appointment.book',{clientId:sourcePatient.id,practitionerId:priya.id,serviceId:service.id,date:'2099-03-02',time:'14:00'})
   await h.cmd('appointment.cancel',{id:secondVisit.appointmentId,reason:'Synthetic live archive offer'})
   const openOfferPath=new URL(h.mail.findLast(m=>m.subject.startsWith('A time opened up')).text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
@@ -1109,8 +1113,6 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   assert.equal(pendingOriginal.review_authority,1)
   const offerOriginals=(await h.db.prepare('SELECT id,proposal_id,client_id,practitioner_id,released_at,released_by,operator_id,operator_version,staff_version,expires_at,revoked_at FROM bm_continuity_offers ORDER BY id').all()).results
   const originals = (await h.db.prepare('SELECT id,payload,digest,prepared_at,prepared_by,approved_at,approved_by FROM bm_continuity_proposals ORDER BY id').all()).results
-  const inboxPatientEmail=['synthetic-balm-510','patient.example'].join('@')
-  const portal=await portalLogin(h,inboxPatientEmail)
   const inbox=[]
   let sentReply
   for(const body of ['I have a billing question about my invoice.','Please review my records request.','Please reschedule my appointment.']){
@@ -1127,6 +1129,8 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   assert.equal(original.inbox.length,3);assert.equal(original.inboxApprovals.length,2)
   assert.equal(original.messages.find(m=>m.id===sentReply.messageId).body,inbox[0].draft.reply)
   assert.deepEqual(original.waitlist.map(e=>e.status).sort(),['booked','removed','waiting'])
+  const waiting=original.waitlist.find(e=>e.status==='waiting')
+  assert.deepEqual([waiting.created_by,waiting.preferred_weekdays,waiting.preferred_start_minute,waiting.preferred_end_minute],['patient-portal','[1,3]',840,960])
   assert.equal(original.recipients.filter(r=>r.outcome==='accepted').length,1)
   assert.equal(original.recipients.filter(r=>r.outcome===null).length,1)
   assert.equal(original.calls.length,2)
@@ -1160,6 +1164,9 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
    assert.equal((await h.send(stale)).status,404,'archive does not revive an offer bearer')
    assert.equal((await h.form(stale,{})).status,404,'an archived offer cannot place a booking')
   }
+  const restoredPortal=await portalLogin(h,patientEmail)
+  assert.match((await h.send('/portal/home',undefined,restoredPortal)).text,/Monday, Wednesday · 14:00 to 16:00/)
+  assert.equal((await h.form('/portal/action',{name:'waitlist.remove',id:waiting.id},restoredPortal)).location,'/portal/home?waitlistLeft=1#waitlist')
   const clinicianCookie=await h.signIn(continuity.priya.email)
   const restoredProposals=await h.cmd('continuity.read',{clientId:continuity.patient.id},clinicianCookie)
   assert.equal(restoredProposals.proposals.length,3)
@@ -1204,7 +1211,7 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
   const repeated=await h.cmd('inbox.prepare',{clientId:patient.id,messageId:inbox[2].messageId},cookie)
   assert.equal(repeated.historical,true,'repeated preparation cannot reactivate an archived original')
   assert.equal(repeated.id,inbox[2].id)
-  const inboxPatient=await portalLogin(h,inboxPatientEmail)
+  const inboxPatient=await portalLogin(h,patientEmail)
   const portalHome=await h.send('/portal/home',undefined,inboxPatient)
   assert.equal(portalHome.status,200)
   assert.equal(portalHome.text.split(inbox[0].draft.reply).length-1,1)

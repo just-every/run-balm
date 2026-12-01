@@ -10,6 +10,7 @@ import { localTime } from '../domain/invoices'
 import { attachmentInput } from '../messages/attachments'
 import { messageAttachments } from './messages'
 import { h, hidden, money, select, usDate } from './shared'
+import { waitlistPreferenceFields, waitlistPreferenceSummary } from './waitlist'
 
 export const patientForm = (name: string, fields: string, button: string, attrs = '') => `<form method="post" action="/portal/action">${hidden('name', name)}${fields}<button type="submit" ${attrs}>${h(button)}</button></form>`
 const card = (id: string, title: string, body: string) => `<section id="${id}" class="card portal-section"><h2>${title}</h2>${body}</section>`
@@ -32,6 +33,19 @@ function visits(d: any) {
   const continuity = (d.continuity ?? []).map((o: any) => `<article class="visit-item" data-continuity-offer="${h(o.id)}"><h3>Replacement visits</h3><p>${h(o.service)} with ${h(o.practitioner)}. Times in ${h(o.timeZone)}.</p><ol>${o.occurrences.map((v: any) => `<li>${h(localTime(v.startAt, o.timeZone))}</li>`).join('')}</ol>`
     + (o.acceptedAt ? '<p>Accepted. All replacement visits are booked above.</p>' : `<p>These times are available for review until ${h(localTime(o.expiresAt, d.clinic.time_zone))}. They are not held. We check the whole sequence again before booking.</p>${patientForm('continuity.accept', hidden('id', o.id) + '<label class="check"><input type="checkbox" name="confirm" value="on" required><span>I accept every replacement date shown above.</span></label>', 'Accept all replacement visits')}`) + '</article>').join('')
   return (upcoming || '<p>No upcoming visits.</p>') + continuity + '<p><a href="/portal/schedule">Book a follow-up</a></p>'
+}
+
+function waitlist(d: any) {
+  if (!d.waitlist) return ''
+  const { entries, services, practitioners, canReceiveOffers } = d.waitlist
+  const zone = d.clinic.time_zone, draft = d.waitlistDraft
+  const current = entries.map((e: any) => `<article class="visit-item"><h3>${h(e.service)}</h3><p>${h(e.practitioner ?? 'Any practitioner')}<br>${waitlistPreferenceSummary(e, zone)}</p>${patientForm('waitlist.remove', hidden('id', e.id), 'Leave waitlist', 'class="secondary"')}</article>`).join('')
+  const choices = select('serviceId', 'Service', [['', 'Choose a service'], ...services.map((s: any) => [s.id, `${s.name} · ${s.duration_minutes} min`])], draft?.serviceId)
+    + select('practitionerId', 'Preferred practitioner', [['', 'Any practitioner'], ...practitioners.map((p: any) => [p.id, p.name])], draft?.practitionerId, '')
+  const join = !canReceiveOffers ? '<p>Contact the clinic to add an email address to your patient file before joining.</p>'
+    : !services.length ? '<p>There are no services available to join right now.</p>'
+    : `<details${draft ? ' open' : ''}><summary>Join the waitlist</summary>${patientForm('waitlist.add', choices + '<p class="help">Leave the first date blank to start today.</p>' + waitlistPreferenceFields(zone, draft), 'Join waitlist')}</details>`
+  return card('waitlist', 'Waitlist', '<p>The clinic emails you when a matching opening is offered to you.</p>' + current + join)
 }
 
 function forms(d: any) {
@@ -57,5 +71,5 @@ function messages(d: any) {
 }
 
 export function portalHomeContent(d: any) {
-  return `<div class="columns"><div class="left">${guardianPatientPanel(d)}${card('visits', pt(d,'Your next visits'), visits(d))}<section class="card program" id="program"><h2>${pt(d,'Home exercise program')}</h2><p class="intro">${pt(d,'Follow your clinician’s instructions. Mark each exercise done when you finish.')}</p><p><a href="/portal/program.pdf">${pt(d,'Download printable program PDF')}</a></p>${exercises(d)}</section>${patientOutcomeFollowthrough(d.outcomeFollowthrough)}${card('intake', pt(d,'Intake forms'), forms(d))}${card('statements', pt(d,'Statements and payments'), statements(d))}${patientPaymentPlans(d.paymentPlans)}${patientProfilePanel(d)}${patientRecordPanel(d)}${d.past.length ? card('past', pt(d,'Past visits'), d.past.map((a: any) => `<article class="visit-item"><h3>${h(a.service)}</h3><p>${h(localTime(a.start_at, d.clinic.time_zone))} · ${h(a.status)}<br>${h(a.practitioner)}</p></article>`).join('')) : ''}</div>${messages(d)}</div>`
+  return `<div class="columns"><div class="left">${guardianPatientPanel(d)}${card('visits', pt(d,'Your next visits'), visits(d))}${waitlist(d)}<section class="card program" id="program"><h2>${pt(d,'Home exercise program')}</h2><p class="intro">${pt(d,'Follow your clinician’s instructions. Mark each exercise done when you finish.')}</p><p><a href="/portal/program.pdf">${pt(d,'Download printable program PDF')}</a></p>${exercises(d)}</section>${patientOutcomeFollowthrough(d.outcomeFollowthrough)}${card('intake', pt(d,'Intake forms'), forms(d))}${card('statements', pt(d,'Statements and payments'), statements(d))}${patientPaymentPlans(d.paymentPlans)}${patientProfilePanel(d)}${patientRecordPanel(d)}${d.past.length ? card('past', pt(d,'Past visits'), d.past.map((a: any) => `<article class="visit-item"><h3>${h(a.service)}</h3><p>${h(localTime(a.start_at, d.clinic.time_zone))} · ${h(a.status)}<br>${h(a.practitioner)}</p></article>`).join('')) : ''}</div>${messages(d)}</div>`
 }

@@ -7,6 +7,7 @@ import { recordDownload } from './records'
 import {aeobOriginal} from '../payments/aeobs'
 import { estimateOriginal } from '../payments/estimates'
 import { audit,commit } from '../domain/model'
+import type { Data } from '../domain/model'
 import { portalGuard,patientActor } from './auth'
 import { takeAddressRate } from '../public-rates'
 import { portalNotice } from './auth'
@@ -26,13 +27,14 @@ const redirect = (location: string, cookie?: string) => new Response(null, { sta
 export async function portalResponse(request: Request, env: Bindings): Promise<Response> {
   const url = new URL(request.url), path = url.pathname
   if (path.startsWith('/portal/video/')) return patientVideoResponse(request, env, path)
+  let input: Data = {}
   try {
     if (request.method === 'POST' && (request.headers.get('origin') !== env.AUTH_ORIGIN || request.headers.get('sec-fetch-site') === 'cross-site')) return renderPortal('signin', { error: 'Open this page again before submitting.' }, 403)
     if (request.method === 'POST' && (path === '/portal' || path === '/portal/confirm'||path==='/portal/sms'||path==='/portal/sms/confirm')) {
       const kind = (path === '/portal/confirm'||path==='/portal/sms/confirm') ? 'confirm' : 'signin'
       if (!await takeAddressRate(env, request, 'portal', kind)) return renderPortal('signin', { notice: portalNotice }, kind === 'signin' ? 200 : 429)
     }
-    const input = request.method === 'POST' ? await parseMessageInput(request) : {}
+    if (request.method === 'POST') input = await parseMessageInput(request)
     if(path==='/portal/sms'&&request.method==='POST')return renderPortal('sms',await requestSmsCode(env,request,input.phone))
     if(path==='/portal/sms/confirm'&&request.method==='POST')return redirect('/portal/home',(await consumeSmsCode(env,request,input)).cookie)
     if (path === '/portal/confirm') {
@@ -84,7 +86,7 @@ export async function portalResponse(request: Request, env: Bindings): Promise<R
       if (result && 'redirect' in result) return redirect(result.redirect)
       return redirect('/portal/home?saved=1' + (input.name === 'message.send' ? '#messages' : '#program'))
     }
-    if (path === '/portal/home' && request.method === 'GET') return renderPortal('home', { ...await portalHome(env, patient, url.searchParams.get('setup')), notice: url.searchParams.has('rescheduled') ? 'Your appointment was moved. Your updated visit is listed below.' : url.searchParams.has('scheduled') ? 'Your follow-up is booked.' : url.searchParams.has('cancelled') ? 'Your visit was cancelled.' : url.searchParams.has('saved') ? 'Saved to your patient record.' : '' })
+    if (path === '/portal/home' && request.method === 'GET') return renderPortal('home', { ...await portalHome(env, patient, url.searchParams.get('setup')), notice: url.searchParams.has('rescheduled') ? 'Your appointment was moved. Your updated visit is listed below.' : url.searchParams.has('scheduled') ? 'Your follow-up is booked.' : url.searchParams.has('cancelled') ? 'Your visit was cancelled.' : url.searchParams.has('waitlistJoined') ? 'You joined the waitlist.' : url.searchParams.has('waitlistLeft') ? 'You left the waitlist.' : url.searchParams.has('saved') ? 'Saved to your patient record.' : '' })
     return renderPortal('signin', { error: 'This page is not available.' }, 404)
   } catch (error) {
     const status = Number((error as any)?.status) || 500
@@ -92,7 +94,7 @@ export async function portalResponse(request: Request, env: Bindings): Promise<R
     const text = status < 500 ? plain(String((error as Error).message)) : 'Could not complete this change. Please try again.'
     if (path === '/portal/action') {
       const patient = await portalPatient(env.DB, request).catch(() => null)
-      if (patient) return renderPortal('home', { ...await portalHome(env, patient, url.searchParams.get('setup')), error: text }, status)
+      if (patient) return renderPortal('home', { ...await portalHome(env, patient, url.searchParams.get('setup')), error: text, waitlistDraft: input.name === 'waitlist.add' ? input : undefined }, status)
     }
     return renderPortal('signin', { error: text }, status)
   }

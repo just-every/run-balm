@@ -1,6 +1,6 @@
 import {consumeGuardianLink,guardianGuard,guardianPatient,requestGuardianLink} from './guardians'
 import { runtimeBindings, type Bindings } from '../../auth.server'
-import { audit, commit, DomainError, guard, id, insist, now, one, rows, sha256, stmt } from '../domain/model'
+import { audit, commit, DomainError, guard, id, insist, now, one, patientActor, rows, sha256, stmt } from '../domain/model'
 import { portalEmailReady, sendPortalSignInLink } from '../mail-out'
 import { managedInstall } from '../payments/stripe-api'
 import { takeEmailRate } from '../public-rates'
@@ -8,7 +8,7 @@ import { takeEmailRate } from '../public-rates'
 const LINK_MS = 15 * 60_000
 const SESSION_MS = 8 * 3600_000
 export const portalNotice = 'If the clinic has authorized this email for portal access and email sign-in is available, we’ll send a private link. Check your inbox.'
-export const patientActor = { email: 'patient-portal', role: 'patient' }
+export { patientActor } from '../domain/model'
 export const portalToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const validToken = (token: unknown): token is string => typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token)
 const cookieName = (request: Request) => new URL(request.url).protocol === 'https:' ? '__Host-balm_patient' : 'balm_patient'

@@ -14,6 +14,7 @@ export interface Actor {
   sessionId?: string; staffKind?: StaffKind; supervisorId?: string; locationId?: string
 }
 export type Data = Record<string, any>
+export const patientActor = { email: 'patient-portal', role: 'patient' }
 
 export class DomainError extends Error {
   /** `detail` travels with a refusal the caller must act on, such as a series' conflicting dates. */
