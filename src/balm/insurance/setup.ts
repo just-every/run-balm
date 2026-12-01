@@ -34,9 +34,11 @@ export async function savePayer(db: D1Database, who: Actor, input: Data) {
   insist(receiver || !sending?.production, 'receiver_id_required_for_sending')
   const same = await one(db, 'SELECT name FROM bm_payers WHERE payer_id=? AND id<>?', payerCode, key)
   if (same) throw new DomainError(`${same.name} already uses payer ID ${payerCode}. Open ${same.name} in the payer list to change it instead of adding it again.`, 409)
+  const videoModifier = (optional(input.videoModifier, 'video_modifier', 2) ?? '').toUpperCase()
+  insist(!videoModifier || /^[A-Z0-9]{2}$/.test(videoModifier), 'invalid_video_modifier')
   const fees = input.fees === undefined ? null : input.fees
   insist(fees === null || (Array.isArray(fees) && fees.length <= 200), 'invalid_fee_schedule')
-  await commit(db,who,[stmt(db,`INSERT INTO bm_payers(id,name,payer_id,receiver_id,medicare,unit_method,fixed_unit_minutes,requires_referral) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,payer_id=excluded.payer_id,receiver_id=excluded.receiver_id,medicare=excluded.medicare,unit_method=excluded.unit_method,fixed_unit_minutes=excluded.fixed_unit_minutes,requires_referral=excluded.requires_referral,version=bm_payers.version+1`,key,text(input.name,'payer_name',100),payerCode,receiver,medicare?1:0,method === 'fixed' ? null : method,fixed,yes(input.requiresReferral)?1:0),
+  await commit(db,who,[stmt(db,`INSERT INTO bm_payers(id,name,payer_id,receiver_id,medicare,unit_method,fixed_unit_minutes,requires_referral,video_modifier) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,payer_id=excluded.payer_id,receiver_id=excluded.receiver_id,medicare=excluded.medicare,unit_method=excluded.unit_method,fixed_unit_minutes=excluded.fixed_unit_minutes,requires_referral=excluded.requires_referral,video_modifier=CASE WHEN ? THEN excluded.video_modifier ELSE bm_payers.video_modifier END,version=bm_payers.version+1`,key,text(input.name,'payer_name',100),payerCode,receiver,medicare?1:0,method === 'fixed' ? null : method,fixed,yes(input.requiresReferral)?1:0,videoModifier,input.videoModifier === undefined ? 0 : 1),
     ...(fees === null ? [] : [stmt(db,'DELETE FROM bm_payer_fees WHERE payer_id=?',key), ...fees.map((f: Data) => { const code = text(f.code,'cpt',5); insist(/^(?:\d{4}[\dA-Z]|[A-Z]\d{4})$/.test(code),'invalid_cpt'); return stmt(db,'INSERT INTO bm_payer_fees(payer_id,code,cents) VALUES(?,?,?)',key,code,integer(f.cents,'fee_cents',1)) })]),audit(db,who,'insurance.payer_saved',null,key)])
   return { id:key }
 }

@@ -35,7 +35,7 @@ export async function portalHome(env: Bindings, patient: Patient, setupId?: stri
   const policy = await getVisitPolicy(db)
   const [clinic, appointments, exercises, messages, balance, block, receipts, superbills, messageRecipients] = await Promise.all([
     one<{ clinic_name: string; time_zone: string }>(db, 'SELECT clinic_name,time_zone FROM bm_settings WHERE id=1'),
-    rows(db, `SELECT a.id,a.start_at,a.end_at,a.status,p.name AS practitioner,s.name AS service,s.self_book_enabled,
+    rows(db, `SELECT a.id,a.start_at,a.end_at,a.status,a.visit_mode,a.video_ended_at,p.name AS practitioner,s.name AS service,s.self_book_enabled,
       CASE WHEN a.status='booked' AND a.end_at>? AND a.intake_token_hash IS NOT NULL AND NOT EXISTS(SELECT 1 FROM bm_intake_responses r WHERE r.appointment_id=a.id) THEN 1 ELSE 0 END AS intake_open
       FROM bm_appointments a JOIN bm_staff p ON p.id=a.practitioner_id JOIN bm_services s ON s.id=a.service_id
       WHERE a.client_id=? ORDER BY a.start_at`, at, patient.clientId),

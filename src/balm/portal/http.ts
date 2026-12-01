@@ -16,6 +16,7 @@ import { portalAttachment } from './messages'
 import { parseMessageInput } from '../messages/input'
 import { plain } from '../refusals'
 import { renderPortal } from '../ui/portal'
+import { patientVideoResponse } from '../video/http'
 import { consumePortalLink, portalAction, portalHome, portalPatient, portalStatement, portalDocument, portalPeriodSuperbill, requestPortalLink, signOutPortal } from './index'
 
 const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
@@ -24,6 +25,7 @@ const redirect = (location: string, cookie?: string) => new Response(null, { sta
 /** Patient sessions have their own door and never grant access to staff routes. */
 export async function portalResponse(request: Request, env: Bindings): Promise<Response> {
   const url = new URL(request.url), path = url.pathname
+  if (path.startsWith('/portal/video/')) return patientVideoResponse(request, env, path)
   try {
     if (request.method === 'POST' && (request.headers.get('origin') !== env.AUTH_ORIGIN || request.headers.get('sec-fetch-site') === 'cross-site')) return renderPortal('signin', { error: 'Open this page again before submitting.' }, 403)
     if (request.method === 'POST' && (path === '/portal' || path === '/portal/confirm'||path==='/portal/sms'||path==='/portal/sms/confirm')) {

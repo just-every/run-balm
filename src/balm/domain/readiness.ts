@@ -7,7 +7,7 @@ export const processors = [
   ['sms', 'SMS', 'Twilio Security or Enterprise edition with a signed BAA covering the configured account.'],
   ['fax', 'Fax', 'A HIPAA-eligible fax plan with a signed BAA; fax is not connected in Balm.'],
   ['clearinghouse', 'Clearinghouse', 'A signed BAA covering the gateway and clearinghouse enrollment used by this practice.'],
-  ['video', 'Video', 'A HIPAA-eligible video plan with a signed BAA; video is not connected in Balm.'],
+  ['video', 'Video', 'A HIPAA-eligible video plan with a signed BAA for a connected provider. Balm uses built-in peer-to-peer video.'],
   ['scribe', 'Scribe model', 'The configured model provider and endpoint must be on its BAA-covered enterprise or healthcare plan.'],
   ['backups', 'Backups', 'A signed storage BAA covering the bucket and eligible services, including encrypted off-site backups.'],
   ['hosting', 'Hosting account', 'HIPAA-005 owns eligible hosting, its BAA, real-patient mode and live backup proof.'],
@@ -30,7 +30,7 @@ export async function readinessState(env: Bindings, who: Actor) {
   const scribe = await one(env.DB, 'SELECT provider FROM bm_scribe WHERE id=1')
   const backups = await one(env.DB, 'SELECT endpoint,bucket FROM bm_backup_settings WHERE id=1')
   const host = (value: unknown) => { try { return new URL(String(value)).hostname } catch { return 'Not configured' } }
-  const providers: Record<string,string> = {mail:String(env.MAIL_PROVIDER ?? 'Not configured'),sms:String((env as Bindings & { SMS_PROVIDER?: string }).SMS_PROVIDER ?? 'Not configured'),clearinghouse:env.BALM_INSURANCE_ADAPTER_URL?host(env.BALM_INSURANCE_ADAPTER_URL):'Not configured',scribe:String(scribe?.provider ?? 'Not configured'),backups:backups?host(backups.endpoint)+' · '+String(backups.bucket):'Not configured',hosting:'Not assessed; see HIPAA-005'}
+  const providers: Record<string,string> = {mail:String(env.MAIL_PROVIDER ?? 'Not configured'),sms:String((env as Bindings & { SMS_PROVIDER?: string }).SMS_PROVIDER ?? 'Not configured'),clearinghouse:env.BALM_INSURANCE_ADAPTER_URL?host(env.BALM_INSURANCE_ADAPTER_URL):'Not configured',scribe:String(scribe?.provider ?? 'Not configured'),backups:backups?host(backups.endpoint)+' · '+String(backups.bucket):'Not configured',video:'Built-in peer-to-peer',hosting:'Not assessed; see HIPAA-005'}
   const configured: Record<string, boolean> = {
     mail: !!env.MAIL_PROVIDER && !['none','development'].includes(env.MAIL_PROVIDER),
     sms: !!(env as Bindings & { SMS_PROVIDER?: string }).SMS_PROVIDER,

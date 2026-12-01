@@ -1,6 +1,6 @@
 # Acceptance
 
-Balm's acceptance is the journey each clause of [CONTRACT.md](CONTRACT.md) names, run through a public door: the app, `/book`, `/intake/<token>`, the portal, the API or the `rer` commands, with fakes only at the paid or network edge (clearinghouse, card processor, SMS, fax and mail sandboxes). A clause is accepted when its journey passes, not when code exists. The status beside each clause mirrors the builder-owned Status table in CONTRACT.md, including the AGENT-004 denial assertion and archive proof round on 27 October 2026; the table began at commit `1744e3a2470ba3b8d3e57a5f0122f0171938b1ba` (17 October 2026). Its current counts are: 69 done, 49 partial and 7 missing of 125 clauses.
+Balm's acceptance is the journey each clause of [CONTRACT.md](CONTRACT.md) names, run through a public door: the app, `/book`, `/intake/<token>`, the portal, the API or the `rer` commands, with fakes only at the paid or network edge (clearinghouse, card processor, SMS, fax and mail sandboxes). A clause is accepted when its journey passes, not when code exists. The status beside each clause mirrors the builder-owned Status table in CONTRACT.md, including the AGENT-004 denial assertion and archive proof round on 27 October 2026; the table began at commit `1744e3a2470ba3b8d3e57a5f0122f0171938b1ba` (17 October 2026). Its current counts are: 70 done, 49 partial and 6 missing of 125 clauses.
 
 ## First release
 
@@ -18,7 +18,7 @@ These journeys are accepted and covered by `tests/balm.test.mjs`, `tests/schedul
 - The owner moves patients in from a documented-shape Cliniko patient CSV: preview, apply that exact preview, read the journal with the original file, and undo it without losing clients who have since been booked or edited.
 - The owner exports and restores the whole clinic with `rer export` / `rer import` (damaged archives and populated destinations are refused), backs up a hosted clinic with `rer run backup:hosted` (an owner-only SQL file of the hosted database) and restores it into a fresh copy with `rer run restore:hosted`, and erases a client or staff member who has no health records, fenced against older backups.
 
-The original release did not promise insurance claiming, text delivery, a patient portal, telehealth video or multi-location clinics. The current code adds partial insurance workflows, consented texts through the configured SMS adapter and a patient portal; live SMS still requires the clinic's A2P registration and credentials. Telehealth is missing and multi-location scheduling remains incomplete. The target below retains every requirement; prescribing and clinical decision support remain outside scope (see the contract's Honest boundaries).
+The original release did not promise insurance claiming, text delivery, a patient portal, telehealth video or multi-location clinics. The current code adds partial insurance workflows, consented texts through the configured SMS adapter and a patient portal; live SMS still requires the clinic's A2P registration and credentials. Self-hosted video visits open from the calendar and multi-location scheduling remains incomplete. The target below retains every requirement; prescribing and clinical decision support remain outside scope (see the contract's Honest boundaries).
 
 # Target journeys
 
@@ -101,7 +101,7 @@ Each clause below is listed with its status and the journey that accepts it.
 
 ## Telehealth
 
-- **TELE-001 — Video visits from the calendar** (missing). Book a video visit, join as patient and clinician, document and sign; the claim shows POS 10 and modifier 95 for a commercial payer that requires them. Inherits HIPAA-001: future video connections must enforce the recorded active video BAA before provider use.
+- **TELE-001 — Video visits from the calendar** (done). Book a video visit, join as patient and clinician, document and sign; the claim shows POS 10 and modifier 95 for a commercial payer that requires them. Inherits HIPAA-001: future video connections must enforce the recorded active video BAA before provider use. Evidence: `tests/video-browser.mjs`: book from the calendar, refuse conflicting room and equipment use and unrelated visitors, open the private reminder and patient portal doors, consume a one-use patient link with recorded consent and location, play synthetic remote video in two Chromium browsers, close the room, sign the visit note, and export the professional claim with POS 10 and modifier 95.
 
 ## Patient billing and payments
 

@@ -9,7 +9,7 @@ import {parseContract} from '../src/base/seed-contract.mjs'
 
 
 const [mode='check',...requested]=process.argv.slice(2)
-const ids=[...new Set(['INS-011','INS-006','AGENT-002','AGENT-009','AGENT-010','AGENT-007','INS-002','AGENT-005','HIPAA-005','SCHED-005','REPORT-003','PAY-003','PAY-002','PAY-008','AGENT-004','MOVE-006','COMM-002',...requested.filter(id=>!['CHART-011','COMM-003'].includes(id)&&!id.startsWith('BASE-AGENT-'))])]
+const ids=[...new Set(['INS-011','INS-006','AGENT-002','AGENT-009','AGENT-010','AGENT-007','INS-002','AGENT-005','HIPAA-005','SCHED-005','REPORT-003','PAY-003','PAY-002','PAY-008','AGENT-004','MOVE-006','COMM-002','TELE-001',...requested.filter(id=>!['CHART-011','COMM-003'].includes(id)&&!id.startsWith('BASE-AGENT-'))])]
 assert.ok(['write','check'].includes(mode)&&ids.length,'Usage: contract-docs.mjs write|check CLAUSE...')
 const source=readFileSync('CONTRACT.md','utf8')
 const rows=source.split('\n').filter(line=>/^\| `[A-Z][A-Z0-9-]+` \|/.test(line)).map(line=>{const cells=line.split('|').slice(1,-1).map(cell=>cell.trim());return [line,cells[0].replaceAll('`',''),...cells.slice(1)]}).filter(row=>['published','target','push-further'].includes(row[3])&&['done','partial','missing'].includes(row[4]))
@@ -25,6 +25,8 @@ const riderStart=source.indexOf(riderTitle),riderEnd=source.indexOf('\n## ',ride
 const projectionStart=acceptance.indexOf(riderTitle),projectionEnd=acceptance.indexOf('\n## ',projectionStart+1)
 assert.ok(riderStart>=0&&riderEnd>riderStart&&projectionStart>=0&&projectionEnd>projectionStart,'Adopted rider section is missing')
 acceptance=acceptance.slice(0,projectionStart)+source.slice(riderStart,riderEnd)+acceptance.slice(projectionEnd)
+const videoStatus=rows.find(row=>row[1]==='TELE-001')?.[4]
+if(videoStatus==='done')acceptance=acceptance.replace('Telehealth is missing and multi-location scheduling remains incomplete.', 'Self-hosted video visits open from the calendar and multi-location scheduling remains incomplete.')
 const all=counts(rows)
 acceptance=acceptance.replace(/Its current counts are: \d+ done, \d+ partial and \d+ missing of \d+ clauses\./,`Its current counts are: ${all[0]} done, ${all[1]} partial and ${all[2]} missing of ${rows.length} clauses.`)
 for(const row of rows)acceptance=acceptance.replace(new RegExp('(^- \\*\\*'+row[1]+' — .*?\\*\\* \\()\\w+(\\)\\.)','m'),'$1'+row[4]+'$2')

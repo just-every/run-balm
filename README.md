@@ -48,6 +48,14 @@ Intake accepts a drawn or typed treatment acknowledgment signature and front/bac
 
 In the client file, clinicians assign their own home exercises with sets, reps, instructions and an uploaded image. The patient sees the program beside visits, intake forms, statements and secure messages, and marks exercises done; the chart shows the completed days. The shipped exercise library, program PDF, pain log, message attachments and separate policy consents remain incomplete.
 
+## Video visits
+
+Choose **Video visit** as the visit type when booking from the schedule. The treating clinician selects the appointment and opens the video room up to 30 minutes before the start. Once they start the room, the patient can join without an account using the private link from their reminder or the link the clinician copies. Patients can also join from **Your next visits** in the portal. The patient enters their current state or territory, confirms whether they are at home, and consents before joining.
+
+Both browsers need a camera, microphone and HTTPS (localhost also works). Balm handles signaling and the browsers exchange encrypted media. On networks that block direct connections, the clinic can run its own coturn relay and provide `BALM_VIDEO_TURN_URL` and `BALM_VIDEO_TURN_SECRET` as private Worker settings. Use coturn's shared-secret authentication. Balm gives each participant a temporary relay credential.
+
+After the video visit, document and sign the note and follow the usual insurance claim workflow. Professional claims use POS 10 when the patient was at home and POS 02 otherwise. In the payer settings, enter the **Telehealth modifier** from the payer's billing rules, such as 95.
+
 ## Back up and restore
 
 Stop the app first, and keep exports private: they contain health records. The `exports/` folder and every `.rer` file are git-ignored, so `git add .` never commits a backup; copy them somewhere encrypted that only you can open.

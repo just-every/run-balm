@@ -23,6 +23,8 @@ export interface Bindings {
  BALM_HOSTING_PROFILE?: string
  BALM_INSURANCE_ADAPTER_URL?: string
  BALM_INSURANCE_ADAPTER_TOKEN?: string
+ BALM_VIDEO_TURN_URL?: string
+ BALM_VIDEO_TURN_SECRET?: string
  RER_VERSION?: { id: string }
  IDENTITY_PROVIDER?: string
  AUTH_ORIGIN: string

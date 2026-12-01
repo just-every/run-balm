@@ -33,6 +33,7 @@ function payerForm(i: any, p?: any) {
     + input('fixedUnitMinutes', 'Minutes per unit (fixed method only)', p?.fixed_unit_minutes, 'Enter the positive whole-minute threshold from your payer contract. Each timed code bills only complete units of this length; minutes are never pooled. Untimed codes still bill one unit.', 'min="1" step="1"', 'number')
     + `<label>Fee schedule: what you charge this payer<textarea name="feeSchedule" rows="4" placeholder="97110 65.00&#10;97140 45.00">${h(fees)}</textarea>${hint('One CPT code and its dollar price per unit on each line. Claims charge these amounts, and invoices for this payer’s patients use them unless you type another amount.')}</label>`
     + tick('medicare', 'This payer is Medicare', !!p?.medicare, 'Medicare claims use the CMS 8-minute rule and track the yearly KX threshold.')
+    + input('videoModifier', 'Telehealth modifier', p?.video_modifier, 'Enter the modifier the payer requires for video visits, such as 95. Leave blank if this payer does not require one.', 'maxlength="2"')
     + tick('requiresReferral', 'Claims need the referring provider', !!p?.requires_referral, 'Tick when this payer refuses claims without the referring physician’s name and NPI.')
     + input('receiverId', 'Interchange receiver ID (optional until sending is on)', p?.receiver_id, 'Only for electronic sending: your clearinghouse’s payer list or companion guide gives it. Until then claim files name the payer by its payer ID.', 'maxlength="15"'), p ? `Save ${p.name}` : 'Add payer'))
 }

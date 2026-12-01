@@ -144,9 +144,9 @@ export async function appointmentStatements(db: D1Database, who: Actor | { email
   return [
     // Rechecked in the batch: no other live appointment for this practitioner or room overlaps.
     ...await placementGuards(db, appointment as any),
-    stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,start_at,end_at,status,booked_via,intake_token_hash,created_at,created_by,room_id,series_id,offer_id,equipment_id,coverage_choice)
-      VALUES(?,?,?,?,?,?,'booked',?,?,?,?,?,?,?,?,?)`, appointment.id, appointment.clientId, appointment.practitionerId, appointment.serviceId,
-    appointment.startAt, appointment.endAt, appointment.bookedVia, null, now(), who.email, appointment.roomId ?? null, appointment.seriesId ?? null, appointment.offerId ?? null, appointment.equipmentId ?? null, appointment.coverageChoice ?? 'unknown'),
+    stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,start_at,end_at,status,booked_via,intake_token_hash,created_at,created_by,room_id,series_id,offer_id,equipment_id,coverage_choice,visit_mode)
+      VALUES(?,?,?,?,?,?,'booked',?,?,?,?,?,?,?,?,?,?)`, appointment.id, appointment.clientId, appointment.practitionerId, appointment.serviceId,
+    appointment.startAt, appointment.endAt, appointment.bookedVia, null, now(), who.email, appointment.roomId ?? null, appointment.seriesId ?? null, appointment.offerId ?? null, appointment.equipmentId ?? null, appointment.coverageChoice ?? 'unknown', appointment.visitMode ?? 'in_person'),
     ...bookingEstimate(db, who, appointment),
     ...(appointment.tokenHash ? [allocateIntake(db, appointment.id, appointment.clientId, appointment.startAt, appointment.tokenHash)] : []),
     audit(db, who, 'appointment.booked', appointment.clientId, appointment.id, `${appointment.bookedVia}${appointment.seriesId ? ' series' : ''}${appointment.offerId ? ' waitlist offer' : ''} ${appointment.startAt}`),
@@ -276,6 +276,8 @@ export async function bookOnline(db: D1Database, input: Data, env?: Bindings) {
 export async function bookForClient(db: D1Database, who: Actor, input: Data) {
   need(who, 'owner', 'reception', 'practitioner')
   const clinic = await settings(db)
+  const visitMode = input.visitMode ?? 'in_person'
+  insist(visitMode === 'in_person' || visitMode === 'video', 'invalid_visit_mode')
   const { practitioner, service } = await bookable(db, input.practitionerId, input.serviceId)
   insist(who.role === 'owner' || who.staffRole === 'reception' || practitionerId(who) === practitioner.id, 'practitioners_book_their_own_diary', 403)
   const { client, guards } = await bookingClient(db, who, input.clientId)
@@ -286,7 +288,7 @@ export async function bookForClient(db: D1Database, who: Actor, input: Data) {
   const token = intakeToken(), appointmentId = id()
   const filing = await episodeChoice(db, who, client.id as string, 'visit', appointmentId, input.episodeId)
   filing.push(...await medicareStatements(db, who, { clientId: client.id as string, practitionerId: practitioner.id as string, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), appointmentId }, input.acknowledgeMedicareOverlap))
-  await commit(db, who, [...guards,...locationGuards,...await appointmentStatements(db, who, { id: appointmentId, clientId: client.id, practitionerId: practitioner.id, serviceId: service.id, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), bookedVia: 'staff', tokenHash: await sha256(token), roomId, equipmentId, ...bookingCoverage(input), timeZone:clinic.time_zone }), ...filing])
+  await commit(db, who, [...guards,...locationGuards,...await appointmentStatements(db, who, { id: appointmentId, clientId: client.id, practitionerId: practitioner.id, serviceId: service.id, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), bookedVia: 'staff', tokenHash: await sha256(token), roomId, equipmentId, visitMode, ...bookingCoverage(input), timeZone:clinic.time_zone }), ...filing])
   return { appointmentId, token, startAt: place.start!.toISOString() }
 }
 

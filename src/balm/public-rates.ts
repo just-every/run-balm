@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { commit, DomainError, guard, sha256, stmt } from './domain/model'
 
-type PublicDoor = 'booking' | 'intake' | 'payment' | 'portal'
+type PublicDoor = 'booking' | 'intake' | 'payment' | 'portal' | 'video'
 type PortalKind = 'signin' | 'confirm'
 type Dimension = 'address' | 'email'
 
@@ -10,6 +10,7 @@ const limits = {
   booking: { address: 30, email: 10 },
   intake: { address: 120, email: 60 },
   payment: { address: 120, email: 60 },
+  video: { address: 900, email: 600 },
   portal: {
     signin: { address: 20, email: 5 },
     confirm: { address: 30, email: 5 },
@@ -50,7 +51,7 @@ export function takeEmailRate(env: Bindings, door: PublicDoor, email: string, ki
 }
 
 /** Missing-email patient records share the same quota through an opaque, salted subject. */
-export function takePatientRate(env: Bindings, door: 'intake' | 'payment', patient: { id: string; email?: string | null }): Promise<boolean> {
+export function takePatientRate(env: Bindings, door: 'intake' | 'payment' | 'video', patient: { id: string; email?: string | null }): Promise<boolean> {
   const email = patient.email?.trim().toLowerCase()
   return take(env, door, 'email', email ? `email:${email}` : `client:${patient.id}`, 'signin')
 }

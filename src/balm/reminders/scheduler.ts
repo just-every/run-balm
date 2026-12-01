@@ -50,7 +50,8 @@ export async function sendDueReminders(env: Bindings, scheduledTime = Date.now()
     await commit(db, null, [guard(db, "EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND status='booked' AND start_at=?)", visit.id, visit.start_at), stmt(db, 'INSERT INTO bm_visit_reply_links(reminder_id,token_hash) VALUES(?,?) ON CONFLICT(reminder_id) DO UPDATE SET token_hash=excluded.token_hash,revoked_at=NULL', claim.id, hash)])
     let state = 'failed', outcome = 'No email address', receipt: string | null = null
     const link = new URL('/visit/' + token, env.AUTH_ORIGIN).href
-    const text = `Your appointment at ${visit.clinic_name} is on ${localTime(visit.start_at, visit.time_zone)}.\n\nConfirm or ask for a new time in one reply here:\n${link}\n\nThis private link expires when the visit starts. Please do not forward it.`
+    const video = visit.visit_mode === 'video' ? '\n\nJoin your video visit at the appointment time:\n' + new URL('/portal/video/reminder/' + token, env.AUTH_ORIGIN).href : ''
+    const text = `Your appointment at ${visit.clinic_name} is on ${localTime(visit.start_at, visit.time_zone)}.\n\nConfirm or ask for a new time in one reply here:\n${link}\n\nThis private link expires when the visit starts. Please do not forward it.${video}`
     try {
       if (claim.channel === 'email') {
         const result = await dispatchPatientMail(env, visit.email, `Appointment reminder from ${visit.clinic_name}`, text,
@@ -97,7 +98,7 @@ async function* dueReminders(db: D1Database, at: string) {
 /** Quiet hours precede a provider claim. Null means no attempt; a deferred row has no attempted_at. */
 async function sendScheduledSms(env: Bindings, reminderId: string, at: string) {
   const db = env.DB
-  const context = () => one(db, `SELECT r.*,a.client_id,a.status,a.start_at AS visit_start,c.erased_at,c.phone,c.sms_reminder_consent,c.sms_time_zone AS patient_zone,c.version AS client_version,
+  const context = () => one(db, `SELECT r.*,a.client_id,a.status,a.visit_mode,a.start_at AS visit_start,c.erased_at,c.phone,c.sms_reminder_consent,c.sms_time_zone AS patient_zone,c.version AS client_version,
     s.clinic_name,s.time_zone,s.reminder_sms,s.reminder_leads,s.version AS settings_version,s.sms_quiet_policy_id AS current_policy,p.intervals,p.source
     FROM bm_visit_reminders r JOIN bm_appointments a ON a.id=r.appointment_id JOIN bm_clients c ON c.id=a.client_id
     JOIN bm_settings s ON s.id=1 LEFT JOIN bm_sms_quiet_policies p ON p.id=s.sms_quiet_policy_id WHERE r.id=?`, reminderId)
@@ -137,7 +138,8 @@ async function sendScheduledSms(env: Bindings, reminderId: string, at: string) {
   let state = 'uncertain', outcome = 'Provider response unknown; contact the patient before resending'
   try {
     // smsSender also checks the current BAA immediately before its HTTP request.
-    const result = await sender.send({ to: usMobile(current!.phone)!, body: `Your appointment at ${current!.clinic_name} is on ${localTime(current!.start_at, current!.time_zone)}.\n\nConfirm or ask for a new time in one reply here:\n${new URL('/visit/' + token, env.AUTH_ORIGIN).href}\n\nThis private link expires when the visit starts. Please do not forward it.` })
+    const video = current!.visit_mode === 'video' ? '\n\nJoin your video visit: ' + new URL('/portal/video/reminder/' + token, env.AUTH_ORIGIN).href : ''
+    const result = await sender.send({ to: usMobile(current!.phone)!, body: `Your appointment at ${current!.clinic_name} is on ${localTime(current!.start_at, current!.time_zone)}.\n\nConfirm or ask for a new time in one reply here:\n${new URL('/visit/' + token, env.AUTH_ORIGIN).href}\n\nThis private link expires when the visit starts. Please do not forward it.${video}` })
     state = 'sent'; outcome = `Accepted by text provider: ${result.status}; delivery not yet reported (${result.id})`
   } catch (error) {
     if ((error as any)?.code === 'record_sms_baa_first') return pending(current, 'Not sent: the active recorded SMS BAA was removed.', true)

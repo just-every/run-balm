@@ -13,4 +13,8 @@ import { intakePatientStyle } from './intake-patient'
 import { pagesStyle } from './pages-style'
 
 // The app's one stylesheet, in the owner-picked look; its colours, fonts and radii are tokens from public/rer-theme.css and public/fonts/fonts.css.
-export const style = controlTooltipStyle + retentionStyle + baseStyle + shellStyle + calendarStyle + todayStyle + pagesStyle + ledgerStyle + insuranceStyle + casesStyle + intakePatientStyle + auditStyle + moveinStyle
+export const style = controlTooltipStyle + retentionStyle + baseStyle + shellStyle + calendarStyle + todayStyle + pagesStyle + ledgerStyle + insuranceStyle + casesStyle + intakePatientStyle + auditStyle + moveinStyle + `
+  .video-streams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+  .video-streams video{width:100%;aspect-ratio:4/3;object-fit:contain;background:#161a19;border-radius:.5rem}
+  #video-invite{margin:1rem 0}
+`

@@ -89,6 +89,16 @@
       "optional": true
     },
     {
+      "binding": "BALM_VIDEO_TURN_URL",
+      "environment": "BALM_VIDEO_TURN_URL",
+      "optional": true
+    },
+    {
+      "binding": "BALM_VIDEO_TURN_SECRET",
+      "environment": "BALM_VIDEO_TURN_SECRET",
+      "optional": true
+    },
+    {
       "binding": "BALM_RESEND_WEBHOOK_KEY",
       "environment": "BALM_RESEND_WEBHOOK_KEY",
       "optional": true

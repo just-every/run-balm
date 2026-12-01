@@ -27,7 +27,10 @@ export async function prepareClaim(db:D1Database,who:Actor,input:Data,replaces?:
   }
   facts.coding=await claimCoding(db,facts)
   facts.requirements=await claimRequirements(db,facts,(await one(db,'SELECT client_id FROM bm_policies WHERE id=?',input.policyId))!.client_id,input.appointmentId)
-  if(input.claimFormat==='837I')facts.institutional=await institutionalFacts(db,facts,input.appointmentId,input.policyId)
+  if(input.claimFormat==='837I'){
+    insist(facts.videoIncomplete === undefined, 'Video visits require a professional claim in Balm.', 409)
+    facts.institutional=await institutionalFacts(db,facts,input.appointmentId,input.policyId)
+  }
   const errors=scrubClaim(facts),amount=facts.lines.reduce((t,l)=>t+l.amountCents,0)
   // Zero-priced incomplete claims still keep the approved invoice charge while
   // the scrubber names the missing line prices. No invented price is billed.

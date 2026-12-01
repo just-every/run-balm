@@ -95,6 +95,7 @@ import { messageCommand, messageFile, patientMessages, patientSend } from './mes
 import { reminderSettings, reminderCommand, reminderHistory } from './reminders/settings'
 import { visitReply, visitReplyView } from './reminders/replies'
 import { portalResponse } from './portal/http'
+import { clinicianVideoResponse } from './video/http'
 import { portalCommand, portalExercisesFor } from './portal'
 import { consentDocument, insuranceAiStatus, insurancePhoto, identityPhoto, intakeChart, parseIntakeInput, readInsurance, verifyInsurance } from './intake'
 import { consentView, requestConsents, signRenewals } from './intake/renewals'
@@ -532,6 +533,8 @@ export async function balmResponse(request: Request, original: Bindings): Promis
     if (path === WEBHOOK_PATH) return await paymentsPublicResponse(request, env, path, false) ?? json({ error: 'Not found' }, 404)
     if (request.method === 'POST' && !isAgent && !sameOrigin(request, env)) fail('cross_site_request_refused', 403)
     who = await principal(request, env, isAgent)
+    const video = path.match(/^\/api\/balm\/video\/([\w-]+)$/)
+    if (video) return await clinicianVideoResponse(request, env, who, video[1])
     if(isAgent){
       const scopeRead=path.match(/^\/api\/balm\/agent\/(appointments|patients|charges|payments)$/)
       if(scopeRead&&request.method==='GET')return json(await scopedRead(env.DB,who,scopeRead[1],Object.fromEntries(url.searchParams)))
