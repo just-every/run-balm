@@ -9,7 +9,8 @@ const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
 assert.equal(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim(),'')
 const root=process.env.BALM_UI_SCREENSHOTS
 assert.ok(root);await mkdir(root,{recursive:true})
-const browser=await chromium.launch({headless:true,...(process.env.BALM_CHROMIUM?{executablePath:process.env.BALM_CHROMIUM}:{}),args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
+// Chromium's download process also connects to the harness's self-signed HTTPS server.
+const browser=await chromium.launch({headless:true,...(process.env.BALM_CHROMIUM?{executablePath:process.env.BALM_CHROMIUM}:{}),args:['--no-sandbox','--ignore-certificate-errors','--use-mock-keychain','--password-store=basic']})
 try{
  for(const width of [1440,390]){
   const h=await harness({browserHttps:true})

@@ -618,7 +618,7 @@ Every capability the owner-accepted homepage states (claims table `evidence/br-b
 | 39 | Text and email reminders go out on their own | `COMM-001`, `COMM-002` | partial |
 | 40 | Patients confirm or ask for a new time in one reply | `COMM-002` | partial |
 | 41 | follows each referral from authorization to paid claim | `AGENT-001` | partial |
-| 42 | spots what stalled, cites the record and lines up the next step / Send to payer | `AGENT-001`, `AGENT-004` | partial |
+| 42 | cites the records behind each next step and records reauthorization on the case | `AGENT-001`, `AGENT-004`, `INS-004` | partial |
 | 43 | Import patients … from … the allied-health practice system | `MOVE-001`, `MOVE-005` | partial |
 | 44 | appointments, notes and balances | `MOVE-002`, `MOVE-003`, `MOVE-004`, `MOVE-005` | partial |
 | 45 | from the rehabilitation EHR, the therapy practice system, the clinic management system | `MOVE-002`, `MOVE-003`, `MOVE-004` | partial |
@@ -634,6 +634,16 @@ Every capability the owner-accepted homepage states (claims table `evidence/br-b
 | 55 | Audit log: Every chart view and change, recorded | `AUDIT-001` | done |
 | 56 | Open source practice management for US therapy clinics | `OWN-001`, `US-001` | partial |
 | 57 | Free and open source, MIT licensed | `OWN-001` | partial |
+
+### Adopted homepage claim evidence
+
+These rows replace the corresponding detailed claims in the generated claims view.
+
+| # | Section | Homepage claim | Status | Evidence |
+| ---: | --- | --- | --- | --- |
+| 42 | The case agent | “cites the records behind each next step” | code | Case steps cite the visits, notes, claims, remittances and authorizations that support them. Approval keeps who reviewed the exact step and its citations. See `src/balm/cases/steps.ts`, `src/balm/cases/actions.ts` and `tests/cases.test.mjs`. |
+| 43 | The case agent | “Re-auth drafted from progress note” and “packet reviewed by owner” | code | Billing prepares the fixed PDF from a signed progress note with scores and a plan signed by the same therapist in that episode. An owner reviews and releases the exact digest for seven days. See `src/balm/insurance/authorization-requests.ts`, `tests/cases.test.mjs` and `tests/authorization-request-browser.mjs`. |
+| 44 | The case agent | “Availity submission recorded” and “Aetna approved 4 visits” | code | Billing records the attested external submission reference in Availity or the payer portal, then the dated payer decision and its source. An approval creates one allowance. Balm sends no packet through this flow. See `tests/cases.test.mjs` and `tests/archive.test.mjs`. |
 
 ## Status
 

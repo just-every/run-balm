@@ -43,6 +43,13 @@ const projections=ids.map(id=>{
  return row[0]
 })
 let claims=readFileSync('docs/CLAIMS.md','utf8')
+const homepageEvidence=source.match(/^### Adopted homepage claim evidence\n([\s\S]*?)(?=^## )/m)
+assert.ok(homepageEvidence,'Adopted homepage claim evidence is missing')
+for(const row of homepageEvidence[1].matchAll(/^\| (\d+) \|.*$/gm)){
+ const entry=new RegExp('^\\| '+row[1]+' \\|.*$','m')
+ assert.ok(entry.test(claims),'Missing homepage claim '+row[1])
+ claims=claims.replace(entry,()=>row[0])
+}
 const start='<!-- contract-generated:start -->',end='<!-- contract-generated:end -->'
 const generated=start+'\n## Generated clause status\n\nProduct status derived from CONTRACT.md; homepage claims above retain their own scope.\n\n| Clause | Title | Kind | Status | Evidence | Gap |\n| --- | --- | --- | --- | --- | --- |\n'+projections.join('\n')+'\n'+end
 claims=claims.includes(start)?claims.replace(new RegExp(start+'[\\s\\S]*?'+end),()=>generated):claims.trimEnd()+'\n\n'+generated+'\n'
