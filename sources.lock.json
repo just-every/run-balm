@@ -6918,7 +6918,7 @@
       "executable": false
     },
     "tests/continuity-browser.mjs": {
-      "sha256": "e834fefbe4f290a318b4090f4ec7ac620be273ba1802b85520dce00bc150a90b",
+      "sha256": "b7769015826c27cb3f05437b2d890a2fc39f1e39fab92327684565b9c4a129fb",
       "executable": false
     },
     "tests/continuity-journey.mjs": {
