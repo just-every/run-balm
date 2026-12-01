@@ -3,6 +3,7 @@
 ## 0.2.2 (1 Dec 2026)
 
 - The clinic and patient shells use the setup name in browser titles. Longer names wrap in the navigation.
+- Pin rer 0.2.158 (from 0.2.140): `rer setup` then `rer deploy` publishes the setup name with no commit step.
 
 ## 0.2.1 (29 Nov 2026)
 
