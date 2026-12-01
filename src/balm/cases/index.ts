@@ -1,6 +1,6 @@
 import {appealCommand,appealsFor} from './appeals'
 import {biller} from '../domain/role-access'
-import {authorizationRequestsFor} from '../insurance/authorization-requests'
+import {authorizationRequestsFor, reauthorizationPreparationFor} from '../insurance/authorization-requests'
 // The case agent: one case per referral, followed from referral and intake
 // through eligibility, authorization, visits, signed notes, claims and the ERA
 // to paid or denied. Where a case stands and what to do next are rules in code
@@ -35,12 +35,17 @@ export async function caseList(env: Bindings, who: Actor) {
   const referrals = await rows(env.DB, 'SELECT r.* FROM bm_referrals r JOIN bm_clients c ON c.id=r.client_id WHERE c.erased_at IS NULL ORDER BY r.received_on DESC,r.created_at DESC')
   const zone = (await one(env.DB, 'SELECT time_zone FROM bm_settings WHERE id=1'))!.time_zone as string, stages = await referralStages(env.DB, referrals, zone)
   const providers = new Map((await rows(env.DB, 'SELECT * FROM bm_referring_providers')).map(p => [p.npi as string, p]))
-  const cases = (await Promise.all(referrals.map(r => view(env, r, who)))).map(({ facts, ...c }) => ({ ...c, referralStage: stages.get(c.referral.id as string)!, provider: c.referral.npi_source === 'nppes' ? providers.get(c.referral.referring_npi as string) ?? null : null }))
+  const cases = await Promise.all(referrals.map(async r => {
+    const { facts, ...c } = await view(env, r, who)
+    const referralStage = stages.get(r.id as string)!
+    const authorizationRequests = await authorizationRequestsFor(env.DB, who, c.client.id, r.id)
+    const reauthorizationPreparation = referralStage.stage === 'discharged' ? null : await reauthorizationPreparationFor(env.DB, who, r)
+    return { ...c, referralStage, authorizationRequests, reauthorizationPreparation, provider: r.npi_source === 'nppes' ? providers.get(r.referring_npi as string) ?? null : null }
+  }))
   await commit(env.DB, who, [...new Set(referrals.map(r => r.client_id as string))].map(clientId => audit(env.DB, who, 'case.list_read', clientId)))
   const rank = (c: typeof cases[number]) => c.steps.some(s => !s.blocked) ? 0 : c.standing.state === 'stalled' ? 1 : c.standing.state === 'waiting' ? 2 : 3
   const choices = await rows(env.DB, `SELECT c.id,c.first_name,c.last_name,p.id AS policy_id,y.name AS payer_name,p.member_id FROM bm_clients c LEFT JOIN bm_policies p ON p.client_id=c.id LEFT JOIN bm_payers y ON y.id=p.payer_id
     WHERE c.erased_at IS NULL ORDER BY c.last_name,c.first_name,p.priority`)
-  for(const c of cases)(c as Data).authorizationRequests=(await authorizationRequestsFor(env.DB,who,c.client.id))?.filter(r=>r.referral_id===c.referral.id)??null
   return { cases: cases.sort((a, b) => rank(a) - rank(b)), wording: await wordingStatus(env), choices }
 }
 

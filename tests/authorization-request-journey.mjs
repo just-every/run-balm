@@ -125,3 +125,86 @@ export async function authorizationRequestJourney(h){
  assert.equal(h.mail.filter(m=>m.attachments?.length).length,0,'no packet is mailed')
  return {...c,request,denied,authorization,original:original.text}
 }
+
+export async function reauthorizationJourney(h){
+ const c=await authorizationRequestFixture(h)
+ await c.sign()
+ const command='insurance.authorization_request.'
+ const action=(name,input,cookie)=>h.form('/app/action?name='+name+'&returnTo=%2Fapp%2Fcases',input,cookie)
+ const cases=async(cookie)=>(await h.send('/api/balm/cases',undefined,cookie)).value.cases
+ const page=cookie=>h.send('/app/cases',undefined,cookie)
+ const dossier=async()=>(await h.send('/api/balm/clients/'+c.patient.id,undefined,h.owner)).value
+ await h.cmd('insurance.authorization.save',{policyId:c.policy.id,episodeId:c.referral.episodeId,number:'SYNTHETIC-ORIGINAL',startsOn:'2000-01-01',endsOn:'2099-12-31',visits:3})
+ const another=await h.cmd('case.open',{clientId:c.patient.id,policyId:c.policy.id,receivedOn:'2000-02-01',referringFirst:'Other',referringLast:'Physician',episodeTitle:'Separate plan'})
+ const visit=await pastVisit(h,c.patient.id,c.priya,c.service.id,h.owner,2,{episodeId:c.referral.episodeId,acknowledgeInsurance:true})
+ await h.cmd('appointment.attend',{id:visit})
+ const template=await h.cmd('template.save',{baseKey:'pt.progress',title:'Knee therapy progress',bodyRegion:'Lower extremity',customFields:[]})
+ const progress=await h.cmd('note.write',{clientId:c.patient.id,appointmentId:visit,template:template.id,...chartFixture('progress')},c.priya.cookie)
+ const sources={...c.input,noteId:progress.id}
+ await h.cmd(command+'prepare_renewal',c.input,c.biller.cookie,409)
+ await h.cmd('note.measure',{noteId:progress.id,kind:'score',name:'LEFS',value:'58',unit:'points'},c.priya.cookie)
+ await h.cmd(command+'prepare_renewal',sources,c.biller.cookie,409)
+ await h.cmd('note.sign',{id:progress.id,revision:1,signature:'Priya Shah',attest:true},c.priya.cookie)
+ await h.cmd(command+'prepare_renewal',{...sources,referralId:another.id},c.biller.cookie,409)
+ await h.cmd(command+'prepare_renewal',sources,c.reception.cookie,403)
+ const list=await cases(c.biller.cookie)
+ assert.deepEqual(list.find(r=>r.referral.id===c.referral.id).reauthorizationPreparation.map(x=>[x.note_id,x.plan_id]),[[progress.id,c.plan.id]])
+ assert.deepEqual(list.find(r=>r.referral.id===another.id).reauthorizationPreparation,[])
+ assert.equal((await cases(c.reception.cookie)).find(r=>r.referral.id===c.referral.id).reauthorizationPreparation,null)
+ const initial=await page(c.biller.cookie)
+ assert.equal(initial.status,200)
+ assert.match(initial.text,/Prepare a reauthorization packet/)
+ assert.ok(initial.text.includes('name="noteId" value="'+progress.id+'"'))
+ assert.doesNotMatch(initial.text,/Synthetic objective comparison|LEFS: 58 points/)
+ assert.doesNotMatch((await page(c.reception.cookie)).text,/Prepare a reauthorization packet/)
+ assert.equal((await action(command+'prepare_renewal',sources,c.biller.cookie)).status,303)
+ const requestForCase=async()=>(await cases(c.biller.cookie)).find(r=>r.referral.id===c.referral.id).authorizationRequests[0]
+ const old=await requestForCase()
+ const pdf=(id,cookie)=>h.send('/api/balm/insurance/authorization-request/'+id,undefined,cookie)
+ const original=await pdf(old.id,h.owner)
+ assert.equal(original.status,200)
+ for(const phrase of ['Reauthorization request','Signed progress note','Synthetic objective comparison','Signed plan of care','Walk 10 minutes without pain','LEFS: 58 points'])assert.ok(original.text.includes(phrase),phrase)
+ assert.doesNotMatch(original.text,/LEFS: 42 points/)
+ // A later addendum leaves the reviewed original intact. Its prior digest cannot approve a new packet.
+ await h.cmd('note.addendum',{id:progress.id,body:'Synthetic later progress addendum',signature:'Priya Shah',attest:true},c.priya.cookie)
+ const request=await h.cmd(command+'prepare_renewal',sources,c.biller.cookie)
+ assert.notEqual(request.sha256,old.sha256)
+ assert.equal((await pdf(old.id,h.owner)).text,original.text)
+ const submission={id:request.id,sha256:request.sha256,channel:'availity',submittedOn:c.today,reference:'SYNTHETIC-RENEWAL-RECEIPT',attest:'on'}
+ const release={id:request.id,sha256:request.sha256,attest:'on'}
+ assert.equal((await pdf(request.id,c.biller.cookie)).status,403)
+ assert.doesNotMatch((await page(c.biller.cookie)).text,/Download approved reauthorization packet|Record external submission/)
+ await h.cmd(command+'submit',submission,c.biller.cookie,409)
+ const review=await pdf(request.id,h.owner)
+ assert.equal(review.status,200)
+ assert.match(review.text,/Synthetic later progress addendum/)
+ assert.match((await page(h.owner)).text,/Approve packet release/)
+ assert.equal((await action('note_release.approve',{...release,sha256:old.sha256},h.owner)).status,409)
+ assert.equal((await pdf(request.id,c.biller.cookie)).status,403)
+ assert.equal((await action('note_release.approve',release,h.owner)).status,303)
+ assert.match((await page(c.biller.cookie)).text,/Download approved reauthorization packet/)
+ await h.cmd(command+'submit',submission,c.biller.cookie,409)
+ assert.equal((await pdf(request.id,c.biller.cookie)).text,review.text)
+ assert.equal((await action(command+'submit',submission,c.biller.cookie)).status,303)
+ assert.match((await page(c.biller.cookie)).text,/SYNTHETIC-RENEWAL-RECEIPT/)
+ assert.equal((await dossier()).insurance.authorizations.length,1)
+
+ const startsOn=new Date(Date.now()+2*86400000).toISOString().slice(0,10)
+ const approval={...c.approval,id:request.id,sha256:request.sha256,reference:'SYNTHETIC-RENEWAL-DECISION',number:'SYNTHETIC-RENEWED',startsOn,visits:'4',cptCodes:'97110',attest:'on'}
+ delete approval.cptScope
+ const decisions=await Promise.all([approval,approval].map(input=>action(command+'decide',input,c.biller.cookie)))
+ assert.deepEqual(decisions.map(r=>r.status).sort(),[303,409])
+ const file=await dossier()
+ assert.equal(file.insurance.authorizations.length,2,'one new allowance beside the original')
+ const renewal=file.insurance.authorizations.find(a=>a.number===approval.number)
+ assert.deepEqual([renewal.policy_id,renewal.episodeId,renewal.allowance_kind,renewal.visits,renewal.remaining_visits,renewal.starts_on,renewal.booking_action,renewal.cpt_scope],
+  [c.policy.id,c.referral.episodeId,'visits',4,4,startsOn,'block','["97110"]'])
+ const history=(await cases(c.biller.cookie)).find(r=>r.referral.id===c.referral.id).authorizationRequests.find(r=>r.id===request.id)
+ assert.deepEqual([history.kind,history.status,history.submission_reference,history.decision_reference,history.authorization_id],
+  ['reauthorization','approved',submission.reference,approval.reference,renewal.id])
+ const complete=await page(c.biller.cookie)
+ assert.match(complete.text,/Decision recorded: approved/)
+ assert.ok(complete.text.includes('#authorization-'+renewal.id))
+ assert.equal(h.outboundRequests.filter(r=>!r.origin.includes('resend')).length,0)
+ assert.equal(h.mail.filter(m=>m.attachments?.length).length,0)
+}
