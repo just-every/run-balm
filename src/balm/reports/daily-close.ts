@@ -66,7 +66,8 @@ export async function dailyCloseFacts(db: D1Database, at = new Date()): Promise<
       FROM bm_notes n JOIN bm_clients c ON c.id=n.client_id JOIN bm_staff p ON p.id=n.author_id LEFT JOIN bm_appointments a ON a.id=n.appointment_id
       WHERE n.signed_at IS NULL AND julianday(n.created_at)<julianday(?)
       AND (a.id IS NULL OR julianday(a.start_at)<julianday(?)) ORDER BY n.created_at,n.id`, cutoff, cutoff),
-    stmt(db, `SELECT p.id,p.client_id,p.author_id,p.note_id,p.status,p.created_at,
+    stmt(db, `SELECT p.id,p.client_id,p.author_id,p.status,
+      COALESCE((SELECT episode_id FROM bm_episode_records WHERE record_kind='plan' AND record_id=p.id),'') AS episodeId,
       json_extract(p.content,'$.startDate') AS start_date,json_extract(p.content,'$.certifiedThrough') AS certified_through,
       c.first_name||' '||c.last_name AS client,s.name AS practitioner
       FROM bm_plans_of_care p JOIN bm_clients c ON c.id=p.client_id JOIN bm_staff s ON s.id=p.author_id
@@ -98,18 +99,22 @@ export async function dailyCloseFacts(db: D1Database, at = new Date()): Promise<
   const copayByVisit = new Map(copayPayments.map(p => [p.appointment_id, Number(p.cents)]))
   const intakeClients = new Set<string>(), latestPlans = new Map<string, Data>()
   for (const plan of plans) {
-    const key = JSON.stringify([plan.client_id, plan.author_id])
+    const key = JSON.stringify([plan.client_id, plan.author_id, plan.episodeId])
     if (!latestPlans.has(key)) latestPlans.set(key, plan)
   }
 
   for (const note of unsigned) result.notes.push(item(note, 'unsigned_note', `Unsigned treatment note · ${note.practitioner} · started ${displayDate(hostDateAt(new Date(note.created_at), zone))}`, `note-${note.id}`))
   const unsignedVisits = new Set(unsigned.map(n => n.appointment_id).filter(Boolean))
-  const attendedByPair = new Map<string, Data[]>()
+  const attendedByCare = new Map<string, Data[]>()
+  const firstTreatmentByEpisode = new Map<string, string>()
   for (const visit of throughToday) {
     const visitInvoices = invoicesByVisit.get(visit.id) ?? []
     if (visit.status === 'attended') {
-      const pair = JSON.stringify([visit.client_id, visit.practitioner_id]), treatments = attendedByPair.get(pair) ?? []
-      treatments.push(visit); attendedByPair.set(pair, treatments)
+      const care = JSON.stringify([visit.client_id, visit.practitioner_id, visit.episodeId]), treatments = attendedByCare.get(care) ?? []
+      treatments.push(visit); attendedByCare.set(care, treatments)
+      if (visit.episodeId && !firstTreatmentByEpisode.has(visit.episodeId)) {
+        firstTreatmentByEpisode.set(visit.episodeId, visit.local_date)
+      }
       // A separate unsigned draft remains listed even when this visit has a signed note.
       if (!visit.signed_note && !unsignedVisits.has(visit.id)) result.notes.push(item(visit, 'missing_signed_note', `Attended visit has no signed treatment note · ${displayDate(visit.local_date)} · ${visit.practitioner}`, `visit-${visit.id}`))
       // Attendance-created draft invoices are real charges awaiting review.
@@ -128,16 +133,19 @@ export async function dailyCloseFacts(db: D1Database, at = new Date()): Promise<
     }
   }
 
-  for (const [pair, plan] of latestPlans) {
-    const treatments = attendedByPair.get(pair) ?? []
+  for (const plan of plans) {
+    const care = JSON.stringify([plan.client_id, plan.author_id, plan.episodeId])
     if (plan.status !== 'certified') {
-      const first = treatments.find(v => v.local_date >= plan.start_date)?.local_date ?? plan.start_date
+      const first = (plan.episodeId ? firstTreatmentByEpisode.get(plan.episodeId)
+        : attendedByCare.get(care)?.find(v => v.local_date >= plan.start_date)?.local_date) ?? plan.start_date
       const elapsed = Math.floor((Date.parse(date) - Date.parse(first)) / 86400_000)
       const late = elapsed >= Number(settings.late_days)
-      result.plans.push(item(plan, late ? 'late_plan' : 'pending_plan', `${late ? `Plan certification is late (${elapsed} days; clinic deadline ${settings.late_days} days)` : 'Plan awaits physician certification'} · ${plan.practitioner}`, 'plans'))
-    } else if (plan.certified_through < date) result.plans.push(item(plan, 'expired_plan', `Plan expired ${displayDate(plan.certified_through)}; recertification needed · ${plan.practitioner}`, 'plans'))
+      result.plans.push(item(plan, late ? 'late_plan' : 'pending_plan', `${late ? `Plan certification is late (${elapsed} days; clinic deadline ${settings.late_days} days)` : 'Plan awaits physician certification'} · ${plan.practitioner}`, `plan-${plan.id}`))
+    } else if (latestPlans.get(care)?.id === plan.id && plan.certified_through < date) {
+      result.plans.push(item(plan, 'expired_plan', `Plan expired ${displayDate(plan.certified_through)}; recertification needed · ${plan.practitioner}`, `plan-${plan.id}`))
+    }
   }
-  for (const [pair, treatments] of attendedByPair) if (!latestPlans.has(pair)) {
+  for (const [care, treatments] of attendedByCare) if (!latestPlans.has(care)) {
     const visit = treatments[0]
     result.plans.push(item(visit, 'missing_plan', `No plan of care for attended treatment · ${visit.practitioner}`, 'plans'))
   }

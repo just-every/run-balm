@@ -41,7 +41,8 @@ export function integer(value: unknown, field: string, min = 0, max = 10_000_000
 }
 export function day(value: unknown, field: string): string {
   const v = text(value, field, 10)
-  insist(/^\d{4}-\d\d-\d\d$/.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v, `invalid_${field}`)
+  const parsed = new Date(v + 'T00:00:00Z')
+  insist(/^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v, `invalid_${field}`)
   return v
 }
 export function email(value: unknown, field = 'email'): string {

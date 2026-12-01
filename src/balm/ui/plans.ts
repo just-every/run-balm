@@ -1,10 +1,12 @@
 import { clinicalCodePicker } from './code-sets'
-import { episodeField } from './episodes'
+import { episodeField, episodeLabel } from './episodes'
 // Plan of care on a client file: its physician signature status and dates for
 // everyone who opens the file, its content for the owner and practitioners, and
 // the therapist's form to sign it and send it to the referring physician.
 import { seriesForm } from './series'
 import { hostDateAt } from '../availability/timezone'
+import { attachmentInput } from '../messages/attachments'
+import { supervised } from '../domain/role-access'
 import { clinician, empty, entry, field, form, h, hidden, panel, result, status, textarea, usDate, when, zoneOf } from './shared'
 
 export const frequency = (c: any) => `${c.frequencyPerWeek} ${c.frequencyPerWeek === 1 ? 'time' : 'times'} a week for ${c.durationWeeks} ${c.durationWeeks === 1 ? 'week' : 'weeks'}`
@@ -12,7 +14,7 @@ export const frequency = (c: any) => `${c.frequencyPerWeek} ${c.frequencyPerWeek
 /** One line for the case: signed by whom and when, or sent and waiting. */
 export function planLine(p: any, zone: string) {
   return p.status === 'certified'
-    ? `${status('Plan of care signed')} by ${h(p.certifierName)}${p.certifierCredentials ? ', ' + h(p.certifierCredentials) : ''} on ${h(usDate(p.certifiedAt, zone))}`
+    ? `${status('Plan of care signed')} by ${h(p.certifierName)}${p.certifierCredentials ? ', ' + h(p.certifierCredentials) : ''} on ${h(usDate(p.signedOn ?? p.certifiedAt, zone))}`
     : `${status('Plan of care not signed yet')} sent to ${h(p.physicianName)} on ${h(usDate(p.sentAt, zone))}`
 }
 
@@ -25,9 +27,25 @@ export function planContent(c: any, zone: string) {
 function planEntry(s: any, f: any, p: any) {
   const path = `/app/clients/${f.client.id}`, zone = zoneOf(s)
   const sent = p.status === 'sent' ? `<p class="help">Sent to ${h(p.physicianName)} (${h(p.physicianEmail)}) ${h(usDate(p.sentAt, zone))}; the link expires ${h(usDate(p.linkExpiresAt, zone))}.</p>` : `<p class="help">Certified ${p.certifierNpi ? `· NPI ${h(p.certifierNpi)} ` : ''}· ${when(s, p.certifiedAt)}</p>`
-  return entry(p.content ? `Plan of care from ${usDate(p.content.startDate, zone)}` : 'Plan of care', `<p>${planLine(p, zone)}</p>${sent}${p.content ? planContent(p.content, zone) : ''}`
+  const canFile = p.status === 'sent' && clinician(s) && !supervised(s.actor) && f.appointments.some((a: any) => a.practitioner_id === s.actor.staffId)
+  const original = p.signedScanId ? `<p><a href="/api/balm/chart-documents/${h(p.signedScanId)}">Download signed scan</a></p>` : ''
+  const episode = episodeLabel(f, p.episodeId)
+  return entry(p.content ? `Plan of care from ${usDate(p.content.startDate, zone)}` : 'Plan of care', `<p>${planLine(p, zone)}${episode ? '<br>' + episode : ''}</p>${sent}${original}${p.content ? planContent(p.content, zone) : ''}`
+    + (canFile ? signedScanForm(s, f, p, path) : '')
     + (p.content && (p.mine || s.actor.role === 'owner') ? `<details><summary>Book visits from this plan</summary>${seriesForm(s, path, { clientId: f.client.id, practitionerId: p.authorId, plans: [p], planId: p.id })}</details>` : '')
     + (p.mine && p.status === 'sent' ? form('plan.resend', path, hidden('id', p.id) + '<p class="help">A new link replaces the one sent before.</p>', 'Send a new link to the physician', true) : ''), `plan-${p.id}`)
+}
+
+function signedScanForm(s: any, f: any, plan: any, path: string) {
+  const today = hostDateAt(new Date(), zoneOf(s))
+  return `<details><summary>File a returned signed scan</summary>${form('plan.certify_scan', path,
+    hidden('id', plan.id) + hidden('clientId', f.client.id) + hidden('episodeId', plan.episodeId)
+    + field('name', 'Physician signer', '', 'text', 'required maxlength="160"')
+    + `<div class="pair">${field('credentials', 'Credentials on the scan', '', 'text', 'maxlength="40"')}${field('npi', 'NPI on the scan', '', 'text', 'inputmode="numeric" pattern="[0-9]{10}" maxlength="10"')}</div>`
+    + field('signedOn', 'Date on the signature', '', 'date', `required max="${today}"`)
+    + attachmentInput.replace('name="attachment"', 'name="attachment" required')
+    + '<label class="check"><input type="checkbox" name="attest" value="on" required><span>I checked the returned signature and confirmed that this scan matches this plan of care.</span></label>',
+    'File scan and certify plan').replace('<form method="post"', '<form enctype="multipart/form-data" method="post"')}</details>`
 }
 
 /** What a send returned: the link went by email, or is shown once to pass on. */
