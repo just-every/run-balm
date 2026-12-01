@@ -41,7 +41,12 @@ export function patientSignature(policies: any[], language: PatientLanguage = 'e
     <p id="intake-signature-error" role="alert"></p></fieldset>`
 }
 
-export const intakePatientStyle = `.public form>fieldset{display:grid;gap:12px;padding:16px}.public fieldset p{margin:0}.intake-signature{display:block;width:100%;max-width:600px;height:200px;border:1px solid var(--field);border-radius:10px;touch-action:none;background:var(--rer-surface)}`
+export const intakePatientStyle = `
+  .public form>fieldset{display:grid;gap:12px;padding:16px}
+  .public fieldset p{margin:0}
+  .public form>fieldset .check>input[type=checkbox]{width:24px;height:24px}
+  .intake-signature{display:block;width:100%;max-width:600px;height:200px;border:1px solid var(--field);border-radius:10px;touch-action:none;background:var(--rer-surface)}
+`
 
 export const intakeSignatureScript = (language: PatientLanguage) => {
   const t = publicText(language)

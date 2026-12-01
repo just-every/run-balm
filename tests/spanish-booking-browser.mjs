@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { run } from './harness.mjs'
 import { clinic } from './clinic.mjs'
+
+const axeSource = await readFile(new URL(import.meta.resolve('axe-core/axe.min.js')), 'utf8')
 
 await run(async h => {
   await h.finishSetup()
@@ -12,11 +15,34 @@ await run(async h => {
     args: ['--no-sandbox', '--ignore-certificate-errors'],
   })
   try {
-    const page = await browser.newPage({ ignoreHTTPSErrors: true, locale: 'en-US', viewport: { width: 390, height: 844 } })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', viewport: { width: 390, height: 844 } })
     for (const [file, contentType] of [['rer-theme.css', 'text/css'], ['fonts/fonts.css', 'text/css'], ['brand/mark.svg', 'image/svg+xml']]) {
-      await page.route('**/' + file, route => route.fulfill({ path: 'public/' + file, contentType }))
+      await context.route('**/' + file, route => route.fulfill({ path: 'public/' + file, contentType }))
     }
-    await page.route('**/fonts/**/*.woff2', route => route.fulfill({ path: 'public' + new URL(route.request().url()).pathname, contentType: 'font/woff2' }))
+    await context.route('**/fonts/**/*.woff2', route => route.fulfill({ path: 'public' + new URL(route.request().url()).pathname, contentType: 'font/woff2' }))
+    const page = await context.newPage()
+    const checkAccessibility = async label => {
+      const checkPage = await context.newPage()
+      try {
+        await checkPage.setViewportSize({ width: 320, height: 844 })
+        const url = new URL(page.url())
+        for (const lang of ['en', 'es']) {
+          url.searchParams.set('lang', lang)
+          assert.equal((await checkPage.goto(url.href)).status(), 200)
+          await checkPage.evaluate(axeSource)
+          const result = await checkPage.evaluate(async () => {
+            const { violations } = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } })
+            return {
+              fits: document.documentElement.scrollWidth <= innerWidth,
+              serious: violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id),
+            }
+          })
+          assert.deepEqual(result, { fits: true, serious: [] }, `${label} in ${lang} at 320 px`)
+        }
+      } finally {
+        await checkPage.close()
+      }
+    }
     await page.goto(h.origin + '/book')
 
     const tabTo = async control => {
@@ -49,6 +75,7 @@ await run(async h => {
     assert.equal((await enter(page.getByRole('button', { name: 'Mostrar horarios disponibles' }))).status(), 200)
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'es')
     assert.equal((await enter(page.locator('a.slot').first())).status(), 200)
+    await checkAccessibility('Booking details')
     await type('Nombre', 'Marisol')
     await type('Apellido', 'Diaz')
     const birth = page.getByLabel('Fecha de nacimiento')
@@ -63,6 +90,7 @@ await run(async h => {
     assert.match(new URL(page.url()).pathname, /^\/intake\//)
     assert.equal(new URL(page.url()).searchParams.get('lang'), 'es')
     assert.equal(await page.locator('html').getAttribute('lang'), 'es')
+    await checkAccessibility('Private intake')
 
     const reason = page.getByLabel('¿Cuál es el motivo de su consulta?')
     const submit = page.getByRole('button', { name: 'Enviar mi formulario de admisión' })
@@ -94,7 +122,7 @@ await run(async h => {
         assert.equal(await page.getByRole('heading', { name: 'Gracias, Marisol' }).count(), 1)
       }
     }
-    console.log('PASS PORTAL-005: Spanish booking and intake by keyboard, Spanish validation, and Spanish receipt after redirect')
+    console.log('PASS PORTAL-005: Spanish keyboard booking and intake, validation and receipt. Bilingual 320 px reflow and axe checks passed.')
   } finally {
     await browser.close()
   }
