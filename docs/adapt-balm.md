@@ -15,8 +15,9 @@ Setup writes `src/branding.json` and updates the button accent and readable
 foreground in `public/rer-theme.css`. Set the practice name separately in
 **Clinic → Clinic details**. That name appears on booking, forms, invoices
 and other practice records. Setup applies the app identity to the local app,
-including sign-in, the lobby and the patient portal. The marketing site has
-its own copy and artwork in `src/site` and `public/site`.
+including sign-in, the lobby and the patient portal. The development launcher
+appends **Dev** to the app name. The marketing site has its own copy and
+artwork in `src/site` and `public/site`.
 
 ## Public booking and client directory
 

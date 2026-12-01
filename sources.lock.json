@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/adapt-balm.md": {
-      "sha256": "9ab3e42bc0dd43768e1eb4a15956e7b231faf3a10fe011d11edeb8abc38d0359",
+      "sha256": "9d003c05bba85191bc35c5ea4a0ca4ceb1460c39e484947e1293043ec5b7d0c7",
       "executable": false
     },
     "docs/AGENT-COMMANDS.md": {
@@ -1494,7 +1494,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "739030a96ebe7929d14347a59da084738780d4f02df70740d4ea4a8bef12cd89",
+      "sha256": "3d0d6795227bce15d5173040386fd3de59ca00343abb7db6c75ebbf6a782978c",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -6694,7 +6694,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e9dae3fd2cace196d88e5127db71a4badbac19cd41efe8b0df5ce7a0bcf2f1bc",
+      "sha256": "ea92504bfe9168f5ad5be14663e8a199b76f94ce545e2d02e3f39d8f16889919",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {

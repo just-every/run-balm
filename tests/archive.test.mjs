@@ -194,9 +194,9 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       const finance=await restoredClinic.cmd('finance.reconcile.prepare',{month:'2026-09'},retailCookie)
       assert.equal(finance.findings.length,1);assert.equal(finance.findings[0].kind,'missing_era')
       const cookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
-      const restoredReference = await restoredClinic.form('/app/clients', { q: 'NW-7165' }, cookie)
-      assert.equal(restoredReference.status, 200)
-      assert.match(restoredReference.text, /Temporary Enquiry.*Fleet driver ID: NW-7165/)
+      const restoredClient = await restoredClinic.send('/api/balm/clients/'+p.id, undefined, cookie)
+      assert.equal(restoredClient.status, 200)
+      assert.equal(restoredClient.value.client.local_reference, 'NW-7165')
       const inventoryJournal=await restoredClinic.cmd('movein.journal',{jobId:moveinInventory.job.id},cookie)
       assert.deepEqual(inventoryJournal.job.report,moveinInventory.job.report,'reviewed inventory counts, omissions, identifiers and references survive CLI restore')
       const restoredInvoices=(await restoredClinic.send('/api/balm/clients/'+moveinInventory.records.find(r=>r.kind==='patient').target_id,undefined,cookie)).value.imported.invoices
