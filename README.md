@@ -14,6 +14,8 @@ npx -y @runeditrun/rer dev just-every/run-balm
 
 No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-balm` does the same and brings its own Node; it changes no shell settings, so if it prints an `export PATH=…` line, run that line to use `rer` again later. To set Balm up without starting it, use `setup` in place of `dev`.
 
+Already cloned Balm to work on it? Run `rer dev` in that checkout. If `rer` is missing and you have Node 22 or later, run `npx -y @runeditrun/rer cli install` and then `export PATH="$HOME/.local/bin:$PATH"` in the shell you will use. If fetching the pinned pnpm or Node release fails, see [the npm recovery commands](RUN-LOCALLY.md#recover-a-runtime-download).
+
 To start it again later, run `cd run-balm && rer dev`. `rer dev` installs the pinned dependencies and Node 22.20.0, prepares the local D1 database and a local owner, and starts the app. The first launch can take several minutes; if it is interrupted, run `rer dev` again. When it is ready it prints:
 
 - `RER_READY http://127.0.0.1:<port>`: the app's address (the port is the first free one from 8787, and is kept for this checkout).

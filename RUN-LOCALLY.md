@@ -9,6 +9,25 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+## Recover a runtime download
+
+If `rer dev` cannot fetch pnpm from its cache source or Node from the official
+release host, use npm to install the exact versions in `package.json` into
+your own directories. This works when npm is reachable from the checkout's
+environment.
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+npm install --prefix "$HOME/.rer/node/npm-22.20.0" --no-save node@22.20.0
+export PATH="$HOME/.rer/node/npm-22.20.0/node_modules/.bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+Use the same `PATH` in any new shell that runs Balm or its tests. Run the launch
+again from the same checkout so it can reuse the dependencies it already installed.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs
