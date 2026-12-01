@@ -4,6 +4,7 @@ import { audit, commit, day, guard, human, id, insist, need, now, one, rows, stm
 
 const ownerOnly = (who: Actor) => { human(who); need(who, 'owner') }
 const patientGuard = (db: D1Database, clientId: string) => guard(db, 'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND erased_at IS NULL)', clientId)
+const originalDisclosure = 'SELECT released_at FROM bm_disclosures WHERE id=? AND client_id=? AND corrects_id IS NULL'
 
 async function timeZone(db: D1Database) {
   const settings = await one(db, 'SELECT time_zone FROM bm_settings WHERE id=1')
@@ -34,17 +35,31 @@ function releaseInstant(input: Data, zone: string) {
 
 /** The owner records a release already completed outside Balm. This never sends records. */
 export async function recordDisclosure(db: D1Database, who: Actor, input: Data) {
+  return appendDisclosure(db, who, input)
+}
+
+export async function correctDisclosure(db: D1Database, who: Actor, input: Data) {
+  return appendDisclosure(db, who, input, true)
+}
+
+async function appendDisclosure(db: D1Database, who: Actor, input: Data, correction = false) {
   ownerOnly(who)
+  const correctsId = correction ? text(input.correctsId, 'original_disclosure', 100) : null
   const client = await clientVisible(db, who, input.clientId), zone = await timeZone(db)
+  const original = correctsId ? await one<{ released_at: string }>(db, originalDisclosure, correctsId, client.id) : null
+  insist(!correctsId || original, 'disclosure_original_not_found', 404)
   const recipient = text(input.recipient, 'recipient', 300), purpose = text(input.purpose, 'purpose', 1000)
   const basis = text(input.basis, 'disclosure_basis', 1000), records = text(input.records, 'records_released', 2000)
-  const releasedAt = releaseInstant(input, zone), disclosureId = id(), recordedAt = now()
+  const releasedAt = original && !input.releasedAt && !input.releasedDate && !input.releasedTime
+    ? original.released_at : releaseInstant(input, zone)
+  const disclosureId = id(), recordedAt = now()
   await commit(db, who, [patientGuard(db, client.id),
-    stmt(db, 'INSERT INTO bm_disclosures(id,client_id,recipient,purpose,basis,records,released_at,recorded_at,recorded_by) VALUES(?,?,?,?,?,?,?,?,?)',
-      disclosureId, client.id, recipient, purpose, basis, records, releasedAt, recordedAt, who.email),
-    audit(db, who, 'disclosure.recorded', client.id, disclosureId),
+    ...(correctsId ? [guard(db, `EXISTS(${originalDisclosure})`, correctsId, client.id)] : []),
+    stmt(db, 'INSERT INTO bm_disclosures(id,client_id,recipient,purpose,basis,records,released_at,recorded_at,recorded_by,corrects_id) VALUES(?,?,?,?,?,?,?,?,?,?)',
+      disclosureId, client.id, recipient, purpose, basis, records, releasedAt, recordedAt, who.email, correctsId),
+    audit(db, who, correctsId ? 'disclosure.corrected' : 'disclosure.recorded', client.id, disclosureId),
   ])
-  return { id: disclosureId, clientId: client.id, releasedAt, recordedAt }
+  return { id: disclosureId, clientId: client.id, releasedAt, recordedAt, ...(correctsId ? { correctsId } : {}) }
 }
 
 /** Owner-only client-file accounting. Non-owners receive no disclosure information. */
@@ -99,8 +114,8 @@ export function csvCell(value: unknown) {
 /** Fixed columns; every cell goes through csvCell. */
 export function reportCsv(report: Data, kind: 'disclosures' | 'access') {
   const cell = csvCell
-  const headers = ['kind', 'at', 'actor', 'role', 'action', 'subject', 'recipient', 'purpose', 'basis', 'records', 'recorded_at']
-  const records: unknown[][] = (kind === 'access' ? (report.access ?? []).map((a: Data) => ['access', a.at, a.actor_email, a.actor_role, a.action, a.subject_id, '', '', '', '', '']) : [])
-    .concat((report.disclosures ?? []).map((d: Data) => ['disclosure', d.released_at, d.recorded_by, 'owner', 'disclosure.recorded', d.id, d.recipient, d.purpose, d.basis, d.records, d.recorded_at]))
+  const headers = ['kind', 'at', 'actor', 'role', 'action', 'subject', 'recipient', 'purpose', 'basis', 'records', 'recorded_at', 'corrects_id']
+  const records: unknown[][] = (kind === 'access' ? (report.access ?? []).map((a: Data) => ['access', a.at, a.actor_email, a.actor_role, a.action, a.subject_id, '', '', '', '', '', '']) : [])
+    .concat((report.disclosures ?? []).map((d: Data) => ['disclosure', d.released_at, d.recorded_by, 'owner', d.corrects_id ? 'disclosure.corrected' : 'disclosure.recorded', d.id, d.recipient, d.purpose, d.basis, d.records, d.recorded_at, d.corrects_id]))
   return [headers, ...records].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
