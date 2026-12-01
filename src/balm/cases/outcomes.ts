@@ -1,11 +1,77 @@
 import type {Bindings} from '../../auth.server'
-import {audit,commit,guard,id,insist,integer,now,one,rows,sha256,stmt,text,type Actor,type Data} from '../domain/model'
+import {actor,audit,commit,DomainError,guard,id,insist,integer,now,one,practitionerId,rows,sha256,stmt,text,type Actor,type Data} from '../domain/model'
 import {dispatchPatientMail} from '../mail/dispatch'
 import {outcomeAuthority,outcomeClinician,outcomeEpisode} from './outcomes-access'
 import {prepareOutcomeBrief} from './outcomes-brief'
 
 const DAY=86400000
 const yes=(v:unknown)=>v===true||v==='on'
+const scheduler={email:'Balm scheduler',role:'system'}
+const contactRoom=(client:string,since:string)=>`((SELECT COUNT(*) FROM bm_followup_attempts WHERE client_id=${client} AND attempted_at>${since})
+  +(SELECT COUNT(*) FROM bm_outcome_attempts WHERE client_id=${client} AND attempted_at>${since}))<(SELECT followup_contact_limit FROM bm_settings WHERE id=1)`
+const liveCadence="s.stopped_at IS NULL AND e.closed_at IS NULL AND c.erased_at IS NULL AND c.email<>''"
+const initialDue=`FROM bm_outcome_schedules s JOIN bm_episodes e ON e.id=s.episode_id JOIN bm_clients c ON c.id=s.client_id
+  WHERE ${liveCadence} AND s.next_due<=?
+  AND NOT EXISTS(SELECT 1 FROM bm_outcome_requests WHERE schedule_id=s.id AND due_at=s.next_due)
+  AND (SELECT COUNT(*) FROM bm_outcome_requests WHERE schedule_id=s.id)<s.max_cycles`
+const replyDue="strftime('%Y-%m-%dT%H:%M:%fZ', a.attempted_at, '+'||s.response_days||' days')"
+const unanswered=`NOT EXISTS(SELECT 1 FROM bm_outcome_responses WHERE request_id=r.id)
+  AND NOT EXISTS(SELECT 1 FROM bm_outcome_attempts WHERE request_id=r.id AND kind='followup')`
+const followupDue=`FROM bm_outcome_attempts a JOIN bm_outcome_requests r ON r.id=a.request_id
+  JOIN bm_outcome_schedules s ON s.id=r.schedule_id JOIN bm_episodes e ON e.id=r.episode_id JOIN bm_clients c ON c.id=r.client_id
+  WHERE a.kind='initial' AND a.state='accepted' AND a.followup_queued_at IS NULL
+  AND ${liveCadence} AND ${replyDue}<=? AND ${unanswered} AND ${contactRoom('r.client_id','?')}`
+
+function insertRequest(db:D1Database,key:string,schedule:Data,at:string){
+ return stmt(db,'INSERT INTO bm_outcome_requests(id,schedule_id,client_id,episode_id,form_id,due_at,created_at) VALUES(?,?,?,?,?,?,?)',
+  key,schedule.id,schedule.client_id,schedule.episode_id,schedule.form_id,schedule.next_due,at)
+}
+
+/** A tick prepares reviews only. Approval rechecks the live chart and consent. */
+export async function queueOutcomeReviews(env:Bindings,scheduledTime:number){
+ const db=env.DB,at=new Date(scheduledTime).toISOString(),since=new Date(scheduledTime-DAY).toISOString()
+ const due=await rows(db,`SELECT s.id,s.client_id,s.episode_id,s.form_id,s.next_due ${initialDue} ORDER BY s.next_due,s.id LIMIT 10`,at)
+ const overdue=await rows(db,`SELECT a.id,r.id AS request_id,r.client_id ${followupDue} ORDER BY ${replyDue},a.id LIMIT 10`,at,since,since)
+ for(const s of due){
+  const key=id()
+  try {
+   await commit(db,null,[guard(db,`EXISTS(SELECT 1 ${initialDue} AND s.id=? AND s.next_due=?)`,at,s.id,s.next_due),
+    insertRequest(db,key,s,at),audit(db,scheduler,'outcome.prepared',s.client_id,key)])
+  } catch(error){if(!(error instanceof DomainError&&error.code==='changed_refresh_and_retry'))throw error}
+ }
+ for(const a of overdue){
+  try {
+   await commit(db,null,[guard(db,`EXISTS(SELECT 1 ${followupDue} AND a.id=?)`,at,since,since,a.id),
+    stmt(db,'UPDATE bm_outcome_attempts SET followup_queued_at=? WHERE id=?',at,a.id),
+    audit(db,scheduler,'outcome.followup_queued',a.client_id,a.request_id)])
+  } catch(error){if(!(error instanceof DomainError&&error.code==='changed_refresh_and_retry'))throw error}
+ }
+}
+
+const treatingScope=`EXISTS(SELECT 1 FROM bm_appointments v JOIN bm_staff p ON p.id=v.practitioner_id
+  LEFT JOIN bm_staff_access access ON access.staff_id=p.id WHERE v.client_id=c.id AND p.id=?
+  AND p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'
+  AND COALESCE(access.kind,p.role) NOT IN ('assistant','student','fellow'))`
+
+export async function outcomeReviewQueue(db:D1Database,who:Actor){
+ if(!practitionerId(who)||who.role==='agent')return []
+ const live={...await actor(db,who.id),sessionId:who.sessionId},staffId=practitionerId(live)
+ if(!staffId)return []
+ const pending=await rows(db,`SELECT r.id,r.client_id,c.first_name,c.last_name,e.title AS episode_title,
+   CASE WHEN a.id IS NULL THEN 'initial' ELSE 'followup' END AS kind, COALESCE(${replyDue},r.due_at) AS due_at
+  FROM bm_outcome_requests r JOIN bm_outcome_schedules s ON s.id=r.schedule_id
+  JOIN bm_episodes e ON e.id=r.episode_id JOIN bm_clients c ON c.id=r.client_id
+  LEFT JOIN bm_outcome_attempts a ON a.request_id=r.id AND a.kind='initial'
+  WHERE ${liveCadence} AND ${treatingScope} AND ${unanswered}
+  AND (a.id IS NULL OR (a.state='accepted' AND a.followup_queued_at IS NOT NULL))
+  ORDER BY due_at,r.id LIMIT 20`,staffId)
+ if(pending.length)await commit(db,live,pending.flatMap(r=>[
+  guard(db,`EXISTS(SELECT 1 FROM bm_clients c WHERE c.id=? AND c.erased_at IS NULL AND ${treatingScope})`,r.client_id,staffId),
+  audit(db,live,'outcome.queue_read',r.client_id,r.id),
+ ]))
+ return pending
+}
+
 async function enroll(db:D1Database,who:Actor,input:Data){
  const live=await outcomeEpisode(db,who,input.episodeId)
  insist(live.client.id===input.clientId,'episode_not_found',404)
@@ -51,7 +117,7 @@ async function prepare(db:D1Database,who:Actor,input:Data){
  const key=id()
  await commit(db,live.who,[...outcomeAuthority(db,live.who,live.client.id,live.episode.id),
   guard(db,'EXISTS(SELECT 1 FROM bm_outcome_schedules WHERE id=? AND version=? AND stopped_at IS NULL AND next_due<=?)',s.id,s.version,now()),
-  stmt(db,'INSERT INTO bm_outcome_requests(id,schedule_id,client_id,episode_id,form_id,due_at,created_at) VALUES(?,?,?,?,?,?,?)',key,s.id,live.client.id,live.episode.id,s.form_id,s.next_due,now()),audit(db,live.who,'outcome.prepared',live.client.id,key)])
+  insertRequest(db,key,s,now()),audit(db,live.who,'outcome.prepared',live.client.id,key)])
  return {id:key}
 }
 export async function outcomeProposal(db:D1Database,request:Data,origin:string){
@@ -76,7 +142,7 @@ async function approve(env:Bindings,who:Actor,input:Data){
   guard(db,'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND version=? AND email=?)',live.client.id,p.clientVersion,p.to),
   guard(db,'EXISTS(SELECT 1 FROM bm_outcome_schedules WHERE id=? AND version=? AND stopped_at IS NULL)',live.schedule.id,p.scheduleVersion),
   guard(db,'NOT EXISTS(SELECT 1 FROM bm_outcome_responses WHERE request_id=?)',live.request.id),
-  guard(db,`((SELECT COUNT(*) FROM bm_followup_attempts WHERE client_id=? AND attempted_at>?)+(SELECT COUNT(*) FROM bm_outcome_attempts WHERE client_id=? AND attempted_at>?))<(SELECT followup_contact_limit FROM bm_settings WHERE id=1)`,live.client.id,since,live.client.id,since),
+  guard(db,contactRoom('?','?'),live.client.id,since,live.client.id,since),
   stmt(db,'INSERT INTO bm_outcome_attempts(id,request_id,client_id,kind,digest,recipient,attempted_at,approved_by,consent_record) VALUES(?,?,?,?,?,?,?,?,?)',key,live.request.id,live.client.id,p.kind,p.digest,p.to,at,live.who.email,consent),
   ...(p.kind==='initial'?[stmt(db,'UPDATE bm_outcome_schedules SET next_due=?,version=version+1 WHERE id=?',new Date(Date.now()+live.schedule.cadence_days*DAY).toISOString(),live.schedule.id)]:[]),
   audit(db,live.who,'outcome.send_approved',live.client.id,key,p.kind)])

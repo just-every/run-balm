@@ -87,3 +87,72 @@ export async function outcomeFollowthroughJourney(h,onStage=async()=>{}){
  await h.cmd('outcome.approve',approval,priya.cookie,409)
  return {patient,priya,patientCookie,filePath,knee,back,brief,note:report}
 }
+
+export async function scheduledOutcomeReviewJourney(h){
+ await h.finishSetup()
+ const {service,practitioners:[priya,other]}=await clinic(h,['Priya','Other'])
+ const desk=await h.staff('OutcomeDesk','reception')
+ const draft=await h.cmd('intake.prepare',{title:'Scheduled PSFS',questions:[{id:'reason',label:'Reason',type:'short',required:false}],instruments:[{kind:'psfs',items:['Climb stairs']}]})
+ const form=await h.cmd('intake.publish',{id:draft.id})
+ const firstDue=Date.now()-60_000,day=86_400_000
+ async function enroll(name,responseDays){
+  const email=name.toLowerCase()+'@patient.example'
+  const patient=await h.cmd('client.save',{firstName:name,lastName:'Outcome',email})
+  await pastVisit(h,patient.id,priya,service.id,h.owner,++visitOffset)
+  const episode=await h.cmd('episode.open',{clientId:patient.id,title:name+' episode',start:'direct_access'})
+  await h.cmd('outcome.enroll',{clientId:patient.id,episodeId:episode.id,formId:form.id,startAt:new Date(firstDue).toISOString(),cadenceDays:7,responseDays,maxCycles:1,consent:true,consentRecord:'Patient opted in to episode questionnaires.'},priya.cookie)
+  const read=()=>h.cmd('outcome.read',{clientId:patient.id},priya.cookie)
+  return {patient,episode,email,read}
+ }
+ let visitOffset=0
+ const missed=await enroll('Missed',0),answered=await enroll('Answered',0),closed=await enroll('Closed',0),waiting=await enroll('Waiting',2)
+ const worker=await h.mf.getWorker(),tick=scheduledTime=>worker.scheduled({scheduledTime,cron:'* * * * *'})
+ const queue=async(cookie=priya.cookie)=>{
+  const page=await h.send('/app',undefined,cookie)
+  assert.equal(page.status,200,page.text)
+  return page.text.match(/<section[^>]*id="outcome-review"[\s\S]*?<\/section>/)?.[0]??''
+ }
+ await tick(firstDue-1)
+ assert.equal(await queue(),'')
+ assert.equal((await missed.read()).requests.length,0)
+ const outbound=h.outboundRequests.length
+ await Promise.all([tick(firstDue),tick(firstDue)])
+ assert.equal(h.outboundRequests.length,outbound)
+ const initial=await queue()
+ assert.equal((initial.match(/Questionnaire or check-in due/g)??[]).length,4)
+ assert.equal(await queue(other.cookie),'')
+ assert.equal(await queue(desk.cookie),'')
+ const approve=(request,cookie=priya.cookie)=>h.cmd('outcome.approve',{id:request.id,digest:request.proposal.digest,consent:true,consentRecord:'Patient consent confirmed for this send.'},cookie)
+ for(const subject of [missed,answered,closed,waiting]){
+  const {requests}=await subject.read()
+  assert.equal(requests.length,1)
+  assert.match(initial,new RegExp(`/app/clients/${subject.patient.id}#outcome-${requests[0].id}`))
+  assert.equal((await approve(requests[0])).state,'accepted')
+ }
+ const answeredRequest=(await answered.read()).requests[0]
+ const patientCookie=await portalLogin(h,answered.email)
+ assert.equal((await h.form('/portal/action',{name:'outcome.respond',id:answeredRequest.id,q_out_psfs_1:'5'},patientCookie)).status,303)
+ await h.cmd('episode.close',{id:closed.episode.id},priya.cookie)
+ const sentAt=Date.parse((await missed.read()).requests[0].proposal.attempts[0].attempted_at)
+ const beforeFollowup=h.outboundRequests.length
+ await tick(sentAt+60_000)
+ assert.equal(await queue(),'','The initial attempt uses the default one-contact budget.')
+ await h.cmd('followups.settings',{kind:'missed',enabled:false,delayDays:0,repeatDays:1,maxSends:1,contactLimit:2})
+ await Promise.all([tick(sentAt+60_000),tick(sentAt+60_000)])
+ await tick(sentAt+day)
+ const review=await queue()
+ const request=(await missed.read()).requests[0]
+ assert.equal((review.match(/Follow-up due/g)??[]).length,1)
+ assert.match(review,new RegExp(`/app/clients/${missed.patient.id}#outcome-${request.id}`))
+ assert.doesNotMatch(review,/Answered episode|Closed episode|Waiting episode/)
+ assert.equal(request.proposal.attempts[0].followup_queued_at,new Date(sentAt+60_000).toISOString())
+ for(const subject of [answered,closed,waiting])assert.equal((await subject.read()).requests[0].proposal.attempts[0].followup_queued_at,null)
+ assert.equal(h.outboundRequests.length,beforeFollowup)
+ const chart=await h.send('/app/clients/'+missed.patient.id,undefined,priya.cookie)
+ assert.equal(chart.status,200,chart.text)
+ assert.match(chart.text,/Approve followup send/)
+ assert.equal((await approve(request)).kind,'followup')
+ await tick(sentAt+day)
+ assert.equal(await queue(),'')
+ assert.equal(h.mail.filter(message=>message.to.includes(missed.email)).length,2)
+}

@@ -9,7 +9,7 @@ import { readinessCommand, readinessState } from './domain/readiness'
 import { bookingPaymentResponse } from './payments/booking-prepayment'
 import { accountingCommand, accountingView } from './payments/accounting'
 import { cardEntryView, intakeCardEntry } from './payments/card-entry'
-import { outcomeCommand, outcomesFor } from './cases/outcomes'
+import { outcomeCommand, outcomeReviewQueue, outcomesFor } from './cases/outcomes'
 import {exerciseLibrary} from './portal/library'
 import {guardianCommand,guardianGrants} from './portal/guardians'
 import {profileForStaff,reviewProfile} from './portal/profile'
@@ -137,6 +137,7 @@ async function page(env: Bindings, who: Actor, target: string, notice: Parameter
   if (path === '/app') {
     s.calendar = await calendarView(env.DB, who, Object.fromEntries(new URLSearchParams(query)))
     if (s.calendar.selected) s.calendar.summary = await visitSummary(env, who, s.calendar.selected.client_id)
+    s.outcomeReviewQueue = await outcomeReviewQueue(env.DB, who)
   }
   if(path==='/app/insurance'&&(who.role==='owner'||biller(who)))s.insurance.work=await claimWork(env.DB,who,Object.fromEntries(new URLSearchParams(query)))
   if (path === '/app/cases' && (who.role === 'owner' || who.staffRole === 'reception' || who.staffKind==='biller')) s.cases = await caseList(env, who)

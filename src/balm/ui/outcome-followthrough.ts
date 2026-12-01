@@ -1,5 +1,11 @@
 import {check,field,form,h,hidden,panel,select,stamp,textarea} from './shared'
 
+export function outcomeReviewPanel(state:any){
+ const pending=state.outcomeReviewQueue
+ if(!pending?.length)return ''
+ return panel('Outcome updates awaiting review',`<ul class="plain">${pending.map((r:any)=>`<li><a href="/app/clients/${h(r.client_id)}#outcome-${h(r.id)}">${h(r.first_name)} ${h(r.last_name)} · ${h(r.episode_title)}</a><br>${r.kind==='initial'?'Questionnaire or check-in':'Follow-up'} due ${stamp(state,r.due_at)}</li>`).join('')}</ul>`,'','outcome-review')
+}
+
 export function outcomeFollowthrough(file:any,who:any,state:any){
  const data=file.outcomeFollowthrough
  if(!data)return ''
