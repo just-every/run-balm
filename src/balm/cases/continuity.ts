@@ -1,14 +1,13 @@
 // Preparation approval is historical. A separate clinician release and the
 // patient's exact-date confirmation are required before any booking.
 import { portalGuard, type Patient } from '../portal/auth'
-import { appointmentStatements } from '../domain/booking'
-import { datePlus, hostDateAt } from '../availability/timezone'
+import { datePlus, hostDateAt, wallClockInstants } from '../availability/timezone'
 import { preferencesFit } from '../domain/waitlist'
 import { patternDates } from '../domain/series'
-import { bookable, clockMinute, placeVisit, placementGuards } from '../domain/booking'
+import { appointmentStatements, bookable, clockMinute, placeVisit, placementGuards, settings } from '../domain/booking'
 import { actor, audit, commit, guard, human, id, insist, now, one, practitionerId, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
 import { authorizationsFor } from '../insurance/authorization'
-import { authorizationCoversCodes, reservationAllowance, selectAuthorization } from '../insurance/authorization-accounting'
+import { authorizationCoversCodes, authorizationServiceDate, selectAuthorization, visitAllowance } from '../insurance/authorization-accounting'
 import { medicareOverlaps } from '../scheduling/capacity'
 import { serviceContext } from '../scheduling/service-rules'
 
@@ -44,6 +43,7 @@ async function proposal(db: D1Database, who: Actor, seriesId: unknown) {
   insist(pattern.firstDate === content.startDate && pattern.weeks === content.durationWeeks && pattern.weekdays.length === content.frequencyPerWeek, 'continuity_cadence_changed', 409)
   const lastDate = datePlus(content.startDate, content.durationWeeks * 7 - 1)
   const { zone } = await serviceContext(db, series.service_id, series.practitioner_id, series.room_id)
+  const clinicZone = (await settings(db)).time_zone as string
   const today = hostDateAt(new Date(), zone)
   insist(lastDate >= today && content.certifiedThrough >= today, 'continuity_plan_expired', 409)
   const { service, practitioner } = await bookable(db, series.practitioner_id, series.service_id)
@@ -56,8 +56,11 @@ async function proposal(db: D1Database, who: Actor, seriesId: unknown) {
   const waitlist = await rows(db, 'SELECT * FROM bm_waitlist WHERE client_id=? AND service_id=? ORDER BY id', client.id, service.id)
   const authorizations = await authorizationsFor(db, series.client_id)
   const dates = patternDates(pattern.firstDate, pattern.weekdays, pattern.weeks).filter(date => date > after && date >= today && date <= content.certifiedThrough)
+  const minute = clockMinute(pattern.time)
+  // The location's clock places the visit. The clinic's date determines coverage.
+  const coverageDates = dates.flatMap(date => wallClockInstants(date, minute, zone).map(start => authorizationServiceDate(start, clinicZone)))
   const policies = (await rows(db, 'SELECT p.*,y.version AS payer_version FROM bm_policies p JOIN bm_payers y ON y.id=p.payer_id WHERE p.client_id=? AND p.priority=1 ORDER BY p.id', client.id))
-    .filter(p => dates.some(date => date >= p.starts_on && (!p.ends_on || date <= p.ends_on)))
+    .filter(p => coverageDates.some(date => date >= p.starts_on && (!p.ends_on || date <= p.ends_on)))
   insist(policies.length === 1, 'continuity_needs_current_primary_policy', 409)
   const policy = policies[0]
   insist(!['inactive', 'changed'].includes(policy.eligibility_status), 'continuity_coverage_requires_review', 409)
@@ -76,19 +79,22 @@ async function proposal(db: D1Database, who: Actor, seriesId: unknown) {
     const week = Math.floor((Date.parse(date) - Date.parse(content.startDate)) / 604800000)
     const sameWeek = (d: string) => Math.floor((Date.parse(d) - Date.parse(content.startDate)) / 604800000) === week
     if (treatment.filter(v => sameWeek(hostDateAt(new Date(v.start_at), zone))).length + occurrences.filter(o => sameWeek(o.date)).length >= content.frequencyPerWeek) continue
-    const place = await placeVisit(db, zone, { practitionerId: series.practitioner_id, serviceId: series.service_id, durationMinutes: service.duration_minutes, date, minute: clockMinute(pattern.time), roomId: series.room_id })
+    const place = await placeVisit(db, zone, { practitionerId: series.practitioner_id, serviceId: series.service_id, durationMinutes: service.duration_minutes, date, minute, roomId: series.room_id })
     if (place.problem || !place.start || !place.end || place.start.getTime() <= Date.now()) continue
     const startAt = place.start.toISOString(), endAt = place.end.toISOString()
     const preferences = waitlist.filter(w => w.status === 'waiting' && (!w.practitioner_id || w.practitioner_id === series.practitioner_id))
     if (preferences.length && !preferences.some(w => preferencesFit(w, startAt, service.duration_minutes, zone, series.practitioner_id))) continue
     if (active.some(v => v.start_at < endAt && v.end_at > startAt)) continue
     if ((await medicareOverlaps(db, client.id, series.practitioner_id, startAt, endAt)).length) continue
-    const authorization = selectAuthorization(authorizations, policy.id, date, series.practitioner_id, episode?.id ?? '')
-    if (!authorization || date < policy.starts_on || policy.ends_on && date > policy.ends_on || !authorizationCoversCodes(authorization, codes)) continue
-    const needed = (demand.get(authorization.id) ?? 0) + reservationAllowance(authorization)
-    if (needed > authorization.remaining_allowance) continue
+    const coverageDate = authorizationServiceDate(place.start, clinicZone)
+    if (coverageDate < policy.starts_on || policy.ends_on && coverageDate > policy.ends_on) continue
+    const authorization = selectAuthorization(authorizations, policy.id, coverageDate, series.practitioner_id, episode?.id ?? '', client.id)
+    if (!authorization || !authorizationCoversCodes(authorization, codes)) continue
+    const allowance = visitAllowance(authorization, { start_at: startAt, status: 'booked' }, [], undefined, clinicZone).reserved
+    const needed = (demand.get(authorization.id) ?? 0) + allowance
+    if (!allowance || needed > authorization.remaining_allowance) continue
     demand.set(authorization.id, needed)
-    occurrences.push({ date, time: pattern.time, startAt, endAt, authorizationId: authorization.id, allowance: reservationAllowance(authorization) })
+    occurrences.push({ date, time: pattern.time, startAt, endAt, authorizationId: authorization.id, allowance })
     if (occurrences.length === cancelled.length) break
   }
   insist(occurrences.length === cancelled.length, 'continuity_no_feasible_sequence', 409)
@@ -105,7 +111,7 @@ async function proposal(db: D1Database, who: Actor, seriesId: unknown) {
   // Revisions fence the read in the write transaction, but are not review bytes:
   // unrelated clinic changes do not invalidate an otherwise identical proposal.
   const digest = await sha256(JSON.stringify(payload))
-  return { live, payload, digest, versions, today }
+  return { live, payload, digest, versions }
 }
 
 export async function continuityCommand(db: D1Database, who: Actor, name: string, input: Data) {
@@ -204,7 +210,7 @@ export async function patientContinuity(db: D1Database, patient: Patient) {
 /** Exact reviewed dates and their allowance commit together, or no visit does. */
 export async function acceptContinuity(db: D1Database, patient: Patient, input: Data) {
   insist(!patient.guardianEmail, 'continuity_patient_confirmation_required', 403)
-  const offer = await one(db, `SELECT o.*,p.series_id,p.digest,p.review_authority FROM bm_continuity_offers o
+  const offer = await one(db, `SELECT o.*,p.series_id,p.payload,p.digest,p.review_authority FROM bm_continuity_offers o
     JOIN bm_continuity_proposals p ON p.id=o.proposal_id WHERE o.id=? AND o.client_id=?`, text(input.id, 'offer', 100), patient.clientId)
   insist(offer, 'continuity_offer_not_found', 404)
   insist(offer.execution_authority === 1 && offer.review_authority === 1 && !offer.revoked_at && offer.expires_at > now(), 'continuity_offer_not_active', 409)
@@ -214,7 +220,8 @@ export async function acceptContinuity(db: D1Database, patient: Patient, input: 
   insist(live.operatorVersion === offer.operator_version && live.staffVersion === offer.staff_version && practitionerId(live) === offer.practitioner_id, 'continuity_clinician_authority_changed', 409)
   const p = await proposal(db, live, offer.series_id)
   insist(p.digest === offer.digest, 'continuity_changed_review_again', 409)
-  const ids = p.payload.occurrences.map(() => id()), at = now()
+  const reviewed: typeof p.payload = JSON.parse(offer.payload)
+  const ids = reviewed.occurrences.map(() => id()), at = now()
   const patientActor = { email: 'patient-portal', role: 'patient' }
   await commit(db, p.live, [portalGuard(db, patient), ...sourceGuards(db, p.versions),
     guard(db, 'EXISTS(SELECT 1 FROM bm_staff WHERE id=? AND version=? AND active=1 AND erased_at IS NULL)', offer.practitioner_id, offer.staff_version),
@@ -223,17 +230,17 @@ export async function acceptContinuity(db: D1Database, patient: Patient, input: 
     guard(db, 'NOT EXISTS(SELECT 1 FROM bm_continuity_acceptances WHERE proposal_id=?)', offer.proposal_id),
     // Source revisions cover all existing bookings and signed usage before any
     // insert. Each appointment then reserves its normal visit or unit allowance.
-    ...(await Promise.all(p.payload.occurrences.map(async (v: Data, i: number) => [
+    ...(await Promise.all(reviewed.occurrences.map(async (v, i) => [
       guard(db, "julianday(?)>julianday('now')+120.0/1440", v.startAt),
-      ...await appointmentStatements(db, patientActor, { id: ids[i], clientId: patient.clientId, practitionerId: p.payload.practitionerId,
-        serviceId: p.payload.serviceId, roomId: p.payload.roomId, startAt: v.startAt, endAt: v.endAt, seriesId: p.payload.seriesId, bookedVia: 'online', coverageChoice: 'insured_claim' }),
-      ...(p.payload.episodeId ? [stmt(db, `INSERT INTO bm_episode_records(record_kind,record_id,client_id,episode_id,assigned_at,assigned_by) VALUES('visit',?,?,?,?,?)
-        ON CONFLICT(record_kind,record_id) DO UPDATE SET episode_id=excluded.episode_id`, ids[i], patient.clientId, p.payload.episodeId, at, 'clinician-reviewed continuity')]
+      ...await appointmentStatements(db, patientActor, { id: ids[i], clientId: patient.clientId, practitionerId: reviewed.practitionerId,
+        serviceId: reviewed.serviceId, roomId: reviewed.roomId, startAt: v.startAt, endAt: v.endAt, seriesId: reviewed.seriesId, bookedVia: 'online', coverageChoice: 'insured_claim' }),
+      ...(reviewed.episodeId ? [stmt(db, `INSERT INTO bm_episode_records(record_kind,record_id,client_id,episode_id,assigned_at,assigned_by) VALUES('visit',?,?,?,?,?)
+        ON CONFLICT(record_kind,record_id) DO UPDATE SET episode_id=excluded.episode_id`, ids[i], patient.clientId, reviewed.episodeId, at, 'clinician-reviewed continuity')]
         // The ordinary insert trigger chooses the only open episode. A plan
         // that predates it must retain its reviewed unassigned authorization.
         : [stmt(db, "DELETE FROM bm_episode_records WHERE record_kind='visit' AND record_id=?", ids[i])]),
     ]))).flat(),
-    stmt(db, 'INSERT INTO bm_continuity_acceptances(proposal_id,offer_id,client_id,accepted_at,appointment_ids,authorization) VALUES(?,?,?,?,?,?)', offer.proposal_id, offer.id, patient.clientId, at, JSON.stringify(ids), JSON.stringify(p.payload.authorization)),
+    stmt(db, 'INSERT INTO bm_continuity_acceptances(proposal_id,offer_id,client_id,accepted_at,appointment_ids,authorization) VALUES(?,?,?,?,?,?)', offer.proposal_id, offer.id, patient.clientId, at, JSON.stringify(ids), JSON.stringify(reviewed.authorization)),
     audit(db, patientActor, 'continuity.accepted_and_booked', patient.clientId, offer.id, offer.digest),
   ])
   return { redirect: '/portal/home?scheduled=1#visits' }

@@ -44,8 +44,8 @@ export const dollarsField = (cents: unknown) => cents === null || cents === unde
 export const money = (cents: unknown) => dollars(Number(cents ?? 0))
 /** The clinic's IANA time zone; every date and time on a page is shown in it. */
 export const zoneOf = (s: any): string => s.settings.time_zone
-/** An instant in the clinic's time zone, with the weekday. */
-export const when = (s: any, iso: unknown) => iso ? `<time datetime="${h(iso)}">${h(localTime(String(iso), zoneOf(s)))}</time>` : '—'
+/** An instant with the weekday, in the clinic's time zone by default. */
+export const when = (s: any, iso: unknown, zone = zoneOf(s)) => iso ? `<time datetime="${h(iso)}">${h(localTime(String(iso), zone))}</time>` : '—'
 /** A recorded moment (an ISO string or epoch milliseconds) in the clinic's time zone, for example Oct 16, 2026, 10:28 PM CDT. */
 export const stamp = (s: any, value: unknown) => {
   if (!value) return '—'

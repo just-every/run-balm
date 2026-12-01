@@ -56,6 +56,8 @@ export const authorizationCoversCodes = (a: Data, codes: string[]): boolean => {
   const scope = authorizationScope(a)
   return !scope.length || codes.every(code => scope.includes(code))
 }
+/** Insurance dates use the clinic's time zone, including visits booked at another location. */
+export const authorizationServiceDate = (startAt: Date | string, clinicZone: string) => hostDateAt(new Date(startAt), clinicZone)
 const episode = (row: Data) => row.episodeId ?? row.episode_id ?? ''
 export const authorizationOrder = (a: Data, b: Data) => b.starts_on.localeCompare(a.starts_on) || b.id.localeCompare(a.id)
 export function selectAuthorization(auths: Data[], policyId: string, date: string, practitionerId: string, episodeId = '', clientId?: string) {
@@ -76,7 +78,7 @@ function visitCharges(visit: Data, chargeRows: Data[], cutoff?: string, zone = '
 /** Any billed CPT outside scope makes the entire visit uncovered; it consumes
  * neither a partial unit debit nor a reservation. Empty scope covers all CPTs. */
 export function authorizationCoversVisit(a: Data, visit: Data, chargeRows: Data[], cutoff?: string, zone = 'UTC') {
-  if(a.billingPolicy&&visit.start_at){const s=chooseSchedule(a.billingSchedules??[],a.billingPolicy.payer_id,a.billingPolicy.plan_name,hostDateAt(new Date(visit.start_at),zone));if(s)a={...a,unit_method:s.unit_method,fixed_unit_minutes:s.fixed_unit_minutes}}
+  if(a.billingPolicy&&visit.start_at){const s=chooseSchedule(a.billingSchedules??[],a.billingPolicy.payer_id,a.billingPolicy.plan_name,authorizationServiceDate(visit.start_at,zone));if(s)a={...a,unit_method:s.unit_method,fixed_unit_minutes:s.fixed_unit_minutes}}
   const facts = visitCharges(visit, chargeRows, cutoff, zone)
   const codes = facts.signed ? billedLines(facts.charges, a.unit_method ?? null, a.fixed_unit_minutes).filter(l => l.units > 0).map(l => l.code) : facts.known.flatMap(row => {
     const charges = typeof row.charges === 'string' ? JSON.parse(row.charges) : row.charges
@@ -86,11 +88,11 @@ export function authorizationCoversVisit(a: Data, visit: Data, chargeRows: Data[
 }
 export function visitAllowance(a: Data, visit: Data, chargeRows: Data[], cutoff?: string, zone = 'UTC') {
   const empty = { used: 0, reserved: 0, usedVisits: 0, reservedVisits: 0 }
-  if (a.imported_cutover_on && hostDateAt(new Date(visit.start_at), zone) < a.imported_cutover_on) return empty
+  if (a.imported_cutover_on && authorizationServiceDate(visit.start_at, zone) < a.imported_cutover_on) return empty
   if (!['booked', 'attended'].includes(visit.status) || !beforeCutoff(visit.created_at, cutoff, zone)
     || visit.status === 'attended' && !beforeCutoff(visit.start_at, cutoff, zone)
     || !authorizationCoversVisit(a, visit, chargeRows, cutoff, zone)) return empty
-  if(a.billingPolicy&&visit.start_at){const s=chooseSchedule(a.billingSchedules??[],a.billingPolicy.payer_id,a.billingPolicy.plan_name,hostDateAt(new Date(visit.start_at),zone));if(s)a={...a,unit_method:s.unit_method,fixed_unit_minutes:s.fixed_unit_minutes}}
+  if(a.billingPolicy&&visit.start_at){const s=chooseSchedule(a.billingSchedules??[],a.billingPolicy.payer_id,a.billingPolicy.plan_name,authorizationServiceDate(visit.start_at,zone));if(s)a={...a,unit_method:s.unit_method,fixed_unit_minutes:s.fixed_unit_minutes}}
   const facts = visitCharges(visit, chargeRows, cutoff, zone)
   if (visit.status === 'booked' || a.allowance_kind === 'units' && !facts.signed) return { ...empty, reserved: reservationAllowance(a), reservedVisits: 1 }
   const used = a.allowance_kind === 'units' ? billedLines(facts.charges, a.unit_method ?? null, a.fixed_unit_minutes).reduce((sum, l) => sum + l.units, 0) : 1
@@ -104,7 +106,7 @@ export function accountAuthorizations(auths: Data[], visits: Data[], zone: strin
   const charges = new Map<string, Data[]>()
   for (const row of chargeRows) charges.set(row.appointment_id, [...(charges.get(row.appointment_id) ?? []), row])
   for (const visit of visits) {
-    const date = hostDateAt(new Date(visit.start_at), zone)
+    const date = authorizationServiceDate(visit.start_at, zone)
     const policies = new Set(out.filter(a => !visit.client_id || a.client_id === visit.client_id).map(a => a.policy_id as string))
     for (const policyId of policies) {
       const a = selectAuthorization(out, policyId, date, visit.practitioner_id, episode(visit), visit.client_id)

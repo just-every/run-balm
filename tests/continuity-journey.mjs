@@ -9,16 +9,29 @@ export async function continuityFixture(h, options = {}) {
   await h.cmd('staff.save', { id: priya.id, name: 'Priya Shah', email: priya.email, role: 'practitioner', credentials: 'PT', active: true })
   const patient = await h.cmd('client.save', { firstName: 'Synthetic', lastName: 'Continuity', dateOfBirth: '1980-01-01', email: ['synthetic-balm-204','patient.example'].join('@') })
   const startsOn = '2099-03-01', endsOn = '2099-05-01'
+  let roomId, time = '10:00', coverage = { startsOn, endsOn }, allowance = 5, bookedCount = 3
+  if (options.crossDate) {
+    await h.cmd('settings.save', { clinicName: 'Riverside Physio', timeZone: 'America/Chicago' })
+    const hours = [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start: '00:00', end: '24:00' }))
+    const location = await h.cmd('location.save', { name: 'Evening clinic', timeZone: 'America/Los_Angeles', hours })
+    const room = await h.cmd('room.save', { name: 'Evening treatment room' })
+    await h.cmd('room.location', { roomId: room.id, locationId: location.id })
+    roomId = room.id
+    time = '23:00'
+    coverage = { startsOn: '2099-03-09', endsOn: '2099-03-11' }
+    allowance = 2
+    bookedCount = 2
+  }
   const initial = await h.cmd('appointment.book', { clientId: patient.id, practitionerId: priya.id, serviceId: service.id, date: '2099-02-28', time: '09:00' })
   const payer = await h.cmd('insurance.payer.save', { name: 'Synthetic continuity payer', payerId: 'SYNTH', unitMethod: 'cms', fees: [] })
-  const policy = await h.cmd('insurance.policy.save', { clientId: patient.id, payerId: payer.id, memberId: 'synthetic-balm-201', relationship: '18', patientSex: 'F', address: '1 Synthetic St', city: 'Austin', state: 'TX', postalCode: '78701', startsOn, endsOn })
-  const authInput = { policyId: policy.id, number: 'synthetic-balm-202', startsOn, endsOn, visits: 5, bookingAction: 'warn' }
+  const policy = await h.cmd('insurance.policy.save', { clientId: patient.id, payerId: payer.id, memberId: 'synthetic-balm-201', relationship: '18', patientSex: 'F', address: '1 Synthetic St', city: 'Austin', state: 'TX', postalCode: '78701', ...coverage })
+  const authInput = { policyId: policy.id, number: 'synthetic-balm-202', ...coverage, visits: allowance, bookingAction: 'warn' }
   const authorization = await h.cmd('insurance.authorization.save', authInput)
   const planInput = { clientId: patient.id, diagnoses: 'Synthetic knee rehabilitation', shortTermGoals: 'Comfortable stairs', longTermGoals: 'Return to activity', frequencyPerWeek: 2, durationWeeks: 6, interventions: 'Therapeutic exercise', startDate: startsOn, physicianName: 'Synthetic Physician', physicianEmail: ['synthetic-balm-203', 'physician.example'].join('@'), signature: 'Priya Shah', credentials: 'PT', attest: true }
   const plan = await h.cmd('plan.send', planInput, priya.cookie)
-  const seriesInput = { clientId: patient.id, practitionerId: priya.id, serviceId: service.id, planId: plan.id, weekdays: [0, 2], time: '10:00' }
+  const seriesInput = { clientId: patient.id, practitionerId: priya.id, serviceId: service.id, planId: plan.id, weekdays: [0, 2], time, ...(roomId ? { roomId } : {}) }
   const preview = await h.cmd('series.preview', seriesInput, priya.cookie)
-  const booked = await h.cmd('series.book', { ...seriesInput, occurrences: preview.occurrences.map((o, i) => ({ date: o.date, time: o.time, skip: i >= 3 })) }, priya.cookie)
+  const booked = await h.cmd('series.book', { ...seriesInput, acknowledgeInsurance: 'on', occurrences: preview.occurrences.map((o, i) => ({ date: o.date, time: o.time, skip: i >= bookedCount })) }, priya.cookie)
   await h.cmd('appointment.cancel', { id: booked.appointmentIds[0], reason: 'Synthetic cancellation one' }, priya.cookie)
   if (options.oneCancellation !== true) await h.cmd('appointment.cancel', { id: booked.appointmentIds[1], reason: 'Synthetic cancellation two' }, priya.cookie)
   return { priya, service, patient, initial, planInput, plan, seriesInput, preview, booked, authorization, authInput, policy }
@@ -239,6 +252,54 @@ export async function continuityEpisodeJourney(h) {
   assert.equal(ids.length, 2)
   assert.deepEqual((await h.state()).appointments.filter(a => ids.includes(a.id)).map(a => a.start_at).sort(), prepared.payload.occurrences.map(o => o.startAt).sort())
   console.log('PROBE AGENT-002 episode accounting: series, later episode, portal acceptance -> two bookings, three reservations, two visits remaining')
+}
+
+export async function continuityAuthorizationJourney(h) {
+  const { patient, priya, booked, authorization, seriesInput } = await continuityFixture(h, { crossDate: true })
+  const input = { seriesId: booked.seriesId }
+  const prepared = await h.cmd('continuity.prepare', input, priya.cookie)
+  const reviewed = prepared.payload.occurrences
+  // 11 pm Pacific is 1 am Central the next day. Both visits use the same
+  // authorization, which starts after the first appointment's Pacific date.
+  assert.equal(prepared.payload.timeZone, 'America/Los_Angeles')
+  assert.deepEqual(reviewed.map(o => [o.date, o.startAt, o.endAt, o.authorizationId, o.allowance]), [
+    ['2099-03-08', '2099-03-09T06:00:00.000Z', '2099-03-09T06:45:00.000Z', authorization.id, 1],
+    ['2099-03-10', '2099-03-11T06:00:00.000Z', '2099-03-11T06:45:00.000Z', authorization.id, 1],
+  ])
+  assert.deepEqual(prepared.payload.authorization.map(a => [a.id, a.total, a.remaining, a.proposed, a.afterBooking]), [[authorization.id, 2, 2, 2, 0]])
+  const reviewPage = await h.send('/app/clients/' + patient.id, undefined, priya.cookie)
+  assert.equal(reviewPage.status, 200)
+  const reviewedTimes = /Mar 8, 2099, 11:00 PM.*Mar 10, 2099, 11:00 PM/
+  assert.match(reviewPage.text, reviewedTimes)
+  assert.match(reviewPage.text, /This sequence would use 2 and leave 0/)
+  const review = { id: prepared.id, digest: prepared.digest, confirm: true }
+  await h.cmd('continuity.approve', review, priya.cookie)
+  const offer = await h.cmd('continuity.offer', review, priya.cookie)
+  const cookie = await portalLogin(h, ['synthetic-balm-204', 'patient.example'].join('@'))
+  const portal = () => h.send('/portal/home', undefined, cookie)
+  const offered = await portal()
+  assert.match(offered.text, /Times in America\/Los_Angeles/)
+  assert.match(offered.text, reviewedTimes)
+  const account = async () => {
+    const { value } = await h.send('/api/balm/clients/' + patient.id, undefined, priya.cookie)
+    return value.insurance.authorizations.map(a => [a.id, a.used_allowance, a.reserved_allowance, a.remaining_visits])
+  }
+  assert.deepEqual(await account(), [[authorization.id, 0, 0, 2]], 'releasing the offer reserves nothing')
+  const accept = () => h.form('/portal/action', { name: 'continuity.accept', id: offer.id, confirm: 'on' }, cookie)
+  const accepted = await accept()
+  assert.equal(accepted.status, 303, accepted.text)
+  const replacements = async () => (await h.state()).appointments
+    .filter(a => a.series_id === booked.seriesId && a.status === 'booked')
+    .sort((a, b) => a.start_at.localeCompare(b.start_at))
+    .map(a => [a.start_at, a.end_at, a.room_id])
+  const expected = reviewed.map(o => [o.startAt, o.endAt, seriesInput.roomId])
+  assert.deepEqual(await replacements(), expected)
+  assert.deepEqual(await account(), [[authorization.id, 0, 2, 0]])
+  assert.match((await portal()).text, /All replacement visits are booked above/)
+  assert.equal((await accept()).status, 409)
+  await h.cmd('continuity.prepare', input, priya.cookie, 409)
+  assert.deepEqual(await replacements(), expected, 'replay creates no new visits')
+  assert.deepEqual(await account(), [[authorization.id, 0, 2, 0]], 'replay creates no further reservations')
 }
 
 export async function continuityDisciplineJourney(h) {
