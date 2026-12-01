@@ -22,9 +22,9 @@ export async function securityScreen(auth:Data,env:Bindings,session:Data,notice=
   content+='<h2>Sessions and devices</h2>'+data.sessions.map(s=>`<p>${h(s.email)} · ${h(s.device??'Second step not completed')} · ${h(s.kind)}${s.id===data.currentSessionId?' · this device':''}<br>Last activity: ${h(s.last_seen_at?new Intl.DateTimeFormat('en-US',{timeZone:data.timeZone,dateStyle:'medium',timeStyle:'short'}).format(new Date(s.last_seen_at)):'Not verified')}</p>${data.owner?`<form method="post" action="/auth/security/revoke">${hidden('sessionId',s.id)}<button class="secondary">Sign out this device</button></form>`:''}`).join('')
   if(data.owner)content+=`<h2>Clinic session policy</h2><p>Every staff role that reads patient information must complete a second step. This cannot be disabled. Requiring it clinic-wide also covers other invited accounts.</p><form method="post" action="/auth/security/policy"><label class="check"><input name="requireAll" type="checkbox" value="on" ${data.policy?.require_all?'checked':''}>Require a second step for every account</label>${field('idleMinutes','Idle timeout in minutes',data.policy?.idle_minutes,'number','required min="1" max="120"')}<button>Save session policy</button></form>`
   if(!extra)content+='<h2>Recovery codes</h2><p>Generate ten new one-use codes with a fresh authenticator code. This invalidates every code in the previous set.</p>'+codeForm('recoveries','Generate new recovery codes','Fresh authenticator code')
-  content+='<p><a href="/app">Open Balm</a></p>'
+  content+=`<p><a href="/app">Open ${h(auth.presentation.productName)}</a></p>`
  }
  content+='<p>If you lose your authenticator and all recovery codes, you cannot open patient information. Email sign-in and the owner cannot bypass the second step.</p>'
  content+='<form method="post" action="/auth/signout"><button class="secondary">Sign out</button></form>'
- return pageResponse({branding:auth.presentation,title:'Staff security · Balm',heading:'Staff security',content,referrer:'strict-origin'})
+ return pageResponse({branding:auth.presentation,title:`Staff security · ${auth.presentation.productName}`,heading:'Staff security',content,referrer:'strict-origin'})
 }

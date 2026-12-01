@@ -6,6 +6,7 @@ import { h, money, usDate } from './shared'
 import { frequency } from './plans'
 import { zoneLabel } from './time-zone'
 import { intakePatientEnhancement, patientSignature } from './intake-patient'
+import { customization } from '../customization'
 
 const option = (value: unknown, label: unknown, current: unknown) => `<option value="${h(value)}" ${value === current ? 'selected' : ''}>${h(label)}</option>`
 
@@ -47,7 +48,8 @@ export function bookPage(d: any) {
     <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
     <label class="check"><input type="checkbox" name="privacy" value="on" required${typed.privacy === 'on' ? ' checked' : ''}><span>I agree that ${h(d.clinic.clinic_name)} keeps my details and health information in its own clinic records to provide my care.</span></label>
     <button type="submit">Book this appointment</button></form><p class="help">Next you will get a private link to your intake form.</p></section>` : ''
-  return `${estimateNotice}<h1>Book an appointment</h1><p>New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.</p>${chooser}${times}${details}`
+  const copy = customization.publicBooking
+  return `${estimateNotice}<h1>${h(copy?.heading ?? 'Book an appointment')}</h1><p>${h(copy?.introduction ?? 'New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.')}</p>${chooser}${times}${details}`
 }
 
 function question(q: any) {

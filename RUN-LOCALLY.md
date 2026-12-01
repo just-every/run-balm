@@ -28,6 +28,22 @@ rer dev
 Use the same `PATH` in any new shell that runs Balm or its tests. Run the launch
 again from the same checkout so it can reuse the dependencies it already installed.
 
+### Run in a Linux container without a reaping init
+
+If setup claims the owner, prints `Your application is running locally`, and
+then fails at that step, check whether the container leaves stopped `workerd`
+children as zombies under PID 1. Run the same checkout under an init that reaps
+children, or use the included Python 3 wrapper in an existing container:
+
+```sh
+python3 scripts/reap-child-processes.py rer dev --foreground
+```
+
+Keep that command running while using the app. `rer dev --stop` in another
+shell stops it, or stop the foreground command with Ctrl-C. The wrapper can
+also run a standalone `rer setup`, `rer verify` or archive check in that
+container. It uses the checkout's existing database and settings.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs
