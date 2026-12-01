@@ -897,6 +897,10 @@
       "sha256": "fb9e276013234f2f3afbd10dc654e93edc361b2165fd4cb2c0273ce44ab70a7a",
       "executable": false
     },
+    "migrations/core/0143_balm_signed_plan_scans.sql": {
+      "sha256": "b91a56cac546699b5bb7aad7eed9bb9f756be3c304fd2ebbb79560ee22b23925",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "5d20f1bd0c24def0cd6c1165d1a58d0472ad0f02f2b60047014bda962eaf4274",
       "executable": false
@@ -2454,15 +2458,15 @@
       "executable": false
     },
     "src/balm/chart-history/documents.ts": {
-      "sha256": "3f21079a9f38729052c09645a00f399612ea0feff89b1dfcd835bb3a6c2b140c",
+      "sha256": "32bf244c42a7466498199fff56fb9e00f75e78c8f855c33a3a78664a06dc2418",
       "executable": false
     },
     "src/balm/chart-history/records.ts": {
-      "sha256": "dc0c5ee976813adcefba65fe4a5a61b1da23e9922fc69ddd2d838d5370ea53c2",
+      "sha256": "ca9e620286bf8390485c81932220d69fbaa7d7ed009b08b191cd482afca3c944",
       "executable": false
     },
     "src/balm/chart-history/search.ts": {
-      "sha256": "35b645a40b751d72507df991851e8384682e04cdae6f3bbee7cf2aae07abefdf",
+      "sha256": "beeba6e907277a2f4c20985c531a8446473d6cb6c8c329cd5dab42db3cc10c07",
       "executable": false
     },
     "src/balm/charting/clinical-input.ts": {
@@ -2682,7 +2686,7 @@
       "executable": false
     },
     "src/balm/domain/model.ts": {
-      "sha256": "ca2ca735dc24077348d63cd5a23ae566e30008494e52734e86a1bc449940ea97",
+      "sha256": "6096dba2cadc94b0d2acc99a1da3d2ae4ba436d10b83ee41be54e2517efeee58",
       "executable": false
     },
     "src/balm/domain/notes.ts": {
@@ -2694,7 +2698,7 @@
       "executable": false
     },
     "src/balm/domain/plans.ts": {
-      "sha256": "482003a7d980be05d5cde5abe93236a406efad3a479eb3a8176fd22bf5d21c78",
+      "sha256": "11ae57000e426658d47cf01b12f8300f95e33f5350951e3c93870b62fdcbb68f",
       "executable": false
     },
     "src/balm/domain/readiness.ts": {
@@ -2734,7 +2738,7 @@
       "executable": false
     },
     "src/balm/episodes/index.ts": {
-      "sha256": "f1efa294c83c65c8b36d2ba8c31243139e572ab7b5d4fab94792a0a8fdc04963",
+      "sha256": "bf2bf7c956add2092084094f85c07f22f447bd407d2f0f371aa2d1fcad6dcab2",
       "executable": false
     },
     "src/balm/episodes/summary.ts": {
@@ -2758,7 +2762,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "562480b9f37229409ab21d0749231a1c8655e27995977fd81a4d8a10964711a7",
+      "sha256": "12691f8f8b850cc296ac96269c5d920ec506ab7807379af283af8c30d7e34650",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3414,7 +3418,7 @@
       "executable": false
     },
     "src/balm/reports/daily-close.ts": {
-      "sha256": "886e386f3366fb2775dd847e1b40873c63a9498f3b674c397152d99d7a5161f8",
+      "sha256": "f5f565c67e9ca558a1f4ea534c7314ed04de9a29a073a56fd58cd2f96a26c725",
       "executable": false
     },
     "src/balm/reports/financial.ts": {
@@ -3446,7 +3450,7 @@
       "executable": false
     },
     "src/balm/retention/custody.ts": {
-      "sha256": "821237d41f1f614a1f204adef6495ca15bd4a652dbbabd770be75520a2ea8b75",
+      "sha256": "f0320e3ba76e5b0308fc2b1f8735bf2b8d05f56767bd13d85623fdb684a79839",
       "executable": false
     },
     "src/balm/retention/destruction.ts": {
@@ -3638,7 +3642,7 @@
       "executable": false
     },
     "src/balm/ui/chart-history.ts": {
-      "sha256": "7d2ecf19383a0c2766b94b7c2db6d193400f1d34135be075609ee5bca9faf383",
+      "sha256": "3e3b0d5daabb2b88056063122bbd07b854100a1ef78a2c8ad47f8b9019ef4999",
       "executable": false
     },
     "src/balm/ui/chart-status.ts": {
@@ -3898,7 +3902,7 @@
       "executable": false
     },
     "src/balm/ui/plans.ts": {
-      "sha256": "8141b8ede504c43b7134afb79c09a9739f97d19b45274eb8bdb480a07b75ef3a",
+      "sha256": "047bad4b6f2afd88b4b6f81022e33a66165e39642bedbeef49e135b5986f55ff",
       "executable": false
     },
     "src/balm/ui/portal-chart.ts": {

@@ -68,7 +68,7 @@ import { communicationHistory, historyAllowed } from './messages/history'
 import { sendVisitChange } from './mail/changes'
 import { reminderDownload } from './domain/reminders'
 import { acceptOffer, offerView, recordDelivery, takenNotices } from './domain/waitlist'
-import { certifyPlan, planView, resendPlan, sendPlan } from './domain/plans'
+import { certifyPlan, certifyPlanFromScan, planView, resendPlan, sendPlan } from './domain/plans'
 import { sendBooked, sendCanceled, sendIntake, sendPlanLink, sendTaken } from './mail-out'
 import { checkDefensibility } from './charting/defensibility'
 import { scribeCommand, scribeStatus } from './scribe'
@@ -265,6 +265,7 @@ async function execute(request: Request, env: Bindings, who: Actor, name: string
     const plan = await (name === 'plan.send' ? sendPlan : resendPlan)(env.DB, who, input)
     return { ...plan, mail: await sendPlanLink(env, plan.physicianEmail, plan.token) }
   }
+  if (name === 'plan.certify_scan') return certifyPlanFromScan(env.DB, who, input)
   if (name === 'consent.request') return requestConsents(env, who, input)
   const result: any = await command(env.DB, who, name, input)
   if (name === 'appointment.book' || name === 'series.book') {
@@ -651,7 +652,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       if (reminder) return new Response(await reminderDownload(env.DB, who, reminder[1]), { headers: { ...headers, 'content-type': 'text/plain; charset=utf-8', 'content-disposition': `attachment; filename="balm-reminder-${reminder[1]}.txt"` } })
     } else {
       if (path === '/app/action') {
-        const name = url.searchParams.get('name') ?? ''; let input = (name.startsWith('message.') || name === 'chart.document.upload' || name === 'estimate.aeob.prepare') ? await parseMessageInput(request) : await inputBody(request)
+        const name = url.searchParams.get('name') ?? ''; let input = (name.startsWith('message.') || ['chart.document.upload', 'plan.certify_scan', 'estimate.aeob.prepare'].includes(name)) ? await parseMessageInput(request) : await inputBody(request)
         if (name === 'session.signout') {
           const response = await operatorAuth(env).signOut(request)
           return new Response(null, { status: 303, headers: { ...headers, 'set-cookie': response.cookie, location: '/signin' } })
@@ -692,6 +693,10 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         if (name.startsWith('finance.')) return redirect(back+'#finance-reconciliation')
         if (name.startsWith('letter.')) return redirect(back+'#clinical-letters')
         if (name === 'chart.document.upload') return redirect('/app/clients/' + encodeURIComponent(String((result as any).clientId)) + '#chart-history')
+        if (name === 'plan.certify_scan') {
+          const plan = result as Awaited<ReturnType<typeof certifyPlanFromScan>>
+          return redirect('/app/clients/' + encodeURIComponent(plan.clientId) + '#plan-' + encodeURIComponent(plan.id))
+        }
         if (name === 'consent.request') return await page(env, who, back, { message: (result as any).mail === 'sent' ? 'Documents emailed. The private link expires in seven days.' : 'Email could not be sent. Check the patient’s email and the clinic’s mail settings.' })
         // A refresh must read the result, never repeat the change. Results shown
         // once (an import review or journal, a new key, a booking's intake link) render directly.

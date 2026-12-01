@@ -9,7 +9,7 @@ export function existingHistory(file: Data, zone: string): Data[] {
   for(const r of file.intake??[])records.push({id:r.id,title:r.formTitle,type:'intake',date:date(r.submittedAt),
     text:JSON.stringify([r.formTitle,r.questions,r.answers]),url:path+'#intake-'+r.id,action:'Open intake',audit:'intake.read'})
   for(const p of file.plans??[])if(p.content)records.push({id:p.id,title:'Plan of care',type:'plan',date:date(p.createdAt),
-    text:JSON.stringify(p.content),url:path+'#plan-'+p.id,action:'Open plan',audit:'plan.read'})
+    text:JSON.stringify(p.content),url:path+'#plan-'+p.id,action:'Open plan',audit:'plan.read',...(p.signedScanId ? { episodeFixed:true } : {})})
   for(const c of file.intakeDocuments?.consents??[])records.push({id:c.id,title:c.policy_title,type:'consent',date:date(c.signed_at),
     text:[c.policy_title,c.policy_kind,c.signer_name].join('\n'),url:'/app/intake/consents/'+c.id+'.pdf',action:'Download signed consent',audit:'consent.read'})
   for(const card of file.intakeDocuments?.insurance??[])for(const side of ['front','back'])if(card['has_'+side])records.push({id:card.id+'-'+side,title:card.payer+' insurance card ('+side+')',type:'insurance_card',date:date(card.received_at),

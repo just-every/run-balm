@@ -1,7 +1,7 @@
 import { clinicalClient } from '../intake/records'
 import { episodeChoice } from '../episodes'
 import { breakGlassOpen, openBreakGlass } from '../domain/care-team'
-import { attachment, attachmentResponse } from '../messages/attachments'
+import { attachment, attachmentResponse, type Upload } from '../messages/attachments'
 import { audit, commit, day, guard, human, insist, now, one, optional, practitionerId, rows, stmt, text, type Actor, type Data } from '../domain/model'
 
 export const documentTypes = [['referral','Referral'],['imaging','Imaging report'],['order','Physician order'],['signed_plan','Signed plan of care'],['photo','Photo'],['other','Other document']] as const
@@ -28,6 +28,13 @@ export async function documentReader(db: D1Database, who: Actor, clientId: strin
   return { breakGlass: glass.reason as string }
 }
 
+export function chartDocumentWrite(db: D1Database, who: Actor, clientId: string, upload: Upload,
+  document: { title: string; kind: string; date: string; search: string; signedPlanId?: string }) {
+  return stmt(db, `INSERT INTO bm_chart_documents(id,client_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by,signed_plan_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, upload.id, clientId, document.title, document.kind, document.date, document.search,
+  upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest, now(), who.email, document.signedPlanId ?? null)
+}
+
 export async function uploadDocument(db: D1Database, who: Actor, input: Data) {
   clinicalActor(who)
   const clientId = text(input.clientId, 'client', 100)
@@ -39,8 +46,7 @@ export async function uploadDocument(db: D1Database, who: Actor, input: Data) {
   const date = day(input.documentDate, 'document_date'), search = optional(input.searchText, 'document_search_text', 8000) ?? ''
   const filing = await episodeChoice(db, who, clientId, 'document', upload.id, input.episodeId)
   await commit(db, who, [documentScope(db, who, clientId), ...filing,
-    stmt(db, `INSERT INTO bm_chart_documents(id,client_id,title,document_type,document_date,search_text,filename,mime,byte_length,content_base64,sha256,created_at,created_by)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, upload.id, clientId, title, kind, date, search, upload.filename, upload.mime, upload.byteLength, upload.content, upload.digest, now(), who.email),
+    chartDocumentWrite(db, who, clientId, upload, { title, kind, date, search }),
     audit(db, who, 'chart.document_uploaded', clientId, upload.id),
   ])
   return { id: upload.id, clientId }
@@ -49,7 +55,7 @@ export async function uploadDocument(db: D1Database, who: Actor, input: Data) {
 /** Search reads metadata and entered text, never the original file's bytes. */
 export async function documentsFor(db: D1Database, who: Actor, clientId: string) {
   await documentReader(db, who, clientId)
-  return rows(db, `SELECT f.id,f.title,CASE WHEN EXISTS(SELECT 1 FROM bm_letter_deliveries d WHERE d.document_id=f.id) THEN 'progress_letter' ELSE f.document_type END AS document_type,f.document_date,f.search_text,f.filename,f.mime,f.byte_length,f.sha256,f.created_at,f.created_by
+  return rows(db, `SELECT f.id,f.title,CASE WHEN EXISTS(SELECT 1 FROM bm_letter_deliveries d WHERE d.document_id=f.id) THEN 'progress_letter' ELSE f.document_type END AS document_type,f.document_date,f.search_text,f.filename,f.mime,f.byte_length,f.sha256,f.created_at,f.created_by,f.signed_plan_id
     FROM bm_chart_documents f WHERE f.client_id=? ORDER BY f.document_date DESC,f.id`, clientId)
 }
 
