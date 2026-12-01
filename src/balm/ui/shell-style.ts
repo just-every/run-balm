@@ -9,6 +9,8 @@ export const shellStyle = `
 .brand{min-width:0;text-decoration:none;color:var(--ink)}
 .lockup{display:inline-flex;align-items:center;gap:12px;font:500 34px/1 var(--rer-font-heading);letter-spacing:-.02em;color:var(--ink);font-variation-settings:'opsz' 48}
 .lockup>span{min-width:0;overflow-wrap:anywhere}
+.lockup-long{align-items:flex-start;font-size:21px;line-height:1.12}
+.lockup-long img{margin-top:0;align-self:flex-start}
 .lockup img{flex:none;width:36px;height:42px;margin-top:-5px}
 .menu-button,.menu-toggle{display:none}
 .rail-body{display:flex;flex-direction:column;flex:1;min-height:0}
@@ -46,7 +48,7 @@ body.public-page{background:radial-gradient(50% 36% at 100% 0%,var(--sky-wash),t
 .app{display:block}
 .rail{border-right:0;border-bottom:1px solid var(--line)}.rail-inner{position:static;height:auto;padding:12px 16px}
 .rail-head{padding:0}
-.lockup{font-size:26px}.lockup img{width:26px;height:26px}
+.lockup{font-size:26px}.lockup-long{font-size:23px}.lockup img{width:26px;height:26px}
 .menu-button{display:inline-flex;flex:none;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--rer-surface);color:var(--ink);font-size:13.5px;font-weight:600;cursor:pointer}
 .menu-button .icon{width:18px;height:18px}
 .rail-body{display:none}

@@ -3990,11 +3990,11 @@
       "executable": false
     },
     "src/balm/ui/shell-style.ts": {
-      "sha256": "1625e5132090a94cd25cd9f30bd59b627d477b64e454b6b4868253f0052da9a8",
+      "sha256": "82dc77941afeb9a75f26282d75f435eb0b467c5182c52d26bf44f4fc66bd4b29",
       "executable": false
     },
     "src/balm/ui/shell.ts": {
-      "sha256": "d5d90b6e41a14c7096dea0f8f5d2cf3c1350a542c3535b0d9602f59313ef14e3",
+      "sha256": "3c47fe83353a5e24b2a4a2e8ca35d396ef7f863ac0e92d1162c90a872d9d9d2a",
       "executable": false
     },
     "src/balm/ui/statement-cycles.ts": {
@@ -7098,7 +7098,7 @@
       "executable": false
     },
     "tests/portal.test.mjs": {
-      "sha256": "210ccb529cdfb0106d7844bba501b3685e27d74b66cffe13b66bebbe25aeef4f",
+      "sha256": "d023d85394e2a2c979c568b69901c5ed396f6c4808ef4b9934f51403396866c8",
       "executable": false
     },
     "tests/readiness-browser.mjs": {

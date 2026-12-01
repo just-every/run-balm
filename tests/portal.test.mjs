@@ -9,7 +9,8 @@ import { clinic, pastVisit } from './clinic.mjs'
 // One clinical journey through the actual staff and patient doors. The harness
 // fakes only the external mail provider, never patient authentication or D1.
 test('PORTAL-003 CHART-009: a clinician assigns an illustrated home exercise, the signed-in patient opens and completes it, and the chart shows adherence', { timeout: 120_000 }, async () => {
-  const h = await harness()
+  const capture = Boolean(process.env.BALM_UI_SCREENSHOTS)
+  const h = await harness(capture ? { browserHttps: true, brandName: 'Ashgrove Sports Rehabilitation and Movement Clinic' } : {})
   try {
     await h.finishSetup()
     const { service, practitioners: [priya, other] } = await clinic(h, ['Priya', 'Evan'])
@@ -47,6 +48,10 @@ test('PORTAL-003 CHART-009: a clinician assigns an illustrated home exercise, th
     assert.match(page.text, /Seated knee extension/); assert.match(page.text, /10 each side/)
     assert.ok(page.text.includes(png)); assert.ok(!page.text.includes('Private other exercise'))
     assert.ok(!page.text.includes('una@patient.example'))
+    await viewportProof(h, [
+      { name: 'patient-signed-in', path: '/portal/home', cookie: patientCookie },
+      { name: 'clinic-signed-in', path: '/app/clients', cookie: h.owner },
+    ])
     assert.equal((await h.form('/portal/action', { name: 'exercise.seen', id: second.id }, patientCookie)).status, 404)
     assert.equal((await h.form('/portal/action', { name: 'exercise.seen', id: exercise.id }, patientCookie)).status, 303)
     assert.equal((await h.form('/portal/action', { name: 'exercise.done', id: exercise.id }, patientCookie)).status, 303)
