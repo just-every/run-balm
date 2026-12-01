@@ -6670,7 +6670,7 @@
       "executable": false
     },
     "tests/authorization-request-browser.mjs": {
-      "sha256": "3e2fcfd6f1ea01cf591617edde87691f5c2d8a9fa40e674c02cab9d07e68d101",
+      "sha256": "dc90d358f0b30bf27e2896096ca57f6b2c86dc52aa1687a106ca1ee5d5d0db8c",
       "executable": false
     },
     "tests/authorization-request-journey.mjs": {

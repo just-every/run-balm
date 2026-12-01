@@ -9,8 +9,7 @@ const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
 assert.equal(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim(),'')
 const root=process.env.BALM_UI_SCREENSHOTS
 assert.ok(root);await mkdir(root,{recursive:true})
-// Chromium's download process also connects to the harness's self-signed HTTPS server.
-const browser=await chromium.launch({headless:true,...(process.env.BALM_CHROMIUM?{executablePath:process.env.BALM_CHROMIUM}:{}),args:['--no-sandbox','--ignore-certificate-errors','--use-mock-keychain','--password-store=basic']})
+const browser=await chromium.launch({headless:true,...(process.env.BALM_CHROMIUM?{executablePath:process.env.BALM_CHROMIUM}:{}),args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
 try{
  for(const width of [1440,390]){
   const h=await harness({browserHttps:true})
@@ -100,8 +99,8 @@ try{
    const progress=await writeProgressNote(h,c)
    await progress.measure();await progress.sign()
    const renewalSection='#reauthorization-'+c.referral.id
-   const onCase=()=>page.goto(h.origin+'/app/cases'+renewalSection)
-   await cookie(c.biller.cookie);await onCase()
+   const casePage=h.origin+'/app/cases'
+   await cookie(c.biller.cookie);await page.goto(casePage)
    const panel=page.locator(renewalSection)
    await panel.getByText('Prepare a reauthorization packet',{exact:true}).click()
    await panel.getByLabel('Signed plan of care').selectOption(c.plan.id)
@@ -111,10 +110,12 @@ try{
     .find(x=>x.referral.id===c.referral.id).authorizationRequests.find(x=>x.kind==='reauthorization')
    const record=panel.locator('#authorization-request-'+renewal.id)
    assert.equal(await record.getByRole('link',{name:'Download approved reauthorization packet'}).count(),0)
-   await cookie(h.owner);await onCase()
+   await cookie(h.owner);await page.reload()
+   const reviewLink=record.getByRole('link',{name:'Review exact reauthorization packet PDF'})
+   assert.ok(await reviewLink.isVisible())
    const [review] = await Promise.all([
     page.waitForEvent('download'),
-    record.getByRole('link',{name:'Review exact reauthorization packet PDF'}).click(),
+    reviewLink.click(),
    ])
    const reviewed=await readFile(await review.path())
    assert.match(reviewed.toString(),/LEFS: 58 points/)
@@ -122,10 +123,12 @@ try{
    await reviewForm.locator('[name=attest]').check()
    await capture('INS-004-renewal-release',renewalSection)
    await reviewForm.getByRole('button',{name:'Approve packet release'}).click()
-   await cookie(c.biller.cookie);await onCase()
+   await cookie(c.biller.cookie);await page.reload()
+   const downloadLink=record.getByRole('link',{name:'Download approved reauthorization packet'})
+   assert.ok(await downloadLink.isVisible())
    const [download] = await Promise.all([
     page.waitForEvent('download'),
-    record.getByRole('link',{name:'Download approved reauthorization packet'}).click(),
+    downloadLink.click(),
    ])
    assert.deepEqual(await readFile(await download.path()),reviewed)
    await record.getByText('Record external submission',{exact:true}).click()
@@ -145,9 +148,9 @@ try{
    await record.getByRole('link',{name:'Open authorization created from this decision'}).click()
    const renewalAuthorization=page.locator(new URL(page.url()).hash)
    assert.match(await renewalAuthorization.innerText(),/4 of 4 visits/)
-   await cookie(h.owner);await onCase()
+   await cookie(h.owner);await page.goto(casePage)
    await record.getByRole('button',{name:'Revoke packet release'}).click()
-   await cookie(c.biller.cookie);await onCase()
+   await cookie(c.biller.cookie);await page.reload()
    assert.match(await record.innerText(),/Packet release revoked/)
    assert.equal(await record.getByRole('link',{name:'Download approved reauthorization packet'}).count(),0)
    await capture('INS-004-renewal-recorded',renewalSection)
