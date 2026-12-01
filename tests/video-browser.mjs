@@ -120,6 +120,18 @@ test('TELE-001: a calendar booking connects two browsers after private consent a
     })
     assert.equal((await h.send(invite)).status, 404, 'the account-free link is consumed')
     assert.equal((await h.send(portalPath, { action: 'join', location: 'away', state: 'OK', consent: true }, patientCookie)).status, 409, 'there is only one patient seat')
+    // A dropped heartbeat must not disconnect an otherwise healthy call.
+    let droppedHeartbeat = false
+    await patientPage.route('**/portal/video/session/**', async route => {
+      if (!droppedHeartbeat && route.request().postDataJSON().action === 'poll') {
+        droppedHeartbeat = true
+        await route.abort('internetdisconnected')
+      } else await route.continue()
+    })
+    await patientPage.getByText('Checking the video connection…', { exact: true }).waitFor({ timeout: 12_000 })
+    await playing(patientPage)
+    assert.ok(droppedHeartbeat)
+
     await clinician.getByRole('button', { name: 'End video visit', exact: true }).click()
     await patientPage.getByText('The video room closed or the connection was lost.').waitFor({ timeout: 15_000 })
 

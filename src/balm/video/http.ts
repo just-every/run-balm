@@ -3,7 +3,7 @@ import { DomainError, insist, sha256, type Actor, type Data } from '../domain/mo
 import { portalPatient } from '../portal/auth'
 import { takeAddressRate, takePatientRate } from '../public-rates'
 import { renderVideo } from '../ui'
-import { clinicianVisit, joinVideo, opensAt, startVideo, videoIce, videoPatientVisit, videoSessionVisit, videoSignal } from './rooms'
+import { clinicianVisit, closesAt, joinVideo, opensAt, startVideo, videoIce, videoPatientVisit, videoSessionVisit, videoSignal } from './rooms'
 
 const headers = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' }
 const privateToken = /^[A-Za-z0-9_-]{43}$/
@@ -45,8 +45,8 @@ export async function clinicianVideoResponse(request: Request, env: Bindings, wh
     if (request.method === 'GET') {
       const opens = opensAt(visit), now = Date.now()
       if (now < +opens) return renderVideo({ clinician: true, notice: 'The video room opens 30 minutes before the appointment.' })
-      if (now >= Date.parse(visit.end_at) + 30 * 60_000) return renderVideo({ clinician: true, notice: 'The video room has closed.' }, 410)
-      return renderVideo({ clinician: true, path, ice: await videoIce(env) })
+      if (now >= +closesAt(visit)) return renderVideo({ clinician: true, notice: 'The video room has closed.' }, 410)
+      return renderVideo({ clinician: true, path, ice: await videoIce(env, visit) })
     }
     const input = await videoInput(request)
     const result = input.action === 'start' ? await startVideo(env.DB, who, visit, input) : await videoSignal(env.DB, who, visit, '', input)
@@ -77,6 +77,6 @@ export async function patientVideoResponse(request: Request, env: Bindings, path
       return Response.json(await joinVideo(env.DB, door, visit, input), { headers })
     }
     if (Date.now() < +opensAt(visit)) return renderVideo({ notice: 'The video room opens 30 minutes before your appointment. Return here when it is time to join.' })
-    return renderVideo({ path, ice: await videoIce(env) })
+    return renderVideo({ path, ice: await videoIce(env, visit) })
   } catch (error) { return refusal(request, error) }
 }

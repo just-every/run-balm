@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7dcf107bd94a3bd29f53a17da8b49364d97aeb958ed6698bffd43068e01bc582",
+      "sha256": "b7c0de00a3b5530037a0bcd511a5c2fd5679eae16fd6c9d1ed90a757010851de",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "10a410ae4448b912eabff095281a4084d3a71882bcd7ba6e8c26870e5756fc5f",
+      "sha256": "b2b9cc216b34a60783db33bd5075902fdc5be7db7bea0e57218729a19fa3ec8c",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "4db61e128d920063e101f65292df5d0668b3809fcef503987e3576cb0159773d",
+      "sha256": "ec85e77a89b7ec999c0ee946043d61c703b6d47d95ab54d30a6e61dc6ed9f005",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -1478,7 +1478,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "7ed55422df8607ff64d69aaf99a7e381e0c88856c3bb63f76c9a90288ab59640",
+      "sha256": "caa25077d7c433608835179a1bfd94dfcbba7dbf6e1ca7210f99fc7da1066f92",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -4022,7 +4022,7 @@
       "executable": false
     },
     "src/balm/ui/video.ts": {
-      "sha256": "07639b8a844007d932bfcec9dc4cef9a4a213484d6829f80876bfa60cd6f987f",
+      "sha256": "0a75237fd59a472197e9c1d8267644589826c8ff57c504cb3e78c28335817653",
       "executable": false
     },
     "src/balm/ui/visit-panel.ts": {
@@ -4038,11 +4038,11 @@
       "executable": false
     },
     "src/balm/video/http.ts": {
-      "sha256": "5995e5e68d9c7f90355c1c01ad9ef66919a003b32e76a0266438875544d9a492",
+      "sha256": "7e2e8aa0126035ad2183efad3fba29d59926f51d2b9b650f2bba5122c6e9e24a",
       "executable": false
     },
     "src/balm/video/rooms.ts": {
-      "sha256": "4cc983fdf3810e46b07234b9cf37869f4f039657bb68397c3ca6adb0c74ef370",
+      "sha256": "5ff126aa4d3656cc28d43aec3d889e0b13676809f88a920ee3d26055c9a920b3",
       "executable": false
     },
     "src/balm/visit-summary.ts": {
@@ -7226,7 +7226,7 @@
       "executable": false
     },
     "tests/video-browser.mjs": {
-      "sha256": "90e27066bcc5f859e19b501b59c47d54087a51ba697b5b60f2f1506b849e89ca",
+      "sha256": "9f26abf602f089a6563477b9189d8d13baf27230b8baf9143996ecb6fc2bdf2b",
       "executable": false
     },
     "tests/viewport-proof.mjs": {

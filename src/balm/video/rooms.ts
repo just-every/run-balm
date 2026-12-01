@@ -1,6 +1,5 @@
 import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, insist, now, one, practitionerId, sha256, stmt, type Actor, type Data } from '../domain/model'
-import { supervised } from '../domain/role-access'
 import { usStates } from '../domain/us-clinic'
 import { patientActor, portalGuard, portalToken, type Patient } from '../portal/auth'
 import { videoReminderLink } from '../reminders/replies'
@@ -13,7 +12,7 @@ const providerIsLive = `EXISTS(SELECT 1 FROM oa_sessions s
   JOIN bm_staff_session_proofs proof ON proof.session_id=s.id JOIN bm_staff_security_policy policy ON policy.id=1
   WHERE s.id=r.clinician_session AND s.revoked_at IS NULL AND s.expires_at>unixepoch('subsec')*1000
     AND o.status='active' AND o.version=s.operator_version AND p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'
-    AND NOT EXISTS(SELECT 1 FROM bm_staff_access j WHERE j.staff_id=p.id AND j.kind IN ('assistant','student','fellow'))
+    AND COALESCE((SELECT j.kind FROM bm_staff_access j WHERE j.staff_id=p.id),'practitioner') IN ('practitioner','supervisor')
     AND proof.last_seen_at+policy.idle_minutes*60000>unixepoch('subsec')*1000)`
 const liveRoom = `r.expires_at>? AND r.clinician_seen_at>? AND (r.patient_seen_at IS NULL OR r.patient_seen_at>?)
   AND ${providerIsLive}`
@@ -21,7 +20,8 @@ const visitColumns = 'a.id,a.client_id,a.practitioner_id,a.start_at,a.end_at,a.v
 const visitFrom = `FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id
   JOIN bm_staff p ON p.id=a.practitioner_id`
 const visitWhere = `WHERE a.visit_mode='video' AND a.status='booked' AND a.video_ended_at IS NULL AND c.erased_at IS NULL
-    AND p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'`
+    AND p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'
+    AND COALESCE((SELECT j.kind FROM bm_staff_access j WHERE j.staff_id=p.id),'practitioner') IN ('practitioner','supervisor')`
 const visitQuery = `SELECT ${visitColumns} ${visitFrom} ${visitWhere}`
 const roomQuery = `${visitFrom} JOIN bm_video_rooms r ON r.appointment_id=a.id ${visitWhere}`
 const visitIsLive = `a.start_at<=? AND a.end_at>?`
@@ -33,7 +33,7 @@ export const videoConsentText = 'I agree to receive care by video for this visit
 
 export async function clinicianVisit(db: D1Database, who: Actor, id: string) {
   const visit = await one<Visit>(db, `${visitQuery} AND a.id=? AND a.practitioner_id=?`, id, practitionerId(who) ?? '')
-  insist(visit && who.sessionId && !supervised(who), 'Video visit unavailable.', 404)
+  insist(visit && who.sessionId && (who.staffKind === 'practitioner' || who.staffKind === 'supervisor'), 'Video visit unavailable.', 404)
   return visit
 }
 
@@ -42,7 +42,7 @@ function patientDoorQuery(door: PatientDoor, hash: string) {
     case 'appointment':
       return { sql: 'a.id=? AND a.client_id=?', values: [door.key, door.patient?.clientId ?? ''] }
     case 'reminder':
-      return { sql: `a.id IN (SELECT id FROM (${videoReminderLink})) AND a.end_at>?`, values: [hash, hash, withinWindow()[1]] }
+      return { sql: `a.id IN (SELECT id FROM (${videoReminderLink}))`, values: [hash, hash] }
     case 'link':
       return { sql: 'EXISTS(SELECT 1 FROM bm_video_rooms r WHERE r.appointment_id=a.id AND r.invite_hash=? AND r.patient_hash IS NULL AND r.expires_at>? AND r.clinician_seen_at>?)', values: [hash, now(), recent()] }
   }
@@ -50,12 +50,13 @@ function patientDoorQuery(door: PatientDoor, hash: string) {
 
 export async function videoPatientVisit(db: D1Database, door: PatientDoor) {
   const authority = patientDoorQuery(door, await sha256(door.key))
-  const visit = await one<Visit>(db, `${visitQuery} AND ${authority.sql}`, ...authority.values)
+  const visit = await one<Visit>(db, `${visitQuery} AND a.end_at>? AND ${authority.sql}`, withinWindow()[1], ...authority.values)
   insist(visit, 'Video visit unavailable.', 404)
   return visit
 }
 
 export const opensAt = (visit: Visit) => new Date(Date.parse(visit.start_at) - grace)
+export const closesAt = (visit: Visit) => new Date(Date.parse(visit.end_at) + grace)
 const signalAccess = (visit: Visit, who: Actor | null, hash: string) => ({
   sql: `a.id=? AND ${visitIsLive} AND ${who ? 'r.clinician_session=? AND a.practitioner_id=?' : 'r.patient_hash=?'} AND ${liveRoom}`,
   values: [visit.id, ...withinWindow(), ...(who ? [who.sessionId, practitionerId(who)] : [hash]), now(), recent(), recent()],
@@ -87,12 +88,12 @@ function sdp(value: unknown) {
 
 export async function startVideo(db: D1Database, who: Actor, visit: Visit, input: Data) {
   const offer = sdp(input.sdp), at = now()
-  const expires = new Date(Date.parse(visit.end_at) + grace).toISOString()
+  const expires = closesAt(visit).toISOString()
   const invite = portalToken(), inviteHash = await sha256(invite)
   insist(at >= opensAt(visit).toISOString() && at < expires, 'The video room opens 30 minutes before the appointment.', 409)
   await expireVideoRooms(db, Date.now(), visit.id)
   await commit(db, who, [
-    guard(db, `EXISTS(${visitQuery} AND a.id=? AND a.practitioner_id=? AND a.end_at=? AND ${visitIsLive} AND a.video_consent_at IS NULL)`, visit.id, practitionerId(who), visit.end_at, ...withinWindow()),
+    guard(db, `EXISTS(${visitQuery} AND a.id=? AND a.practitioner_id=? AND a.start_at=? AND a.end_at=? AND ${visitIsLive} AND a.video_consent_at IS NULL)`, visit.id, practitionerId(who), visit.start_at, visit.end_at, ...withinWindow()),
     stmt(db, 'INSERT INTO bm_video_rooms(appointment_id,clinician_session,invite_hash,offer,clinician_seen_at,expires_at) VALUES(?,?,?,?,?,?)', visit.id, who.sessionId, inviteHash, offer, at, expires),
     audit(db, who, 'video.room_opened', visit.client_id, visit.id),
   ])
@@ -125,7 +126,8 @@ export async function videoSignal(db: D1Database, who: Actor | null, visit: Visi
   const participant = who ?? patientActor
   switch (input.action) {
     case 'poll': {
-      await commit(db, who, [confirmed, stmt(db, `UPDATE bm_video_rooms SET ${who ? 'clinician_seen_at' : 'patient_seen_at'}=? WHERE appointment_id=?`, at, visit.id)])
+      const seenAt = who ? 'clinician_seen_at' : 'patient_seen_at'
+      await commit(db, who, [confirmed, stmt(db, `UPDATE bm_video_rooms SET ${seenAt}=MAX(${seenAt},?) WHERE appointment_id=?`, at, visit.id)])
       // The authorized query is repeated so a concurrent change cannot disclose a stale answer.
       const answer = who ? await one<{ answer: string | null }>(db, `SELECT r.answer ${authorized}`, ...access.values) : null
       return { answer: answer?.answer ?? null }
@@ -158,13 +160,13 @@ export async function videoSignal(db: D1Database, who: Actor | null, visit: Visi
   }
 }
 
-export async function videoIce(env: Bindings): Promise<RTCIceServer[]> {
+export async function videoIce(env: Bindings, visit: Visit): Promise<RTCIceServer[]> {
   if (!env.BALM_VIDEO_TURN_URL && !env.BALM_VIDEO_TURN_SECRET) return []
   insist(env.BALM_VIDEO_TURN_URL && /^turns?:[a-z\d.-]+(?::\d{1,5})?(?:\?transport=(udp|tcp))?$/i.test(env.BALM_VIDEO_TURN_URL) && env.BALM_VIDEO_TURN_SECRET,
     'The clinic’s video relay configuration needs attention.', 503)
   // coturn's shared secret stays on the server. Only an expiring credential goes to the browser.
   const encode = (value: string) => new TextEncoder().encode(value)
-  const username = Math.floor(Date.now() / 1000 + 4 * 60 * 60) + ':' + portalToken()
+  const username = Math.floor(+closesAt(visit) / 1000) + ':' + portalToken()
   const key = await crypto.subtle.importKey('raw', encode(env.BALM_VIDEO_TURN_SECRET), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'])
   const credential = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', key, encode(username)))))
   return [{ urls: env.BALM_VIDEO_TURN_URL, username, credential }]

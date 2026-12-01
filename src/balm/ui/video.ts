@@ -46,15 +46,18 @@ export const videoScript = String.raw`
   const local = $('video-local');
   const remote = $('video-remote');
   let endpoint = room.dataset.path, peer, stream, token, joined = false, connected = false, timer;
-  let stopping = false;
+  let stopping = false, lastHeartbeat = 0, retrying = false;
 
   async function send(action, fields = {}, keepalive = false) {
     const response = await fetch(endpoint, {
       method: 'POST', keepalive, headers: { 'content-type': 'application/json' },
+      signal: keepalive ? undefined : AbortSignal.timeout?.(8000),
       body: JSON.stringify({ action, token, ...fields }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Video visit unavailable.');
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) {
+      throw Object.assign(new Error(result?.error || 'Video visit unavailable.'), { status: response.status });
+    }
     return result;
   }
 
@@ -95,18 +98,44 @@ export const videoScript = String.raw`
     });
   }
 
+  async function localSdp() {
+    await gather(peer);
+    const sdp = peer.localDescription.sdp;
+    if (!sdp.includes('a=candidate:')) throw new Error('No video network connection was found. Ask the clinic about its video relay.');
+    return sdp;
+  }
+
   async function poll() {
     if (stopping) return;
+    let result;
     try {
-      const result = await send('poll');
-      if (clinician && result.answer && !peer.remoteDescription) {
-        await peer.setRemoteDescription({ type: 'answer', sdp: result.answer });
-        status.textContent = 'Connecting the video…';
+      result = await send('poll');
+    } catch (error) {
+      if (stopping) return;
+      if ((!error.status || error.status >= 500) && Date.now() - lastHeartbeat < 20_000) {
+        retrying = true;
+        status.textContent = 'Checking the video connection…';
+        timer = setTimeout(poll, 2000);
+      } else {
+        finish('The video room closed or the connection was lost.', false);
       }
-      if (!stopping) timer = setTimeout(poll, connected ? 5000 : 2000);
-    } catch {
-      finish('The video room closed or the connection was lost.', false);
+      return;
     }
+    if (stopping) return;
+    lastHeartbeat = Date.now();
+    if (retrying) {
+      status.textContent = connected ? 'Video connected.' : clinician && !peer.remoteDescription ? 'Waiting for the patient.' : 'Connecting the video…';
+      retrying = false;
+    }
+    if (clinician && result.answer && !peer.remoteDescription) {
+      try {
+        await peer.setRemoteDescription({ type: 'answer', sdp: result.answer });
+        if (!connected && !stopping) status.textContent = 'Connecting the video…';
+      } catch {
+        finish('Video could not connect. Contact the clinic to continue your visit.');
+      }
+    }
+    if (!stopping) timer = setTimeout(poll, connected ? 5000 : 2000);
   }
 
   form.addEventListener('submit', async (event) => {
@@ -137,8 +166,7 @@ export const videoScript = String.raw`
       };
       if (clinician) {
         await peer.setLocalDescription(await peer.createOffer());
-        await gather(peer);
-        const result = await send('start', { sdp: peer.localDescription.sdp });
+        const result = await send('start', { sdp: await localSdp() });
         joined = true;
         $('video-link').value = new URL(result.invite, location.origin).href;
         invite.hidden = false;
@@ -153,13 +181,13 @@ export const videoScript = String.raw`
         history.replaceState(null, '', endpoint);
         await peer.setRemoteDescription({ type: 'offer', sdp: result.offer });
         await peer.setLocalDescription(await peer.createAnswer());
-        await gather(peer);
-        await send('answer', { sdp: peer.localDescription.sdp });
+        await send('answer', { sdp: await localSdp() });
         if (!connected) status.textContent = 'Connecting the video…';
       }
       if (stopping) return;
       call.hidden = false;
       form.hidden = true;
+      lastHeartbeat = Date.now();
       void poll();
     } catch (error) {
       const text = error.name === 'NotAllowedError' ? 'Allow camera and microphone access and try again.'

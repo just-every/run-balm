@@ -101,7 +101,7 @@ Each clause below is listed with its status and the journey that accepts it.
 
 ## Telehealth
 
-- **TELE-001 — Video visits from the calendar** (done). Book a video visit, join as patient and clinician, document and sign; the claim shows POS 10 and modifier 95 for a commercial payer that requires them. Inherits HIPAA-001: future video connections must enforce the recorded active video BAA before provider use. Evidence: `tests/video-browser.mjs`: book from the calendar, refuse conflicting room and equipment use and unrelated visitors, open the private reminder and patient portal doors, consume a one-use patient link with recorded consent and location, play synthetic remote video in two Chromium browsers, close the room, sign the visit note, and export the professional claim with POS 10 and modifier 95.
+- **TELE-001 — Video visits from the calendar** (done). Book a video visit, join as patient and clinician, document and sign; the claim shows POS 10 and modifier 95 for a commercial payer that requires them. Inherits HIPAA-001: future video connections must enforce the recorded active video BAA before provider use. Evidence: `tests/video-browser.mjs`: book from the calendar, refuse conflicting room and equipment use and unrelated visitors, open the private reminder and patient portal doors, consume a one-use patient link with recorded consent and location, play synthetic remote video in two Chromium browsers, recover from a dropped signaling request, close the room, sign the visit note, and export the professional claim with POS 10 and modifier 95.
 
 ## Patient billing and payments
 
