@@ -62,7 +62,9 @@ export async function steps(f: CaseFacts): Promise<Step[]> {
   }
 
   const low = a && (a.left <= a.low_remainder || days(f.today, a.ends_on) <= EXPIRY_DAYS)
-  if (p && (low || missingAuthorization.length)) {
+  // Filed episodes use the reviewed packet on the case. Keep the existing
+  // letter flow for referrals whose records predate episode filing.
+  if (p && !f.referral.episode_id && (low || missingAuthorization.length)) {
     const note = supportingNote(f), base = low ? a : null, denial = missingAuthorization[0]
     const key = low ? `authorization.request:${a.id}:${a.allowance_total}:${a.ends_on}` : `authorization.request:claim:${denial.id}`
     const why = low ? `Only ${plural(a.left, a.allowance_kind === 'units' ? 'authorized unit' : 'authorized visit')} of ${a.allowance_total} ${a.left === 1 ? 'is' : 'are'} left (${a.used_allowance} used, ${a.reserved_allowance} ${a.allowance_kind === 'units' ? 'reserved' : 'booked'}), and the authorization ${a.ends_on < f.today ? 'ended' : 'ends'} ${usDay(a.ends_on, f.zone)}.`

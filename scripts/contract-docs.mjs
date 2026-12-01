@@ -9,7 +9,7 @@ import {parseContract} from '../src/base/seed-contract.mjs'
 
 
 const [mode='check',...requested]=process.argv.slice(2)
-const ids=[...new Set(['INS-011','INS-006','AGENT-002','AGENT-009','AGENT-010','AGENT-007','INS-002','AGENT-005','HIPAA-005','SCHED-005','REPORT-003','PAY-003','PAY-002','PAY-008','AGENT-004','MOVE-003','MOVE-006','COMM-002','TELE-001','AGENT-001','CHART-003','PORTAL-005','PORTAL-001','REF-002','INS-007',...requested.filter(id=>!['CHART-011','COMM-003'].includes(id)&&!id.startsWith('BASE-AGENT-'))])]
+const ids=[...new Set(['INS-011','INS-006','AGENT-002','AGENT-009','AGENT-010','AGENT-007','INS-002','AGENT-005','HIPAA-005','SCHED-005','REPORT-003','PAY-003','PAY-002','PAY-008','AGENT-004','MOVE-003','MOVE-006','COMM-002','TELE-001','AGENT-001','CHART-003','PORTAL-005','PORTAL-001','REF-002','INS-007','INS-004',...requested.filter(id=>!['CHART-011','COMM-003'].includes(id)&&!id.startsWith('BASE-AGENT-'))])]
 assert.ok(['write','check'].includes(mode)&&ids.length,'Usage: contract-docs.mjs write|check CLAUSE...')
 const source=readFileSync('CONTRACT.md','utf8')
 const rows=source.split('\n').filter(line=>/^\| `[A-Z][A-Z0-9-]+` \|/.test(line)).map(line=>{const cells=line.split('|').slice(1,-1).map(cell=>cell.trim());return [line,cells[0].replaceAll('`',''),...cells.slice(1)]}).filter(row=>['published','target','push-further'].includes(row[3])&&['done','partial','missing'].includes(row[4]))
@@ -65,6 +65,13 @@ claims=claims.replace(/^\| 16 \| From referral to paid \|.*$/m,
  '| 16 | From referral to paid | "Referral from Dr. Priya Patel" (Mar 3) | partly | The referral and referring provider are the case’s first stage, linked to the record they rest on (`src/balm/cases/facts.ts`, `src/balm/cases/stages.ts`). The owner can file a received fax PDF under `REF-002`. Provider receipt remains open. |')
 claims=claims.replace(/^\| 23 \| Ready before she arrives \|.*$/m,
  '| 23 | Ready before she arrives | "Received fax · filed to case" | code | An owner confirms the patient and referral and attaches a received PDF when opening the case. The original is available from Cases and searchable episode history under clinical access rules (`REF-002`, `tests/charting.test.mjs`). |')
+const homepageEvidence=source.match(/^### Adopted homepage claim evidence\n([\s\S]*?)(?=^## )/m)
+assert.ok(homepageEvidence,'Adopted homepage claim evidence is missing')
+for(const row of homepageEvidence[1].matchAll(/^\| (\d+) \|.*$/gm)){
+ const entry=new RegExp('^\\| '+row[1]+' \\|.*$','m')
+ assert.ok(entry.test(claims),'Missing homepage claim '+row[1])
+ claims=claims.replace(entry,()=>row[0])
+}
 const homepageCounts = { code: 0, partly: 0, contract: 0 }
 for (const match of claims.matchAll(/^\| \d+ \|.*? \| (code|partly|contract) \|/gm)) homepageCounts[match[1]]++
 claims=claims.replace(/^\d+ claims: \*\*\d+ code\*\*, \*\*\d+ partly\*\*, \*\*\d+ contract, not yet in code\*\*\..*$/m, summary => {

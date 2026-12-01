@@ -199,3 +199,8 @@ test('denial appeal preserves cited adjudications, fences current evidence and b
 
 test('care continuity prepares cited feasible dates and only the current treating clinician approves the exact preparation', {timeout:120000}, async()=>{const {continuityJourney,continuityBookingJourney,continuityEpisodeJourney,continuityDisciplineJourney}=await import('./continuity-journey.mjs');await run(continuityJourney,{entry:'tests/communication-worker.ts'});await run(continuityBookingJourney,{entry:'tests/communication-worker.ts'});await run(continuityEpisodeJourney,{entry:'tests/communication-worker.ts'});await run(continuityDisciplineJourney,{entry:'tests/communication-worker.ts'})})
 test('inbox prepares cited administrative requests, preserves clinical privacy and sends one exact approved portal reply', {timeout:120000}, async()=>{const {inboxJourney}=await import('./inbox-journey.mjs');await run(inboxJourney,{entry:'tests/communication-worker.ts'})})
+
+test('INS-004: a case renews from a fixed progress packet and records one payer-approved visit allowance', {timeout:120000}, async()=>{
+  const {reauthorizationJourney}=await import('./authorization-request-journey.mjs')
+  await run(reauthorizationJourney)
+})

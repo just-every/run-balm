@@ -11,8 +11,8 @@ const ITEMS: { date: string; title: ReactNode; lines: Line[] }[] = [
   ] },
   { date: 'Apr 7', title: <>3 visits left on the authorization, 7 in the plan</>, lines: [
     { icon: 'doc', tone: 'sky', text: <>Re-auth drafted from progress note · flexion <span className="keep">0–118°</span>, LEFS 58/80</>, cite: 'Progress note · Apr 7' },
-    { icon: 'user', tone: 'lilac', text: <>Progress note signed · {therapist}</>, avatar: 'SL' },
-    { icon: 'send', tone: 'sage', text: <>Sent via Availity · Apr 7 · Maria G., billing</> },
+    { icon: 'user', tone: 'lilac', text: <>Progress note signed · {therapist} · packet reviewed by owner</>, avatar: 'SL' },
+    { icon: 'send', tone: 'sage', text: <>Availity submission recorded · Apr 7 · Maria G., billing</> },
     { icon: 'shieldCheck', tone: 'sage', text: <>Aetna approved 4 visits · Apr 13</>, done: true },
   ] },
   { date: 'Mar 24', title: <>Payment plan draft for $86.40</>, lines: [
@@ -21,11 +21,11 @@ const ITEMS: { date: string; title: ReactNode; lines: Line[] }[] = [
   ] },
 ]
 
-/** The case agent's log on Ana's case, with cited records and the staff review each action requires. */
+/** The case agent's log on Ana's case, newest first. */
 export function CaseAgent() {
   return <Stage id="agent" ground="06">
     <Copy id="agent" eyebrow="The case agent" title={<>The case agent <br />keeps it moving.</>}>
-      The case agent lines up corrected claims and re‑authorization requests with the records it used. It drafts payment plans from the posted balance for staff to review with the patient and record their authorization.
+      It follows every case and cites the records behind each next step. For re‑authorization, billing prepares the packet from the signed progress note, the owner reviews it, and billing records the submission and payer decision. The case agent also drafts payment plans from posted balances for staff to review with each patient and record their authorization.
     </Copy>
     <article className="card agent-card">
       <header className="agent-head"><span className="chip-icon tone-sage"><Icon name="sparkle" /></span><h3 className="card-title">Case agent · {patient.name}</h3><p>3 items on this case</p></header>
