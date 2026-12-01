@@ -122,7 +122,7 @@
       "executable": false
     },
     ".gitignore": {
-      "sha256": "1c78d94f12009113b2c0c604d485d6f4e30d6496eec3591b2d8394b3383416f7",
+      "sha256": "2383ceedea3f9cc26f3b6dfc67690ab5de61a0ca8e9293982a0225937e58fe2c",
       "executable": false
     },
     ".node-version": {
@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/adapt-balm.md": {
-      "sha256": "690c3bbd06248829d707a511f7b4df700ee74f0b8b4e50575422e28826d5d556",
+      "sha256": "b27fb4317e42a951e6cd9c963673c6dd862b9b888ba026e8ad9116a82fb97766",
       "executable": false
     },
     "docs/AGENT-COMMANDS.md": {
@@ -322,7 +322,7 @@
       "executable": false
     },
     "examples/northwind-freight/README.md": {
-      "sha256": "e40f651706cb4f0bf1bb0f0cd105d6a4c92db5cb62678618e1348f7c1f0b7503",
+      "sha256": "c8ae96246927b506c8239f97f34514e2c6c7adb738d9f48e89b81c7e6e81dc2f",
       "executable": false
     },
     "examples/northwind-freight/setup-answers.example.json": {
@@ -6698,7 +6698,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "16e0b84f53d66b1604207e366bae90b20a8d8f50acd346965c87005c5a7afcf6",
+      "sha256": "b5176812e8fc981e941d4ee3c6800170dbcd83b46dd72cd4869fd291dd86a2f9",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {

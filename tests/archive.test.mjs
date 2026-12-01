@@ -176,6 +176,10 @@ test('Northwind Freight: public CLI archive round trip for a configured client c
     await h.finishSetup()
     const { service, practitioners: [priya] } = await clinic(h)
     await h.cmd('settings.save', { clinicName: 'Northwind Freight Driver Clinic', timeZone: 'America/New_York' })
+    const bookingPath = `/book?serviceId=${service.id}&practitionerId=${priya.id}`
+    const offeredStarts = page => [...page.text.matchAll(/start=([0-9T%A-Z.-]+Z)/g)].map(match => decodeURIComponent(match[1]))
+    const early = offeredStarts(await h.send(bookingPath))[0]
+    assert.ok(Date.parse(early) < Date.now() + 24 * 3600_000, 'default notice offers a visit within a day')
     await h.cmd('service.save', { id: service.id, selfBookNoticeMinutes: 1440 })
 
     const target = '/app/action?name=client.save&returnTo=%2Fapp%2Fclients'
@@ -196,14 +200,28 @@ test('Northwind Freight: public CLI archive round trip for a configured client c
     assert.doesNotMatch((await h.send('/app/clients?category=dayton', undefined, priya.cookie)).text, /Avery Vega/)
     assert.match((await h.send(`/app/clients/${avery.id}`, undefined, h.owner)).text, /Home terminal: Dayton/)
 
-    const booking = await h.send(`/book?serviceId=${service.id}&practitionerId=${priya.id}`)
+    const booking = await h.send(bookingPath)
     assert.match(booking.text, /Book a driver physical therapy visit/)
-    const starts = [...booking.text.matchAll(/start=([0-9T%A-Z.-]+Z)/g)].map(match => Date.parse(decodeURIComponent(match[1])))
-    assert.ok(starts.length > 0 && starts.every(start => start >= Date.now() + 24 * 3600_000 - 1000))
-    const early = new Date(Math.ceil((Date.now() + 3 * 3600_000) / 900_000) * 900_000).toISOString()
+    assert.match(booking.text, /Northwind Freight drivers can book with the clinic at least 24 hours ahead/)
+    const starts = offeredStarts(booking)
+    assert.ok(starts.length > 0 && starts.every(start => Date.parse(start) >= Date.now() + 24 * 3600_000 - 1000))
     assert.equal((await bookOnline(h, service.id, priya.id, early)).status, 409)
-    assert.equal((await bookOnline(h, service.id, priya.id, new Date(starts[0]).toISOString())).status, 303)
-    assert.equal((await h.state()).clients.find(client => client.first_name === 'Maya').client_category, null)
+    assert.equal((await bookOnline(h, service.id, priya.id, starts[0])).status, 303)
+    const maya = (await h.state()).clients.find(client => client.first_name === 'Maya')
+    assert.equal(maya.client_category, null)
+    const edit = { id: maya.id, firstName: 'Maya', lastName: 'Lee', dateOfBirth: '1988-04-02', email: 'maya@client.example', phone: '(312) 555-0100', clientCategory: 'dayton' }
+    await h.cmd('client.save', edit, priya.cookie, 403)
+    const reception = await h.staff('Sam', 'reception')
+    assert.equal((await h.form(target, edit, reception.cookie)).status, 303)
+    const practitionerList = await h.send('/app/clients?category=dayton', undefined, priya.cookie)
+    assert.match(practitionerList.text, /Maya Lee/)
+    assert.doesNotMatch(practitionerList.text, /Avery Vega|Jordan Lane/)
+
+    const enquiry = await h.cmd('client.save', { firstName: 'Chris', lastName: 'Shaw', clientCategory: 'columbus' })
+    await h.cmd('client.erase', { id: enquiry.id })
+    const clientRows = 'SELECT * FROM bm_clients ORDER BY first_name'
+    const originalClients = (await h.db.prepare(clientRows).all()).results
+    assert.deepEqual(originalClients.map(client => [client.first_name, client.client_category]), [['Avery', 'dayton'], ['Erased', null], ['Jordan', 'toledo'], ['Maya', 'dayton']])
 
     await h.close()
     h = undefined
@@ -213,8 +231,7 @@ test('Northwind Freight: public CLI archive round trip for a configured client c
     assert.ok(original.includes('"client_category":"toledo"'), 'the export carries the Toledo assignment')
     await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
     h = await harness({ root: restored, unclaimed: true })
-    const saved = await h.db.prepare('SELECT first_name,client_category FROM bm_clients ORDER BY first_name').all()
-    assert.deepEqual(saved.results.map(client => [client.first_name, client.client_category]), [['Avery', 'dayton'], ['Jordan', 'toledo'], ['Maya', null]])
+    assert.deepEqual((await h.db.prepare(clientRows).all()).results, originalClients)
   } finally {
     await h?.close()
     await rm(temporary, { recursive: true, force: true })

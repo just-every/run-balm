@@ -10,8 +10,8 @@ Start in a separate checkout or worktree. Follow the [checkout launch](../README
 | Client category | Set `clientCategory.label` and supply `choices` with stable `value` strings and display `label`s in `src/balm/customization.json`. Use distinct, short lowercase values such as `north-yard`, and keep those values stable if you rename a label. |
 | Minimum online booking notice | In **Clinic → Services**, set **Minimum booking notice (minutes)** for each service. This setting controls which public times are offered and which submitted bookings are accepted. New generic services default to 120 minutes. |
 
-To use a setup answers file, copy the example to an untracked file inside the
-checkout, such as `.rer/custom-answers.json`, use mode 0600, and run
+To use a setup answers file, create the Git-ignored `.rer/answers/` directory
+with mode 0700. Copy the example to `.rer/answers/custom.json`, set mode 0600 before adding private values, and run
 `rer setup --answers PATH --non-interactive` before `rer dev`.
 Use [local operations](../RUN-LOCALLY.md) for launcher and container recovery.
 

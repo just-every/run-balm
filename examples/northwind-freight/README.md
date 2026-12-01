@@ -13,22 +13,24 @@ Run these commands from a fresh Balm checkout. Install `rer` and recover runtime
 downloads if needed using the [local guide](../../RUN-LOCALLY.md).
 
 ```sh
-cp examples/northwind-freight/customization.json src/balm/customization.json
-git apply examples/northwind-freight/theme.patch
-mkdir -p -m 700 .rer
-answers=$(mktemp .rer/northwind-answers.XXXXXX)
-cp examples/northwind-freight/setup-answers.example.json "$answers"
-rer install
-rer setup --answers "$answers" --non-interactive
-rm -f "$answers"
-rer dev
+(
+  set -e
+  cp examples/northwind-freight/customization.json src/balm/customization.json
+  git apply examples/northwind-freight/theme.patch
+  mkdir -p -m 700 .rer/answers
+  answers=$(mktemp .rer/answers/northwind.XXXXXX)
+  trap 'rm -f "$answers"' EXIT
+  cp examples/northwind-freight/setup-answers.example.json "$answers"
+  rer install
+  rer setup --answers "$answers" --non-interactive
+) && rer dev
 ```
 
 In a container without a reaping init, prefix `rer setup` with
 `python3 scripts/reap-child-processes.py` and launch `rer dev --foreground`
-under the same wrapper. Open the private `RER_OPEN` link, complete staff
-security and first run, then enter **Northwind Freight Driver Clinic** and
-choose **Eastern time (America/New_York)**.
+under the same wrapper. Open the private `RER_OPEN` link and complete staff
+security. When the app asks for the clinic name and time zone, enter
+**Northwind Freight Driver Clinic**, select **Eastern (New York)** and save.
 
 Under **Clinic → Hosting and patient mode → Change patient mode**, choose
 **Demo: synthetic data only**, give the trial as the reason, confirm and save.
