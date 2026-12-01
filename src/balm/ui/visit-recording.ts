@@ -58,7 +58,8 @@ export const visitRecordingScript = `(() => {
   }
   async function command(state, name, input) {
     return result(await fetch('/api/balm/command', {
-      method: 'POST', cache: 'no-store', redirect: 'error', signal: state.controller.signal,
+      method: 'POST', cache: 'no-store', redirect: 'error',
+      signal: AbortSignal.any([state.controller.signal, AbortSignal.timeout(10000)]),
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name, input: { ...visit, ...input } }),
     }))
@@ -78,6 +79,7 @@ export const visitRecordingScript = `(() => {
   async function draft(state) {
     release(state)
     if (active !== state) return
+    if (!state.finishing) return reset('The microphone stopped unexpectedly. Audio discarded.')
     if (!state.bytes) return reset('No audio was captured. Start a new recording to try again.')
     show('drafting', 'Transcribing locally and drafting the note…')
     try {
@@ -99,6 +101,7 @@ export const visitRecordingScript = `(() => {
   }
   function stop(state) {
     if (state?.recorder?.state !== 'recording') return
+    state.finishing = true
     show('drafting', 'Finishing the recording…')
     state.recorder.stop()
     release(state)
@@ -114,6 +117,8 @@ export const visitRecordingScript = `(() => {
       if (active !== state) return
       state.id = grant.recordingId
       state.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (active !== state) return release(state)
+      await command(state, 'scribe.recording.check', { recordingId: state.id })
       if (active !== state) return release(state)
       const recorder = new MediaRecorder(state.stream, { mimeType: mime, audioBitsPerSecond: 40000 })
       state.recorder = recorder

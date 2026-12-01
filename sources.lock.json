@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7be95a571149829b47e9a59d94d4d2ff4d0e4443962de77584f64614290d9bc8",
+      "sha256": "9a5923b73007cfc91d2a10acaabd5976967af913794f441adcdc0909de495f5a",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d49e11795a002828b6e5ae6347c3bd1d2f5b116a2bec0eafc7328770385a7232",
+      "sha256": "a25c7e897b6b171e121a771db32cd1898ea1d28f05328cbcefde464852b37936",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "022789c2757204de68cdd10959b645896ff583b423ba01563f8d8344dbb0851e",
+      "sha256": "bffc5bb9831ab260a483f12ab58f55f5f0c343dc9594a13573dd176c72ffc535",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -3526,7 +3526,7 @@
       "executable": false
     },
     "src/balm/scribe/index.ts": {
-      "sha256": "4dcd3c8964959db858dac6a9dda45ef6ca9795a31b34a61ce444d3fabb71c828",
+      "sha256": "70bc1b804769d9ebe78a0443f6f66cefea3af772365cf39fb74ced3fc63b55dc",
       "executable": false
     },
     "src/balm/scribe/model.ts": {
@@ -3534,7 +3534,7 @@
       "executable": false
     },
     "src/balm/scribe/recording.ts": {
-      "sha256": "3c975ae3cf88d17f29f1fcacd77b788d89e5097e4d73145e97f3856ca3289db2",
+      "sha256": "f547cdac2d2b7c1719469b3f8311d9c57b4f650fbd56bc97ebf92153eb4d678d",
       "executable": false
     },
     "src/balm/scribe/seal.ts": {
@@ -3870,7 +3870,7 @@
       "executable": false
     },
     "src/balm/ui/notes.ts": {
-      "sha256": "29b005b8ee91324a93d7110b7649b37c738331915d36e464df904cbbe963536d",
+      "sha256": "2e8a817477cbe711c193b6188ff3fe759bef7ff233260e865df403710a978527",
       "executable": false
     },
     "src/balm/ui/outcome-followthrough.ts": {
@@ -4030,7 +4030,7 @@
       "executable": false
     },
     "src/balm/ui/visit-recording.ts": {
-      "sha256": "e0d5eab9b60c350e68b7eac5a49bac049e3baadb8b517d4db4be0e66bb4108ba",
+      "sha256": "842fced6c5da4fd1d5100600fdf798603b6545457fc7868d0e30ef718fa89b4b",
       "executable": false
     },
     "src/balm/ui/waitlist.ts": {
@@ -6718,7 +6718,7 @@
       "executable": false
     },
     "tests/charting.test.mjs": {
-      "sha256": "e5c6abe130552cd0b847c2c2cf01021e7cb72ee2827798b79bbc3ad15e5a0d2e",
+      "sha256": "e47558557832a825a86202220e452481804c8c94764cdf0a43b310618e86d319",
       "executable": false
     },
     "tests/clinic.mjs": {
@@ -7238,7 +7238,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "b9b1c0c4979e9ee7ca647b5680d55b591398402b01ac5cca489b7681d9503e56",
+      "sha256": "cbd53fa3809a023d32da67c0b2970b9e065d18b2ec9cde8f71f9b632cd4cb249",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

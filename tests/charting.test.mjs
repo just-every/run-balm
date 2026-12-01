@@ -206,8 +206,8 @@ test('billed CPT units follow the 8-minute rule onto the invoice, and the scribe
 
 test('CHART-012: consent opens the microphone, local transcription discards audio, and the treating clinician edits and signs', async () => {
   const modelOrigin = 'http://127.0.0.1:11080'
-  const transcript = 'Synthetic recorded transcript: stairs hurt yesterday; therapeutic exercise for 23 minutes, manual therapy for 10.'
-  const sections = { ...daily, subjective: 'Stairs hurt yesterday.', objective: 'Therapeutic exercise 23 min. Manual therapy 10 min.' }
+  const transcript = 'Synthetic recorded transcript: stairs hurt yesterday; knee flexion 120 degrees; therapeutic exercise for 23 minutes, manual therapy for 10.'
+  const sections = { ...daily, subjective: 'Stairs hurt yesterday.', objective: 'Knee flexion 120°. Therapeutic exercise 23 min. Manual therapy 10 min.' }
   const charges = [{ code: '97110', minutes: 23 }, { code: '97140', minutes: 10 }]
   const wave = Buffer.alloc(44 + 16000 * 2)
   wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4); wave.write('WAVEfmt ', 8)
@@ -217,6 +217,7 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
   for (let i = 0; i < 16000; i++) wave.writeInt16LE(Math.round(1000 * Math.sin(2 * Math.PI * 440 * i / 16000)), 44 + i * 2)
   const transcribed = [], prompted = []
   let redirectTranscription = false
+  let afterTranscription
   const outbound = async request => {
     const url = new URL(request.url)
     assert.equal(url.origin, modelOrigin)
@@ -232,6 +233,7 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
       }
       transcribed.push(audio.type)
       if (redirectTranscription) return Response.redirect('https://outside.example/audio', 307)
+      await afterTranscription?.()
       return Response.json({ text: transcript })
     }
     assert.equal(url.pathname, '/v1/chat/completions')
@@ -257,14 +259,16 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
       h.origin + '/api/balm/scribe/recording?' + new URLSearchParams({ ...input, appointmentId }),
       { method: 'POST', headers: { origin: h.origin, cookie, 'content-type': type, ...(recordingId ? { 'x-balm-recording': recordingId } : {}) }, body: wave },
     )
-    const config = await h.cmd('scribe.save', { provider: 'openai', endpoint: modelOrigin + '/v1/chat/completions', model: 'local-draft', key: 'synthetic-local-scribe' })
-    assert.equal(config.ok, true, config.message)
+    const setup = { provider: 'openai', endpoint: modelOrigin + '/v1/chat/completions', model: 'local-draft', key: 'synthetic-local-scribe' }
+    const baaInput = { processor: 'scribe', provider: modelOrigin, plan: 'Synthetic local model plan', reference: 'Synthetic signed agreement', signedOn: '2026-09-01', attest: true }
+    await h.cmd('scribe.save', setup, h.owner, 409)
+    assert.deepEqual(prompted, [], 'an unrelated scribe BAA cannot authorize even a test of this endpoint')
+    assert.equal((await h.state()).scribe.saved, null)
     assert.doesNotMatch((await h.send(compose, undefined, priya.cookie)).text, /<details data-visit-recording /)
     await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie, 409)
-    const baa = await h.cmd('readiness.baa.record', {
-      processor: 'scribe', provider: modelOrigin, plan: 'Synthetic local model plan', reference: 'Synthetic signed agreement',
-      signedOn: '2026-09-01', attest: true,
-    })
+    const baa = await h.cmd('readiness.baa.record', baaInput)
+    const config = await h.cmd('scribe.save', setup)
+    assert.equal(config.ok, true, config.message)
     const page = (await h.send(compose, undefined, priya.cookie)).text
     assert.ok(/disabled data-start>Start recording/.test(page), 'the visit page renders a disabled recording button before consent')
     assert.doesNotMatch((await h.send(compose)).text, /<details data-visit-recording /)
@@ -292,9 +296,11 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
     assert.deepEqual([draft.status, draft.signature, draft.authorId, draft.appointmentId, draft.template],
       ['draft', null, priya.id, visit, 'pt.daily'])
     assert.equal(draft.revisions[0].draftedBy, 'scribe')
+    assert.equal(draft.revisions[0].sections.find(s => s.id === 'objective').text, sections.objective)
     assert.deepEqual(draft.revisions[0].charges.map(c => ({ code: c.code, minutes: c.minutes })), charges)
     const audit = (await h.db.prepare("SELECT action, actor_email, subject_id, detail FROM bm_audit WHERE client_id=? AND action LIKE 'note.recording_%' ORDER BY sequence").bind(patient.id).all()).results
-    assert.deepEqual(audit, ['consented', 'submitted'].map(action => ({ action: 'note.recording_' + action, actor_email: priya.email, subject_id: visit, detail: recordingId })))
+    assert.match(audit[0].detail, /^[a-f0-9]{64}$/)
+    assert.deepEqual(audit, ['consented', 'submitted'].map(action => ({ action: 'note.recording_' + action, actor_email: priya.email, subject_id: visit, detail: audit[0].detail })))
     const stored = await h.db.prepare('SELECT * FROM bm_note_revisions WHERE note_id=?').bind(drafted.id).first()
     assert.ok(Object.values(stored).every(value => value === null || ['string', 'number'].includes(typeof value)))
     assert.ok(!JSON.stringify({ file, stored }).includes(transcript) && !JSON.stringify({ file, stored }).includes(wave.toString('base64')))
@@ -319,6 +325,11 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
         await context.addCookies([{ name, value: value.join('='), url: h.origin, secure: true }])
         await context.addInitScript(() => {
           window.scribeTracks = []
+          const startRecording = MediaRecorder.prototype.start
+          MediaRecorder.prototype.start = function (...args) {
+            window.scribeRecorder = this
+            return startRecording.apply(this, args)
+          }
           const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
           navigator.mediaDevices.getUserMedia = async constraints => {
             const stream = await original(constraints)
@@ -344,6 +355,10 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
         assert.ok(await tab.evaluate(() => window.scribeTracks.length === 1 && window.scribeTracks.every(track => track.readyState === 'ended')))
         assert.equal(transcribed.length, 1, 'discard stops the microphone before any audio is sent')
         await startWithConsent()
+        await tab.evaluate(() => window.scribeRecorder.stop())
+        await panel.getByText('The microphone stopped unexpectedly. Audio discarded.').waitFor()
+        assert.equal(transcribed.length, 1, 'an unexpected stop sends no audio')
+        await startWithConsent()
         await tab.waitForTimeout(1100)
         await Promise.all([tab.waitForURL(url => url.hash.startsWith('#note-')), panel.getByRole('button', { name: 'Stop and draft' }).click()])
         assert.equal(transcribed.at(-1), 'audio/webm')
@@ -360,12 +375,29 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
       'a redirect never forwards recording audio off the local server')
     assert.equal(prompted.length, draftsBeforeRedirect, 'a failed transcription does not ask for a draft')
     assert.equal((await capture(refused.recordingId)).status, 409, 'a failed recording is discarded without replay')
-    const unused = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
-    await h.cmd('readiness.baa.revoke', { id: baa.id })
+    redirectTranscription = false
+
+    const stale = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
+    assert.equal((await h.cmd('scribe.save', { ...setup, model: 'different-local-model' })).ok, true)
     const before = transcribed.length
+    assert.equal((await capture(stale.recordingId)).status, 409, 'consent is bound to the model configuration')
+    assert.equal(transcribed.length, before)
+
+    const during = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
+    const unused = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
+    const chats = prompted.length
+    afterTranscription = () => h.cmd('readiness.baa.revoke', { id: baa.id })
+    assert.equal((await capture(during.recordingId)).status, 409, 'revocation during transcription blocks the draft step')
+    assert.equal(transcribed.length, before + 1)
+    assert.equal(prompted.length, chats)
+    await h.cmd('note.scribe', { ...input, dictation: 'Synthetic typed note.' }, priya.cookie, 409)
+    assert.equal((await h.cmd('scribe.check', {})).ok, false)
+    assert.equal(prompted.length, chats, 'revocation blocks other scribe requests to the same local endpoint')
     assert.equal((await capture(unused.recordingId)).status, 409)
-    assert.equal(transcribed.length, before, 'revocation blocks audio even after consent was recorded')
+    assert.equal(transcribed.length, before + 1, 'revocation blocks audio even after consent was recorded')
     assert.doesNotMatch((await h.send(compose, undefined, priya.cookie)).text, /<details data-visit-recording /)
+    await h.cmd('readiness.baa.record', baaInput)
+    assert.equal((await capture(unused.recordingId)).status, 409, 'a replacement BAA does not reactivate old consent')
   }, { auth: { AUTH_LOCAL: 'true' }, browserHttps: browserProof, outbound })
 })
 
