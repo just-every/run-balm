@@ -146,7 +146,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "3a2bb966fb326c78acd55f3c1ea4d95dcb00dba15888f4c3e8e05ce04215edd2",
+      "sha256": "7b88b86dca9f9eedd6d4f2b64d74b2df8a0d34bd180f352c8d3add8493711145",
       "executable": false
     },
     "composition.lock.json": {
@@ -897,6 +897,10 @@
       "sha256": "fb9e276013234f2f3afbd10dc654e93edc361b2165fd4cb2c0273ce44ab70a7a",
       "executable": false
     },
+    "migrations/core/0143_business_retired.sql": {
+      "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "5d20f1bd0c24def0cd6c1165d1a58d0472ad0f02f2b60047014bda962eaf4274",
       "executable": false
@@ -910,7 +914,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "54203d2438668ef4983f484917bae093b9fb1a39a7b74fc6268d39b249d2322a",
+      "sha256": "6a7308d236193a842cae8bb74d8607d58bbb09a79696678f12393fe4779d724a",
       "executable": false
     },
     "packaging.json": {
@@ -918,7 +922,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "cf29b1525b7b509517f506f45133078394ccdc34078404b0cd0f75d919a8e0e6",
+      "sha256": "d02e53c67e7b3cf2cf74e9f76553561b9af4d9be1561ecb1dc84471b72a236cd",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1474,7 +1478,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "82a06948eac0e68126dad4234b932f6811920d17afefa6a562ed9f229427ee5e",
+      "sha256": "6bdc39c31416391772dd5a6cc2c7294a06dd4aad0e849fa7090593819e7ba646",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1502,7 +1506,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "a6855b1c2aa9d7e344e0528a600fa7d3948c837af0f780e3621b773e4eadda19",
+      "sha256": "debb15c1df2edc683aff2259c4b903d129cd66b5a762521698a53e08e6a808a1",
       "executable": false
     },
     "rer-project.json": {
@@ -4221,6 +4225,10 @@
       "sha256": "0f6eefe2e2263442c222e1d440daa52335d560e7db72f6788d005ffc60045d5a",
       "executable": false
     },
+    "src/modules/agent-door/business-state.ts": {
+      "sha256": "fdce33b3b16e60856bde4089a9924d6df6c8ce864d48227c04b695764041a18a",
+      "executable": false
+    },
     "src/modules/agent-door/capabilities.d.mts": {
       "sha256": "af9a1d9f81a15df8caef2ab257c24b031dab60690984df557b9b82022888f339",
       "executable": false
@@ -4255,6 +4263,10 @@
     },
     "src/modules/agent-door/conformance/authority.mjs": {
       "sha256": "5a65a157a288507bb884105abbab65a0876b066f742a8474b33528333c9c0a73",
+      "executable": false
+    },
+    "src/modules/agent-door/conformance/business-stop.mjs": {
+      "sha256": "cefe5f3a8f37295e8080c3656a21405c9d7fa0f56be3dd46210d9119fa06333e",
       "executable": false
     },
     "src/modules/agent-door/conformance/crypto.mjs": {
@@ -4445,6 +4457,10 @@
       "sha256": "7647b1f8e8ab591423b645e37ac09bcddc88d99c269b1f136a69aa8db725fab3",
       "executable": false
     },
+    "src/modules/agent-door/policy-event.ts": {
+      "sha256": "9d4e4126529374aeb266c7f532d85f143f719bf6335f82407298ab6d4c52349f",
+      "executable": false
+    },
     "src/modules/agent-door/policy-store.ts": {
       "sha256": "11446ee7bbbb5ce0fd47c2435c9062a405087ff891c1b3199dfe9566259b36cb",
       "executable": false
@@ -4605,6 +4621,10 @@
       "sha256": "7f6d57ccdd2a7a4c6f0575378c4342a716c81cc3b5ed0974962a3515311644bb",
       "executable": false
     },
+    "src/modules/business-settings/retire.ts": {
+      "sha256": "9fae02fd215668adf25e03a03c6cc5992acd327f6f243b52077264a8a2258952",
+      "executable": false
+    },
     "src/modules/business-settings/role-domain.d.mts": {
       "sha256": "4e318e9b1b6fccb9eb7c17e7dbcbd1c3e0d51267dd9de3fbdf0531f48980f091",
       "executable": false
@@ -4619,6 +4639,10 @@
     },
     "src/modules/business-settings/schema/0002_business_people.sql": {
       "sha256": "51aa39622d866b987d71b6e37c9a8300e7f24c54a55611edaab669ed051b01cd",
+      "executable": false
+    },
+    "src/modules/business-settings/schema/0003_business_retired.sql": {
+      "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "executable": false
     },
     "src/modules/business-settings/store.ts": {
