@@ -23,7 +23,7 @@ uses it for a weekly production forecast.
 Use the next Balm release tag and read its entry in [CHANGELOG.md](../CHANGELOG.md).
 The commands below use `upstream` as the Balm remote. If your checkout still
 points to Balm as `origin`, use `origin` in the fetch command and skip adding a
-remote. The example upgrades to `v0.2.1`; substitute your target tag.
+remote. Substitute your target tag for `v0.2.1`.
 
 1. Commit your source changes and record the current commit with
    `git rev-parse HEAD`. Stop the running app and take a private local archive
@@ -62,14 +62,26 @@ remote. The example upgrades to `v0.2.1`; substitute your target tag.
    follow the [schema mismatch recovery](backup.md#restore) on the recorded
    source revision first. Check the owner and a narrower staff role, the parts
    of the app you changed, and the exported records. Run the focused tests and
-   `rer verify`. Keep the original checkout and archive available until those
-   checks pass.
+   `rer verify`. When updating the runner, check both the owner link and
+   `rer dev --as` for a real invited staff account. The local app and the
+   runner need to agree on how the scoped staff link is redeemed. Keep the
+   original checkout and archive available until those checks pass.
 
-Use the reviewed merge in your business branch once the rehearsal passes.
-When you next start your existing installation, check that its forward
-migrations have applied and repeat the application checks. To go back after a
-schema change, restore the pre-upgrade archive into an empty checkout of its
-recorded revision.
+Once the rehearsal passes, commit the merge in that worktree and record its
+commit with `git rev-parse HEAD`. Switch back to the business checkout, then
+run the following with the recorded merge commit:
+
+```sh
+git merge --ff-only REVIEWED_MERGE_COMMIT
+rer install
+rer dev
+```
+
+The fast-forward is refused if the business branch moved after you started
+the rehearsal. In that case, rehearse against the current branch tip.
+Check that dev applied the forward migrations and repeat the application
+checks. To go back after a schema change, restore the pre-upgrade archive
+into an empty checkout of its recorded revision.
 
 ### Balm v0.2.0 to v0.2.1 rehearsal
 

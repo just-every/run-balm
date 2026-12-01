@@ -1,4 +1,4 @@
-import type { DevPersona } from './modules/operator-auth/dev/index.mjs'
+import type { DevPersona } from '@runeditrun/rer/modules/operator-auth/dev'
 
 // Local dev personas: real operators at <as>@dev.localhost, created only by
 // local dev sign-in and suspended in exports. Only src/server.dev.ts uses them.

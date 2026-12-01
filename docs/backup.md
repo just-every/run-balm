@@ -112,13 +112,23 @@ rer dev
 Run the import before setup or dev claims a destination owner. Setup must
 then use the archived owner's email. In dev, open the new owner session,
 enroll an authenticator and finish owner setup if prompted. Check the client
-list, a representative record with
-an attachment or audit history, and the restored role of a second staff member.
+list, a representative record with an attachment or audit history, and the
+restored role of a second staff member.
 Use synthetic patient mode again when testing with synthetic data.
 
-For a round trip check, stop dev, export again to a new file, and compare
-representative records and totals with the original export. The new archive
-has its own export time and sign-in or access checks can add audit entries.
+For a round trip check, stop dev, export again to a new file, then compare
+the two archives in a private terminal:
+
+```sh
+rer dev --stop
+rer export --output exports/balm-restored.rer
+rer archive diff ~/backups/balm.rer exports/balm-restored.rer
+```
+
+The diff reports schema changes and added, removed or changed rows by table.
+Review any differences. Sign-in and access checks can add audit entries or
+update staff records. To check the restored data before sign-in adds new
+activity, re-export immediately after import, before setup.
 
 Common refusals:
 

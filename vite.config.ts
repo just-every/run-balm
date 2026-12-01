@@ -15,4 +15,24 @@ const serve = { main: './src/server.dev.ts', vars: { ...local('RER_DEV_ORIGIN'),
 // key, installer state), export archives, settings or local data.
 const server = { fs: { allow: ['src', 'public', 'node_modules', 'deploy-site.json'], deny: ['**/.rer/**', '**/.seed/**', '**/exports/**', '**/*.rer'] } }
 
-export default defineConfig(({ command, isPreview }) => ({ server, plugins: [demoSockets(), cloudflare({ inspectorPort: false, viteEnvironment: { name: 'ssr' }, persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' }, ...(command === 'serve' && !isPreview ? { config: serve } : process.env.RER_DEV_ORIGIN ? { config: { vars: local('RER_DEV_ORIGIN') } } : {}) }), tanstackStart(), react(), archiveOutputGuard()] }))
+export default defineConfig(({ command, isPreview }) => {
+  const dev = command === 'serve' && !isPreview
+  return {
+    server,
+    // Dev identity and the app's auth facade must share the pinned runner's
+    // session admission. The deployed Worker keeps the vendored auth facade.
+    ...(dev ? { resolve: { alias: { './modules/operator-auth/index.mjs': '@runeditrun/rer/modules/operator-auth' } } } : {}),
+    plugins: [
+      demoSockets(),
+      cloudflare({
+        inspectorPort: false,
+        viteEnvironment: { name: 'ssr' },
+        persistState: { path: process.env.RER_STATE_DIR ?? '.wrangler/state' },
+        ...(dev ? { config: serve } : process.env.RER_DEV_ORIGIN ? { config: { vars: local('RER_DEV_ORIGIN') } } : {}),
+      }),
+      tanstackStart(),
+      react(),
+      archiveOutputGuard(),
+    ],
+  }
+})

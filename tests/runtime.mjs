@@ -232,6 +232,13 @@ sys.exit(result if result is not None and result >= 0 else 1)
       }
     }
     assert.ok(browserRequests.length>0)
+    const receptionist = await cmd('staff.save', {name:'Synthetic receptionist',email:'desk@clinic.example',role:'reception',active:true})
+    await cmd('staff.invite', {id:receptionist.id})
+    const persona = await exec(process.execPath, [cli, 'dev', '--as', receptionist.email], {
+      cwd: checkout, env, timeout: 180_000,
+    }).catch(() => null)
+    assert.ok(persona, 'the running dev server redeems a scoped staff entry')
+    assert.ok(/^RER_SIGNED_IN desk@clinic\.example$/m.test(persona.stdout), 'the runner selected the invited staff account')
     assert.deepEqual([...new Set(browserRequests)],[origin],'all browser requests stay within this install')
     await browser.close();browser=undefined
     // Stop this journey's CLI by saved PID; its normal cleanup owns its workers.
