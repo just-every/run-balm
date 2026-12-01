@@ -150,6 +150,7 @@ export async function reauthorizationJourney(h){
  const list=await cases(c.biller.cookie)
  assert.deepEqual(list.find(r=>r.referral.id===c.referral.id).reauthorizationPreparation.map(x=>[x.note_id,x.plan_id]),[[progress.id,c.plan.id]])
  assert.deepEqual(list.find(r=>r.referral.id===another.id).reauthorizationPreparation,[])
+ assert.equal(list.find(r=>r.referral.id===another.id).stages.find(stage=>stage.id==='authorization').text,'No authorization on file')
  assert.equal((await cases(c.reception.cookie)).find(r=>r.referral.id===c.referral.id).reauthorizationPreparation,null)
  const initial=await page(c.biller.cookie)
  assert.equal(initial.status,200)
@@ -205,6 +206,9 @@ export async function reauthorizationJourney(h){
  const complete=await page(c.biller.cookie)
  assert.match(complete.text,/Decision recorded: approved/)
  assert.ok(complete.text.includes('#authorization-'+renewal.id))
+ await h.cmd('appointment.book',{clientId:c.patient.id,episodeId:c.referral.episodeId,practitionerId:c.priya.id,serviceId:c.service.id,date:startsOn,time:'11:00'})
+ const reserved=(await dossier()).insurance.authorizations.find(a=>a.id===renewal.id)
+ assert.deepEqual([reserved.reserved_visits,reserved.remaining_visits],[1,3])
  assert.equal(h.outboundRequests.filter(r=>!r.origin.includes('resend')).length,0)
  assert.equal(h.mail.filter(m=>m.attachments?.length).length,0)
 }

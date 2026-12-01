@@ -40,6 +40,10 @@ export async function caseList(env: Bindings, who: Actor) {
     const referralStage = stages.get(r.id as string)!
     const authorizationRequests = await authorizationRequestsFor(env.DB, who, c.client.id, r.id)
     const reauthorizationPreparation = referralStage.stage === 'discharged' ? null : await reauthorizationPreparationFor(env.DB, who, r)
+    const authorization = c.stages.find(stage => stage.id === 'authorization')
+    if(authorization && authorization.state !== 'done' && reauthorizationPreparation){
+      authorization.next = { text: 'Open reauthorization', href: '#reauthorization-' + r.id }
+    }
     return { ...c, referralStage, authorizationRequests, reauthorizationPreparation, provider: r.npi_source === 'nppes' ? providers.get(r.referring_npi as string) ?? null : null }
   }))
   await commit(env.DB, who, [...new Set(referrals.map(r => r.client_id as string))].map(clientId => audit(env.DB, who, 'case.list_read', clientId)))

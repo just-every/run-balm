@@ -75,8 +75,8 @@ function openForm(s: any) {
     + field('referringNpi', 'Referring provider NPI', '', 'text', 'inputmode="numeric" maxlength="10" pattern="[0-9]{10}"')
     + '<p class="help">Balm looks the NPI up in the NPPES registry and keeps the registry’s name for the provider; only the NPI is sent.</p>' + check('npiByHand', 'Record the NPI by hand without checking NPPES (it stays labelled not checked)', '')
     + field('episodeTitle', 'Start its episode of care now (title, optional)', '', 'text', 'maxlength="120" placeholder="Right knee"') + field('diagnosis', 'Diagnosis (ICD-10 and words)', '', 'text', 'maxlength="200" placeholder="M23.611 · right knee ACL"')
-    + textarea('reason', 'What was ordered', '', 'maxlength="2000"') + field('authorizationEmail', 'Where this payer takes authorization requests (email)', '', 'email', 'maxlength="254"')
-    + '<p class="help">The case follows the patient’s visits from this date on. Authorization requests go to the address above only after a person approves them.</p>', 'Open case')}</details>`)
+    + textarea('reason', 'What was ordered', '', 'maxlength="2000"') + field('authorizationEmail', 'Payer authorization email (cases without an episode)', '', 'email', 'maxlength="254"')
+    + '<p class="help">The case follows the patient’s visits from this date on. Start an episode to prepare and record payer reauthorization on the case.</p>', 'Open case')}</details>`)
 }
 
 export function casesPage(s: any) {

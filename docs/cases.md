@@ -2,7 +2,7 @@ The case agent follows each referral from authorization to paid claim. Open **Ca
 
 ## Open a case
 
-A case starts from a referral. In **Cases**, open **New referral** and choose the patient, the insurance policy the case bills (or self-pay), the date the referral arrived, the referring provider and their NPI, the diagnosis and what was ordered. Add the address this payer takes authorization requests at: Balm sends a request there only after a person approves it.
+A case starts from a referral. In **Cases**, open **New referral** and choose the patient, the insurance policy the case bills (or self-pay), the date the referral arrived, the referring provider and their NPI, the diagnosis and what was ordered. For an insured case, start its episode of care so the progress note and plan of care can be filed to the case.
 
 The case covers the patient’s visits from the referral date until their next referral.
 
@@ -31,12 +31,18 @@ The top line of each case is the first stage that stalled, or else the furthest 
 The agent lines up these steps when the records call for them, each with the records it used:
 
 - **Re-verify eligibility** when coverage was never checked, is older than 30 days, or the last response was not active. Approving prepares the 270 inquiry for the next visit (and sends it through the clearinghouse adapter when one is set up).
-- **Request more authorized visits** when 2 or fewer are left, the authorization ends within 14 days, or a claim was denied for a missing authorization (CARC 197). Approving emails the request to the case’s authorization contact with the latest signed note attached as a PDF, a progress report first. Because it carries a signed note, only the owner approves this request or drafts its wording.
+- **Request more authorized visits** when 2 or fewer are left, the authorization ends within 14 days, or a claim was denied for a missing authorization (CARC 197). Use **Reauthorization** for cases with an episode of care. For older referrals without episode filing, the owner can approve an email to the case’s authorization contact with its supporting signed note attached.
 - **Send the claim** for an attended visit with a signed note and an approved invoice. Approving prepares and scrubs the claim and puts it in its own 837P batch (sent through the adapter when one is set up).
 - **Fix and resubmit a denial**, with the payer’s reason and what to do. A missing-authorization denial waits until the payer’s authorization is recorded. Approving prepares the corrected claim and batches it.
 - **Send a patient statement** once the payer has paid and the patient owes a balance, at most every 14 days. Approving emails the patient a private link to their statement.
 
 Nothing is sent until a person at the desk ticks **I reviewed this step and the records it cites** and approves. Balm keeps every approval with who approved it, when, the records cited and the exact wording sent. If the records change after the page was opened, the approval is refused and the step is shown again. An agent key cannot approve.
+
+## Record a reauthorization
+
+In **Cases**, open **Reauthorization** for the insured referral. The owner or biller can prepare a fixed PDF from a signed progress note with recorded outcome scores and the plan of care signed by the same therapist in that episode.
+
+The owner opens **Review exact reauthorization packet PDF** and approves its release. The biller downloads the approved copy within seven days, submits it in Availity or the payer’s portal, and records the date and submission reference on the case. When the payer responds, record the decision and its source in the same case. An approval creates one authorization with the dates, allowance and booking rules you recorded. A denial is kept in the case history.
 
 ## Wording with your AI key
 

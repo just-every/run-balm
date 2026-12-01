@@ -11,8 +11,8 @@ const ITEMS: { date: string; title: ReactNode; lines: Line[] }[] = [
   ] },
   { date: 'Apr 7', title: <>3 visits left on the authorization, 7 in the plan</>, lines: [
     { icon: 'doc', tone: 'sky', text: <>Re-auth drafted from progress note · flexion <span className="keep">0–118°</span>, LEFS 58/80</>, cite: 'Progress note · Apr 7' },
-    { icon: 'user', tone: 'lilac', text: <>Progress note signed · {therapist}</>, avatar: 'SL' },
-    { icon: 'send', tone: 'sage', text: <>Sent via Availity · Apr 7 · Maria G., billing</> },
+    { icon: 'user', tone: 'lilac', text: <>Progress note signed · {therapist} · packet reviewed by owner</>, avatar: 'SL' },
+    { icon: 'send', tone: 'sage', text: <>Availity submission recorded · Apr 7 · Maria G., billing</> },
     { icon: 'shieldCheck', tone: 'sage', text: <>Aetna approved 4 visits · Apr 13</>, done: true },
   ] },
   { date: 'Mar 24', title: <>$86.40 split in two · first $43.20 paid by text</>, lines: [
@@ -21,12 +21,11 @@ const ITEMS: { date: string; title: ReactNode; lines: Line[] }[] = [
   ] },
 ]
 
-/** 06: the case agent's log on Ana's case, newest first, every entry finished and citing the note it read; a biller
- * pressed Send on each (CONTRACT AGENT-004). */
+/** The case agent's log on Ana's case, newest first. */
 export function CaseAgent() {
   return <Stage id="agent" ground="06">
     <Copy id="agent" eyebrow="The case agent" title={<>The case agent <br />keeps it moving.</>}>
-      It reads every case and does the work: the corrected claim, the re‑authorization, the payment plan, each citing the note. Your biller just presses Send.
+      It follows every case and cites the records behind each next step. For re‑authorization, billing prepares the packet from the signed progress note, the owner reviews it, and billing records the submission and payer decision.
     </Copy>
     <article className="card agent-card">
       <header className="agent-head"><span className="chip-icon tone-sage"><Icon name="sparkle" /></span><h3 className="card-title">Case agent · {patient.name}</h3><p>3 items on this case</p></header>
