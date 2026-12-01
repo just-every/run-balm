@@ -27,5 +27,11 @@ on the client file until staff change or clear it.
 checkout so it can display the saved labels. Keep the archive private and
 follow the usual [backup and restore steps](../README.md#back-up-and-restore).
 
+After checking the changes in the app, stop it with `rer dev --stop` and run
+`pnpm run test:balm` and `pnpm run test:archive`. When the source changes are
+final, refresh the edition source lock with `node scripts/edition-authoring/cli.mjs lock`
+and check it with `node scripts/edition-authoring/cli.mjs check`. Commit the
+adaptation locally before running `rer verify`, which includes a clean-checkout test.
+
 The [Northwind Freight example](../examples/northwind-freight/README.md)
 shows the files, settings and a synthetic walkthrough for one business.

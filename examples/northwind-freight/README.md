@@ -17,13 +17,16 @@ downloads if needed using the [local guide](../../RUN-LOCALLY.md).
   set -e
   cp examples/northwind-freight/customization.json src/balm/customization.json
   git apply examples/northwind-freight/theme.patch
-  mkdir -p -m 700 .rer/answers
-  answers=$(mktemp .rer/answers/northwind.XXXXXX)
-  trap 'rm -f "$answers"' EXIT
-  cp examples/northwind-freight/setup-answers.example.json "$answers"
   rer install
-  rer setup --answers "$answers" --non-interactive
-) && rer dev
+  (
+    mkdir -p -m 700 .rer/answers
+    answers=$(mktemp .rer/answers/northwind.XXXXXX)
+    trap 'rm -f "$answers"' EXIT
+    cp examples/northwind-freight/setup-answers.example.json "$answers"
+    rer setup --answers "$answers" --non-interactive
+  )
+  rer dev
+)
 ```
 
 In a container without a reaping init, prefix `rer setup` with

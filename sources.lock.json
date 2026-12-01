@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/adapt-balm.md": {
-      "sha256": "b27fb4317e42a951e6cd9c963673c6dd862b9b888ba026e8ad9116a82fb97766",
+      "sha256": "c42a43476bd07c4f5b36a6a70727b5cefa33553b5cebd001766ac83c2bf99193",
       "executable": false
     },
     "docs/AGENT-COMMANDS.md": {
@@ -322,7 +322,7 @@
       "executable": false
     },
     "examples/northwind-freight/README.md": {
-      "sha256": "c8ae96246927b506c8239f97f34514e2c6c7adb738d9f48e89b81c7e6e81dc2f",
+      "sha256": "f50bb2953c5812db073683ddc9328fd6c8217233590c68bf65db9c8dac1e7923",
       "executable": false
     },
     "examples/northwind-freight/setup-answers.example.json": {
@@ -7178,7 +7178,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "41910f225d2da32e698f5b510b0c1564b2357dd2a6bbf38657656cbbfdc9612d",
+      "sha256": "72aa6d988957197d5b4653029c27b7d24aab4f5407743f0299d4f9257071df16",
       "executable": false
     },
     "tests/schedule.test.mjs": {
@@ -7222,7 +7222,7 @@
       "executable": false
     },
     "tests/staff-security-browser.mjs": {
-      "sha256": "cb3f5b9ae1120fddf39784fececcefa6bc961ab3b4df9da1f35c2e0c72cfbb55",
+      "sha256": "113056e4a51c2a49faa53412ca844cad64b9c8ca88088cd99c93f6630311fed6",
       "executable": false
     },
     "tests/staff-security-journey.mjs": {
