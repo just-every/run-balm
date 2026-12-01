@@ -796,10 +796,21 @@ test('retail and finance originals, paused entitlements and preparation authorit
 test('prior authorization signed packets and recorded payer decisions survive a public CLI archive round trip',{timeout:240000},async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'balm-authorization-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
  let h
+ const custody=(requestId,authorizationId)=>Promise.all([
+  ['bm_authorization_requests','id',requestId],
+  ['bm_authorization_submissions','request_id',requestId],
+  ['bm_authorization_decisions','request_id',requestId],
+  ['bm_note_releases','id',requestId],
+  ['bm_note_release_approvals','release_id',requestId],
+  ['bm_note_release_revocations','release_id',requestId],
+  ['bm_authorizations','id',authorizationId],
+  ['bm_episode_records','record_id',authorizationId],
+  ['bm_audit','subject_id',requestId],
+ ].map(async ([table,column,key])=>[table,(await h.db.prepare(`SELECT * FROM ${table} WHERE ${column}=? ORDER BY rowid`).bind(key).all()).results]))
  try{
   await checkout(source);await checkout(restored,{migrate:true})
   h=await harness({root:source,migrate:true})
-  const {authorizationRequestFixture,approveAuthorizationRelease}=await import('./authorization-request-journey.mjs'),c=await authorizationRequestFixture(h)
+  const {authorizationRequestFixture,approveAuthorizationRelease,writeProgressNote}=await import('./authorization-request-journey.mjs'),c=await authorizationRequestFixture(h)
   await c.sign()
   const request=await h.cmd('insurance.authorization_request.prepare',c.input)
   const original=(await h.send('/api/balm/insurance/authorization-request/'+request.id,undefined,h.owner)).text
@@ -807,6 +818,21 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   assert.equal((await h.send('/api/balm/insurance/authorization-request/'+request.id,undefined,c.biller.cookie)).status,200)
   await h.cmd('insurance.authorization_request.submit',{...request,channel:'availity',submittedOn:c.today,reference:'synthetic-balm-8',attest:true},c.biller.cookie)
   const result=await h.cmd('insurance.authorization_request.decide',{...c.approval,...request},c.biller.cookie)
+  const progress=await writeProgressNote(h,c)
+  await progress.measure();await progress.sign()
+  const renewal=await h.cmd('insurance.authorization_request.prepare_renewal',progress.sources,c.biller.cookie)
+  await approveAuthorizationRelease(h,renewal,c.patient.id)
+  const renewalPdf='/api/balm/insurance/authorization-request/'+renewal.id
+  const renewalOriginal=await h.mf.dispatchFetch(h.origin+renewalPdf,{headers:{cookie:c.biller.cookie}})
+  assert.equal(renewalOriginal.status,200)
+  const renewalBytes=Buffer.from(await renewalOriginal.arrayBuffer())
+  assert.match(renewalBytes.toString(),/LEFS: 58 points/)
+  await h.cmd('insurance.authorization_request.submit',{...renewal,channel:'payer_portal',submittedOn:c.today,reference:'synthetic-renewal-submission',attest:true},c.biller.cookie)
+  const renewalApproval={...c.approval,...renewal,reference:'synthetic-renewal-decision',number:'synthetic-renewed',startsOn:'2090-01-01',visits:4,cptScope:['97110']}
+  const renewed=await h.cmd('insurance.authorization_request.decide',renewalApproval,c.biller.cookie)
+  await h.cmd('note_release.revoke',{id:renewal.id})
+  const renewalCustody=await custody(renewal.id,renewed.authorizationId)
+  for(const [table,records] of renewalCustody)assert.ok(records.length,table+' has original records')
   const clinicalLetter=await h.cmd('letter.prepare',{noteId:c.input.noteId},c.priya.cookie)
   const deliveredLetter=await h.cmd('letter.deliver',{...clinicalLetter,attest:true},c.priya.cookie)
   const letterSource=await h.mf.dispatchFetch(h.origin+'/api/balm/chart-documents/'+deliveredLetter.documentId,{headers:{cookie:h.owner}})
@@ -819,9 +845,20 @@ test('prior authorization signed packets and recorded payer decisions survive a 
   await command(restored,['import','--input',archive,'--yes','--no-queue'])
   h=await harness({root:restored,...identity})
   const owner=await h.signIn(h.auth.OWNER_EMAIL)
+  assert.deepEqual(await custody(renewal.id,renewed.authorizationId),renewalCustody)
+  const restoredRenewal=await h.mf.dispatchFetch(h.origin+renewalPdf,{headers:{cookie:owner}})
+  assert.equal(restoredRenewal.status,200)
+  assert.deepEqual(Buffer.from(await restoredRenewal.arrayBuffer()),renewalBytes)
+  const restoredBiller=await h.signIn('priorbiller@clinic.example')
+  assert.equal((await h.send(renewalPdf,undefined,restoredBiller)).status,403)
+  const cases=(await h.send('/api/balm/cases',undefined,restoredBiller)).value.cases
+  const restoredRequest=cases.find(r=>r.referral.id===c.referral.id).authorizationRequests.find(r=>r.id===renewal.id)
+  assert.deepEqual([restoredRequest.kind,restoredRequest.status,restoredRequest.submission_reference,restoredRequest.decision_reference,restoredRequest.authorization_id],
+   ['reauthorization','approved','synthetic-renewal-submission','synthetic-renewal-decision',renewed.authorizationId])
+  await h.cmd('insurance.authorization_request.decide',renewalApproval,restoredBiller,409)
   assert.equal((await h.send('/api/balm/insurance/authorization-request/'+request.id,undefined,owner)).text,original)
   const file=(await h.send('/api/balm/clients/'+c.patient.id,undefined,owner)).value
-  const record=file.insurance.authorizationRequests[0]
+  const record=file.insurance.authorizationRequests.find(r=>r.id===request.id)
   assert.deepEqual([record.status,record.channel,record.submission_reference,record.decision_reference,record.authorization_id],['approved','availity','synthetic-balm-8','synthetic-balm-5',result.authorizationId])
   assert.equal(file.insurance.authorizations.find(a=>a.id===result.authorizationId).remaining_visits,1)
   const letterRestored=await h.mf.dispatchFetch(h.origin+'/api/balm/chart-documents/'+deliveredLetter.documentId,{headers:{cookie:owner}})

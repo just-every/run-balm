@@ -126,6 +126,16 @@ export async function authorizationRequestJourney(h){
  return {...c,request,denied,authorization,original:original.text}
 }
 
+export async function writeProgressNote(h,c){
+ const visit=await pastVisit(h,c.patient.id,c.priya,c.service.id,h.owner,2,{episodeId:c.referral.episodeId,acknowledgeInsurance:true})
+ await h.cmd('appointment.attend',{id:visit})
+ const template=await h.cmd('template.save',{baseKey:'pt.progress',title:'Knee therapy progress',bodyRegion:'Lower extremity',customFields:[]})
+ const progress=await h.cmd('note.write',{clientId:c.patient.id,appointmentId:visit,template:template.id,...chartFixture('progress')},c.priya.cookie)
+ const measure=()=>h.cmd('note.measure',{noteId:progress.id,kind:'score',name:'LEFS',value:'58',unit:'points'},c.priya.cookie)
+ const sign=()=>h.cmd('note.sign',{id:progress.id,revision:1,signature:'Priya Shah',attest:true},c.priya.cookie)
+ return {progress,sources:{...c.input,noteId:progress.id},template,measure,sign}
+}
+
 export async function reauthorizationJourney(h){
  const c=await authorizationRequestFixture(h)
  await c.sign()
@@ -137,15 +147,11 @@ export async function reauthorizationJourney(h){
  await h.cmd('insurance.authorization.save',{policyId:c.policy.id,episodeId:c.referral.episodeId,number:'SYNTHETIC-ORIGINAL',startsOn:'2000-01-01',endsOn:'2099-12-31',visits:3})
  const another=await h.cmd('case.open',{clientId:c.patient.id,policyId:c.policy.id,receivedOn:'2000-02-01',referringFirst:'Other',referringLast:'Physician',episodeTitle:'Separate plan'})
  const unfiled=await h.cmd('case.open',{clientId:c.patient.id,policyId:c.policy.id,receivedOn:'2000-03-01',referringFirst:'Legacy',referringLast:'Physician'})
- const visit=await pastVisit(h,c.patient.id,c.priya,c.service.id,h.owner,2,{episodeId:c.referral.episodeId,acknowledgeInsurance:true})
- await h.cmd('appointment.attend',{id:visit})
- const template=await h.cmd('template.save',{baseKey:'pt.progress',title:'Knee therapy progress',bodyRegion:'Lower extremity',customFields:[]})
- const progress=await h.cmd('note.write',{clientId:c.patient.id,appointmentId:visit,template:template.id,...chartFixture('progress')},c.priya.cookie)
- const sources={...c.input,noteId:progress.id}
+ const {progress,sources,template,measure,sign}=await writeProgressNote(h,c)
  await h.cmd(command+'prepare_renewal',c.input,c.biller.cookie,409)
- await h.cmd('note.measure',{noteId:progress.id,kind:'score',name:'LEFS',value:'58',unit:'points'},c.priya.cookie)
+ await measure()
  await h.cmd(command+'prepare_renewal',sources,c.biller.cookie,409)
- await h.cmd('note.sign',{id:progress.id,revision:1,signature:'Priya Shah',attest:true},c.priya.cookie)
+ await sign()
  await h.cmd(command+'prepare_renewal',{...sources,referralId:another.id},c.biller.cookie,409)
  await h.cmd(command+'prepare_renewal',sources,c.reception.cookie,403)
  const list=await cases(c.biller.cookie)

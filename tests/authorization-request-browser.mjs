@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
 import {chromium} from '@playwright/test'
 import {harness} from './harness.mjs'
-import {authorizationRequestFixture} from './authorization-request-journey.mjs'
+import {authorizationRequestFixture,writeProgressNote} from './authorization-request-journey.mjs'
 
 const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
 assert.equal(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim(),'')
@@ -95,6 +95,62 @@ try{
    await h.cmd('note_release.revoke',{id:request.id})
    assert.equal((await h.send('/api/balm/insurance/authorization-request/'+request.id,undefined,c.biller.cookie)).status,403)
    console.log('PASS INS-004 native prepare, submission, approval, counted authorization, referral and icon audit at '+width+' head='+head)
+
+   const progress=await writeProgressNote(h,c)
+   await progress.measure();await progress.sign()
+   const renewalSection='#reauthorization-'+c.referral.id
+   const onCase=()=>page.goto(h.origin+'/app/cases'+renewalSection)
+   await cookie(c.biller.cookie);await onCase()
+   const panel=page.locator(renewalSection)
+   await panel.getByText('Prepare a reauthorization packet',{exact:true}).click()
+   await panel.getByLabel('Signed plan of care').selectOption(c.plan.id)
+   await capture('INS-004-renewal-prepare',renewalSection)
+   await panel.getByRole('button',{name:'Prepare reauthorization packet',exact:true}).click()
+   const renewal=(await h.send('/api/balm/cases',undefined,c.biller.cookie)).value.cases
+    .find(x=>x.referral.id===c.referral.id).authorizationRequests.find(x=>x.kind==='reauthorization')
+   const record=panel.locator('#authorization-request-'+renewal.id)
+   assert.equal(await record.getByRole('link',{name:'Download approved reauthorization packet'}).count(),0)
+   await cookie(h.owner);await onCase()
+   const [review] = await Promise.all([
+    page.waitForEvent('download'),
+    record.getByRole('link',{name:'Review exact reauthorization packet PDF'}).click(),
+   ])
+   const reviewed=await readFile(await review.path())
+   assert.match(reviewed.toString(),/LEFS: 58 points/)
+   const reviewForm=record.locator('form[action*="note_release.approve"]')
+   await reviewForm.locator('[name=attest]').check()
+   await capture('INS-004-renewal-release',renewalSection)
+   await reviewForm.getByRole('button',{name:'Approve packet release'}).click()
+   await cookie(c.biller.cookie);await onCase()
+   const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    record.getByRole('link',{name:'Download approved reauthorization packet'}).click(),
+   ])
+   assert.deepEqual(await readFile(await download.path()),reviewed)
+   await record.getByText('Record external submission',{exact:true}).click()
+   const renewalSubmit=record.locator('form[action*="insurance.authorization_request.submit"]')
+   await renewalSubmit.locator('[name=channel]').selectOption('availity')
+   await renewalSubmit.locator('[name=submittedOn]').fill(c.today)
+   await renewalSubmit.locator('[name=reference]').fill('synthetic-renewal-submission')
+   await renewalSubmit.locator('[name=attest]').check()
+   await renewalSubmit.getByRole('button',{name:'Record submission',exact:true}).click()
+   await record.getByText('Record payer approval',{exact:true}).click()
+   const renewalApproval=record.locator('form[action*="insurance.authorization_request.decide"]').filter({has:page.locator('[name=decision][value=approved]')})
+   for(const [name,value] of Object.entries({number:'synthetic-renewed',startsOn:'2090-01-01',endsOn:'2099-12-31',visits:'4',cptCodes:'97110',decidedOn:c.today,reference:'synthetic-renewal-decision',reason:'Written approval for four additional visits'}))await renewalApproval.locator('[name='+name+']').fill(value)
+   await renewalApproval.locator('[name=attest]').check()
+   await capture('INS-004-renewal-record-approval',renewalSection)
+   await renewalApproval.getByRole('button',{name:'Record approval and create authorization'}).click()
+   assert.match(await record.innerText(),/Decision recorded: approved/)
+   await record.getByRole('link',{name:'Open authorization created from this decision'}).click()
+   const renewalAuthorization=page.locator(new URL(page.url()).hash)
+   assert.match(await renewalAuthorization.innerText(),/4 of 4 visits/)
+   await cookie(h.owner);await onCase()
+   await record.getByRole('button',{name:'Revoke packet release'}).click()
+   await cookie(c.biller.cookie);await onCase()
+   assert.match(await record.innerText(),/Packet release revoked/)
+   assert.equal(await record.getByRole('link',{name:'Download approved reauthorization packet'}).count(),0)
+   await capture('INS-004-renewal-recorded',renewalSection)
+   console.log('PASS INS-004 case reauthorization, identical downloads, payer approval and revocation at '+width+' head='+head)
   }finally{await context?.close();await h.close()}
  }
 }finally{await browser.close()}
