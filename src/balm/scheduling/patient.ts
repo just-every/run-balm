@@ -2,6 +2,7 @@ import { hostDateAt } from '../availability/timezone'
 import type { Bindings } from '../../auth.server'
 import { openSlots, patientPlacement, placementGuards, resourceBusy } from '../domain/booking'
 import { audit, commit, DomainError, guard, insist, now, one, sha256, stmt, text, type Data } from '../domain/model'
+import { prepareFreedSlot } from '../domain/waitlist'
 import { liveVisitLink, visitReplyView } from '../reminders/replies'
 import { getVisitPolicy } from './policy'
 import { checkSelfService, selfServiceRules, selfServiceSnapshot } from './self-service-policy'
@@ -60,6 +61,7 @@ export async function moveOwnAppointment(db: D1Database, clientId: string, input
   const eligibility = await checkSelfService(db, { clientId, practitionerId: a.practitioner_id, serviceId: a.service_id, startAt: input.start, excludeAppointmentId: a.id })
   const placement = await patientPlacement(db, a, input)
   insist(placement.startAt >= threshold, 'new_time_inside_cancellation_notice', 409)
+  const queue = await prepareFreedSlot(db, a, { startAt: placement.startAt, practitionerId: a.practitioner_id, roomId: a.room_id })
   await commit(db, null, [
     ...authority, unchanged, ...eligibility.guards,
     guard(db, 'EXISTS(SELECT 1 FROM bm_settings WHERE id=1 AND cancellation_notice_hours=?)', policy.noticeHours),
@@ -67,7 +69,8 @@ export async function moveOwnAppointment(db: D1Database, clientId: string, input
     guard(db, "julianday(?)>=julianday('now')+?/24.0 AND julianday(?)>=julianday('now')+?/24.0", a.start_at, policy.noticeHours, placement.startAt, policy.noticeHours),
     ...await placementGuards(db, { practitionerId: a.practitioner_id, serviceId: a.service_id, roomId: a.room_id, equipmentId: a.equipment_id, ...placement, except: a.id }),
     stmt(db, "UPDATE bm_appointments SET start_at=?,end_at=?,patient_response='confirmed',patient_response_at=?,version=version+1 WHERE id=?", placement.startAt, placement.endAt, now(), a.id),
+    ...(queue?.statements ?? []),
     audit(db, who, 'appointment.moved', clientId, a.id, `${a.start_at} -> ${placement.startAt}`),
   ])
-  return { id: a.id, ...placement }
+  return { id: a.id, ...placement, offerId: queue?.offerId }
 }

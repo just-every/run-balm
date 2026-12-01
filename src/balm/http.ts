@@ -27,7 +27,7 @@ import { biller, manager, locationState, locationWrite, roleCommand, roleRead } 
 import { audit, commit } from './domain/model'
 import { takeAddressRate, takeEmailRate, takePatientRate } from './public-rates'
 import { saveBookingEmbed } from './domain/clinic'
-import { freedVisitOffers, patientChangedNotice } from './scheduling/patient-effects'
+import { freedVisitOffers, movedVisitNotice, patientCancelledNotice } from './scheduling/patient-effects'
 import { retentionClient, retentionState, saveRetention, holdRecords, previewDestruction, destroyRecords } from './retention'
 import { patientVisitSlots, movePatientAppointment, cancelPatientAppointment } from './scheduling/patient'
 import { confirmVisitFee, visitFees } from './scheduling/fees'
@@ -275,10 +275,11 @@ async function execute(request: Request, env: Bindings, who: Actor, name: string
       : result.intake === 'past' ? 'not_sent' : await sendBooked(env, clientId, result.startAt, booked.length, booked)
     if (result.intake !== 'ask') delete result.token
   }
-  if (name === 'appointment.move' || name === 'series.move_rest') {
-    const changed = name === 'appointment.move' ? [result.id] : result.appointmentIds
-    result.mail = await sendVisitChange(env, changed, 'moved')
+  if (name === 'appointment.move') {
+    const { offerId, ...moved } = result
+    return { ...moved, ...await movedVisitNotice(env, moved.id, offerId) }
   }
+  if (name === 'series.move_rest') result.mail = await sendVisitChange(env, result.appointmentIds, 'moved')
   if (name === 'appointment.cancel' || name === 'series.cancel_rest') {
     const canceled: string[] = name === 'appointment.cancel' ? [result.id] : result.cancelled
     result.mail = await sendCanceled(env, canceled)
@@ -470,12 +471,12 @@ async function publicResponse(request: Request, env: Bindings, path: string): Pr
         const input = kind === 'messages' ? await parseMessageInput(request) : await inputBody(request)
         if (kind === 'visit' && input.action === 'cancel') {
           const cancelled = await cancelPatientAppointment(env, token, input)
-          await patientChangedNotice(env, cancelled.id, 'cancelled')
+          await patientCancelledNotice(env, cancelled.id)
           return redirect('/portal?cancelled=1')
         }
         if (kind === 'visit' && input.action === 'move') {
           const moved = await movePatientAppointment(env, token, input)
-          await sendVisitChange(env, [moved.id], 'moved')
+          await movedVisitNotice(env, moved.id, moved.offerId)
           return redirect('/portal?rescheduled=1')
         }
         if (kind === 'visit') await visitReply(env, token, input)

@@ -248,6 +248,69 @@ test('INTAKE-001 SCHED-005: ordered email holds expire to the next patient, book
 }))
 
 
+test('BALM-002: staff and patient moves refill the old slot through one waitlist offer per move', () => run(async h => {
+  await h.finishSetup()
+  const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])
+  const gym = await h.cmd('room.save', { name: 'Gym' })
+  const studio = await h.cmd('room.save', { name: 'Studio' })
+  const date = brisbane(Date.now() + 4 * 86400_000).slice(0, 10)
+  const email = name => [name.toLowerCase(), 'patient.example'].join('@')
+  const client = firstName => h.cmd('client.save', { firstName, lastName: 'Example', dateOfBirth: '1990-01-01', email: email(firstName) })
+  const patient = await client('Ava'), first = await client('Ben'), second = await client('Cara')
+  const visit = await h.cmd('appointment.book', { clientId: patient.id, serviceId: service.id, practitionerId: priya.id, roomId: gym.id, date, time: '09:00' })
+  const id = visit.appointmentId
+  const wait = (clientId, practitionerId) => h.cmd('waitlist.add', { clientId, practitionerId, serviceId: service.id, latestDate: date })
+  await wait(patient.id, '') // A patient never gets their own former time.
+  await wait(first.id, priya.id)
+  await wait(second.id, sam.id)
+  const offers = () => h.mail.filter(m => m.subject.startsWith('A time opened up'))
+  const assertOffers = async (...recipients) => {
+    assert.deepEqual(offers().map(m => m.to[0]), recipients.map(email))
+    assert.equal((await h.state()).waitlist.offers.length, recipients.length)
+  }
+  const acceptLastOffer = async () => {
+    const link = new URL(offers().at(-1).text.match(/https?:\/\/\S+\/offer\/[\w-]+/)[0]).pathname
+    assert.match((await h.send(link)).text, /Held for you until/)
+    assert.equal((await h.form(link, {})).status, 303)
+    assert.equal((await h.form(link, {})).status, 409)
+  }
+
+  const staffMove = { id, version: 1, practitionerId: sam.id, roomId: studio.id, date, time: '11:00' }
+  await h.cmd('appointment.move', staffMove, priya.cookie, 403)
+  await assertOffers()
+  const moved = await h.cmd('appointment.move', staffMove)
+  await h.cmd('appointment.move', staffMove, h.owner, 409)
+  await assertOffers('Ben')
+  await acceptLastOffer()
+  const bookings = async () => (await h.state()).appointments.filter(a => a.status === 'booked')
+  const bookingAt = async start => (await bookings()).filter(a => a.start_at === start).map(a => [a.client_id, a.practitioner_id, a.room_id])
+  assert.deepEqual(await bookingAt(visit.startAt), [[first.id, priya.id, gym.id]])
+  assert.deepEqual(await bookingAt(moved.startAt), [[patient.id, sam.id, studio.id]])
+
+  const notice = h.mail.findLast(m => m.to.includes(email('Ava')) && m.text.includes('/visit/'))
+  const visitLink = new URL(notice.text.match(/https?:\/\/\S+\/visit\/[\w-]+/)[0]).pathname
+  const noon = new Date(Date.parse(moved.startAt) + 3600_000).toISOString()
+  assert.equal((await h.form(visitLink, { action: 'move', start: new Date(Date.parse(noon) + 60_000).toISOString() })).status, 409)
+  await assertOffers('Ben')
+  assert.equal((await h.form(visitLink, { action: 'move', start: noon })).status, 303)
+  assert.equal((await h.form(visitLink, { action: 'move', start: noon })).status, 404)
+  await assertOffers('Ben', 'Cara')
+  await acceptLastOffer()
+  assert.deepEqual(await bookingAt(moved.startAt), [[second.id, sam.id, studio.id]])
+
+  await wait(second.id, sam.id)
+  const portal = await portalLogin(h, email('Ava'))
+  const portalMove = { name: 'appointment.move', id, start: new Date(Date.parse(noon) + 3600_000).toISOString() }
+  assert.equal((await h.form('/portal/action', portalMove, portal)).status, 303)
+  assert.equal((await h.form('/portal/action', portalMove, portal)).status, 303)
+  await assertOffers('Ben', 'Cara', 'Cara')
+  const state = await h.state()
+  assert.equal(state.waitlist.offers.find(o => o.status === 'open').start_at, noon)
+  assert.equal(state.appointments.find(a => a.id === id).start_at, portalMove.start)
+  await h.cmd('appointment.cancel', { id, reason: 'Patient requested cancellation' })
+  await assertOffers('Ben', 'Cara', 'Cara', 'Cara')
+}))
+
 test('SCHED-009: a private practitioner subscription follows bookings, moves and cancellations, and revokes immediately', () => run(async h => {
   await h.finishSetup()
   const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])

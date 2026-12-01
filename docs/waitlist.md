@@ -14,9 +14,9 @@ On the **Waitlist** page use **Add to the waitlist**, or open the client's file 
 
 The client needs an email address, because offers go by email. One client waits once for the same service and practitioner.
 
-## When a visit is canceled
+## When a visit moves or is canceled
 
-When a booked visit at least two hours ahead is canceled, Balm queues matching clients in the order they joined. Practitioner (or any practitioner), service, dates, preferred weekdays and the entire visit within preferred times must fit. The first eligible client gets an email with a private link and a 15-minute hold. The hold ends no later than one hour before the visit, and protects the practitioner and room from another booking.
+When a cancellation frees a time at least two hours ahead, Balm queues matching clients in the order they joined. The same happens when staff or a patient reschedules a single visit. The offer is for the original time, practitioner and room. Practitioner (or any practitioner), service, dates, preferred weekdays and the entire visit within preferred times must fit. The first eligible client gets an email with a private link and a 15-minute hold. The hold ends no later than one hour before the visit, and protects the practitioner and room from another booking.
 
 - During their hold, the person who selects **Book this time** is booked into the calendar at once, in the same room, and gets the usual confirmation with their intake link. They leave the waitlist.
 - Everyone else queued for that time is emailed that it has been taken, and stays on the waitlist. Their link says the same.

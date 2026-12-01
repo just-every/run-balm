@@ -100,26 +100,35 @@ export async function waitlistFor(db: D1Database, who: Actor) {
 }
 
 export type OfferMail = { offerId: string; entryId: string; expiresAt?: string; email: string; firstName: string; token: string; service: string; practitioner: string; startAt: string }
-/** Snapshot the matching order; only the current recipient receives a capability. */
+/** Prepare the old placement's queue for the same guarded batch as a single-visit move. */
+export async function prepareFreedSlot(db: D1Database, slot: Data, next?: { startAt: string; practitionerId: string; roomId: string | null }) {
+  if (next && next.startAt === slot.start_at && next.practitionerId === slot.practitioner_id && next.roomId === slot.room_id) return null
+  if (Date.parse(slot.start_at) < Date.now() + offerNoticeMinutes * 60_000) return null
+  const zone = (await settings(db)).time_zone
+  const date = hostDateAt(new Date(slot.start_at), zone)
+  const candidates = await rows(db, `SELECT w.*,s.duration_minutes FROM bm_waitlist w JOIN bm_clients c ON c.id=w.client_id JOIN bm_services s ON s.id=w.service_id
+    WHERE w.status='waiting' AND (w.practitioner_id IS NULL OR w.practitioner_id=?) AND w.earliest_date<=? AND w.latest_date>=? AND s.active=1
+    AND c.erased_at IS NULL AND c.email IS NOT NULL AND w.client_id<>? ORDER BY w.created_at,w.rowid`, slot.practitioner_id, date, date, slot.client_id)
+  const fits = candidates.filter(entry => preferencesFit(entry, slot.start_at, entry.duration_minutes, zone, slot.practitioner_id))
+  if (!fits.length) return null
+
+  // One queue per release. The same visit can later free another time, or return here and free it again.
+  const offerId = await sha256(JSON.stringify([slot.id, slot.version]))
+  return { offerId, statements: [
+    stmt(db, "INSERT INTO bm_offers(id,source_appointment_id,practitioner_id,room_id,start_at,status,created_at,ordered) VALUES(?,?,?,?,?,'open',?,1)", offerId, slot.id, slot.practitioner_id, slot.room_id, slot.start_at, now()),
+    ...fits.map((entry, position) => stmt(db, "INSERT INTO bm_offer_recipients(offer_id,entry_id,offer_token_hash,position,delivery) VALUES(?,?,?,?,'queued')", offerId, entry.id, 'queued:' + id(), position)),
+  ] }
+}
+
 export async function offerFreedSlots(db: D1Database, appointmentIds: string[]): Promise<OfferMail[]> {
   if (!appointmentIds.length) return []
-  const zone = (await settings(db)).time_zone, mails: OfferMail[] = []
-  const freed = await rows(db, "SELECT a.*,p.name AS practitioner FROM bm_appointments a JOIN bm_staff p ON p.id=a.practitioner_id WHERE a.id IN (SELECT value FROM json_each(?)) AND a.status='cancelled' AND a.start_at>? ORDER BY a.start_at",
-    JSON.stringify(appointmentIds), new Date(Date.now() + offerNoticeMinutes * 60_000).toISOString())
-  for (const slot of freed) {
-    const date = hostDateAt(new Date(slot.start_at), zone)
-    const candidates = await rows(db, `SELECT w.*,c.email,c.first_name,s.name AS service,s.duration_minutes FROM bm_waitlist w JOIN bm_clients c ON c.id=w.client_id JOIN bm_services s ON s.id=w.service_id
-      WHERE w.status='waiting' AND (w.practitioner_id IS NULL OR w.practitioner_id=?) AND w.earliest_date<=? AND w.latest_date>=? AND s.active=1
-      AND c.erased_at IS NULL AND c.email IS NOT NULL AND w.client_id<>? ORDER BY w.created_at,w.rowid`, slot.practitioner_id, date, date, slot.client_id)
-    const fits = candidates.filter(entry=>preferencesFit(entry,slot.start_at,entry.duration_minutes,zone,slot.practitioner_id))
-    if (!fits.length) continue
-    const offerId = id()
-    await commit(db, null, [
-      guard(db,'NOT EXISTS(SELECT 1 FROM bm_offers WHERE source_appointment_id=?)',slot.id),
-      stmt(db, "INSERT INTO bm_offers(id,source_appointment_id,practitioner_id,room_id,start_at,status,created_at,ordered) VALUES(?,?,?,?,?,'open',?,1)", offerId, slot.id, slot.practitioner_id, slot.room_id, slot.start_at, now()),
-      ...fits.map((entry,i)=>stmt(db,"INSERT INTO bm_offer_recipients(offer_id,entry_id,offer_token_hash,position,delivery) VALUES(?,?,?,?,'queued')",offerId,entry.id,'queued:'+id(),i)),
-    ])
-    mails.push(...await advanceOffers(db,[offerId]))
+  const mails: OfferMail[] = []
+  const cancelled = await rows(db, "SELECT * FROM bm_appointments WHERE id IN (SELECT value FROM json_each(?)) AND status='cancelled' ORDER BY start_at", JSON.stringify(appointmentIds))
+  for (const slot of cancelled) {
+    const queue = await prepareFreedSlot(db, slot)
+    if (!queue) continue
+    await commit(db, null, queue.statements)
+    mails.push(...await advanceOffers(db, [queue.offerId]))
   }
   return mails
 }

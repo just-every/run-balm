@@ -1,4 +1,5 @@
 import { patientCreationFence } from './hosting'
+import { prepareFreedSlot } from './waitlist'
 import { waitlistHoldGuard, waitlistHolds } from '../scheduling/waitlist-holds'
 import type { Bindings } from '../../auth.server'
 import { reserveBooking, bookingHoldGuard } from '../payments/booking-prepayment'
@@ -306,16 +307,19 @@ export async function moveAppointment(db: D1Database, who: Actor, input: Data) {
   insist(!place.problem, place.problem!, 409)
   const medicare = await medicareStatements(db, who, { clientId: row.client_id, practitionerId: target, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), appointmentId: row.id, except: [row.id] }, input.acknowledgeMedicareOverlap)
   const version = input.version === undefined ? row.version : integer(input.version, 'version', 1, Number.MAX_SAFE_INTEGER)
+  insist(version === row.version, 'changed_refresh_and_retry', 409)
   const startAt = place.start!.toISOString(), endAt = place.end!.toISOString()
+  const queue = await prepareFreedSlot(db, row, { startAt, practitionerId: target, roomId })
   await commit(db, who, [
     ...await locationWrite(db,who,row.room_id),...locationGuards,
     guard(db, "EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND status='booked' AND version=?)", row.id, version),
     ...await placementGuards(db, { practitionerId: target, serviceId: row.service_id, roomId, equipmentId, startAt, endAt, except: row.id }),
     stmt(db, 'UPDATE bm_appointments SET practitioner_id=?,room_id=?,equipment_id=?,start_at=?,end_at=?,version=version+1 WHERE id=?', target, roomId, equipmentId, startAt, endAt, row.id),
     ...medicare,
+    ...(queue?.statements ?? []),
     audit(db, who, 'appointment.moved', row.client_id, row.id, `${row.start_at} -> ${startAt}${target !== row.practitioner_id ? ' new practitioner' : ''}${roomId !== row.room_id ? ' new room' : ''}${equipmentId !== row.equipment_id ? ' new equipment' : ''}`),
   ])
-  return { id: row.id, startAt, practitionerId: target, roomId, equipmentId }
+  return { id: row.id, startAt, practitionerId: target, roomId, equipmentId, offerId: queue?.offerId }
 }
 
 /** The appointment row the actor may act on, or a 404 for anyone else. */

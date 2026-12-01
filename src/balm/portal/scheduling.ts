@@ -5,7 +5,7 @@ import { bookOwnAppointment } from '../scheduling/patient-booking'
 import { cancelOwnAppointment } from '../scheduling/patient-cancellation'
 import { eligiblePatientSlots, moveOwnAppointment } from '../scheduling/patient'
 import { getVisitPolicy } from '../scheduling/policy'
-import { patientBookedNotice, patientChangedNotice } from '../scheduling/patient-effects'
+import { patientBookedNotice, movedVisitNotice, patientCancelledNotice } from '../scheduling/patient-effects'
 import { patientActor, portalGuard, type Patient } from './auth'
 
 export async function portalSchedule(env: Bindings, patient: Patient, input: Data, appointmentId?: string) {
@@ -43,10 +43,10 @@ export async function portalAppointmentAction(env: Bindings, patient: Patient, n
   }
   if (name === 'appointment.move') {
     const moved = await moveOwnAppointment(db, patient.clientId, input, authority, patientActor)
-    await patientChangedNotice(env, moved.id, 'moved')
+    await movedVisitNotice(env, moved.id, moved.offerId)
     return { redirect: '/portal/home?rescheduled=1#visits' }
   }
   const cancelled = await cancelOwnAppointment(db, patient.clientId, input, authority, patientActor)
-  await patientChangedNotice(env, cancelled.id, 'cancelled')
+  await patientCancelledNotice(env, cancelled.id)
   return { redirect: '/portal/home?cancelled=1#visits' }
 }
