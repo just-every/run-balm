@@ -66,8 +66,11 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   const sourcePayload = JSON.stringify({ bundle, practitionerId, serviceId }, (key, value) => ['inventory', 'carriedInvoices', 'carriedClaims', 'carriedAuthorizations'].includes(key) && Array.isArray(value) && !value.length ? undefined : value)
   const sourceJson = sourcePayload.length > 200_000 ? JSON.stringify({ version: 2, sha256: await sha256(sourcePayload) }) : sourcePayload
   const previous = await rows<{ id: string; state: string }>(db, 'SELECT id,state FROM bm_movein_jobs WHERE source_json=?', sourceJson)
+  const patientEpoch = bundle.janePatientList?.reviewed
+    ? (await one(db, 'SELECT version FROM bm_retention_epoch WHERE id=1'))!.version
+    : undefined
   const [clients, erased, staff, services] = await Promise.all([
-    rows<{ id: string; first_name: string; last_name: string; date_of_birth: string | null; email: string | null }>(db, 'SELECT id,first_name,last_name,date_of_birth,email FROM bm_clients'), rows(db, 'SELECT identity_hash FROM bm_erasure_journal'),
+    rows<{ id: string; first_name: string; last_name: string; date_of_birth: string | null; email: string | null }>(db, 'SELECT id,first_name,last_name,date_of_birth,email FROM bm_clients' + (patientEpoch === undefined ? '' : ' WHERE erased_at IS NULL ORDER BY id')), rows(db, 'SELECT identity_hash FROM bm_erasure_journal'),
     rows(db, "SELECT id,version,capacity FROM bm_staff WHERE active=1 AND role='practitioner' AND erased_at IS NULL AND id=?", practitionerId),
     rows(db, 'SELECT id,version,capacity FROM bm_services WHERE active=1 AND id=?', serviceId),
   ])
@@ -116,7 +119,7 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   const mappingDigest = await sha256(JSON.stringify({ fingerprint, migrationReport }))
   const preparation = await one(db, "SELECT actor_email,actor_role FROM bm_audit WHERE action='movein.mapping_prepared' AND subject_id=? AND detail=? ORDER BY sequence DESC LIMIT 1", fingerprint, mappingDigest)
   const requiresAcceptance = mismatches.length > 0 || diagnostics.some(d => !isError(d)) || bundle.unmappedColumns.length > 0 || bundle.unmappedRows.length > 0
-  return { bundle, sourceJson, sourcePayload, timeZone, settingsVersion: settings!.version, provider: bundle.provider, fingerprint, patients, janePatientList: bundle.janePatientList, patientMatches, appointments, carriedInvoices: bundle.carriedInvoices, carriedClaims, authorizationCarry, inventory: bundle.inventory, notes: bundle.notes, balances: bundle.balances, insurance: bundle.insurance,
+  return { bundle, sourceJson, sourcePayload, timeZone, settingsVersion: settings!.version, patientEpoch, provider: bundle.provider, fingerprint, patients, janePatientList: bundle.janePatientList, patientMatches, appointments, carriedInvoices: bundle.carriedInvoices, carriedClaims, authorizationCarry, inventory: bundle.inventory, notes: bundle.notes, balances: bundle.balances, insurance: bundle.insurance,
     practitionerId, serviceId, practitionerVersion: staff[0]?.version, serviceVersion: services[0]?.version,
     counts: { patients: patients.length, appointments: appointments.length, notes: bundle.notes.length, balances: bundle.balances.length, insurance: planned.insurance, invoices: bundle.carriedInvoices.length, authorizations: authorizationCarry.authorizations.length, claims: carriedClaims.length },
     diagnostics, unmappedColumns: bundle.unmappedColumns, unmappedRows: bundle.unmappedRows,

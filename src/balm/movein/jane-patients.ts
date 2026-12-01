@@ -1,7 +1,6 @@
 import type { Bundle, BundleFile, Location } from './formats'
 import { headerKey, layouts } from './formats/columns'
 import type { CsvRow } from './formats/reader'
-import { identityText } from './targets'
 
 export const janePatientFields = {
   firstName: 'First name', lastName: 'Last name', fullName: 'Full name',
@@ -47,29 +46,52 @@ export function janePatientMapping(bundle: Bundle, file: BundleFile, rows: CsvRo
 }
 
 type Patient = Bundle['patients'][number] & { id: string }
-type Client = { id: string; first_name: string; last_name: string; date_of_birth: string | null; email: string | null }
 type Match = Location & { status: 'new' | 'imported' | 'undone' | 'existing' | 'ambiguous'; clientIds?: string[] }
+type Identity = { id: string; name: string; birthDate: string | null; email: string | null }
 
-function identityKeys(first: string, last: string, dob: string | null, email: string | null) {
-  return [identityText(first, last, dob), ...(email ? [JSON.stringify([first.trim().toLowerCase(), last.trim().toLowerCase(), email.trim().toLowerCase()])] : [])]
+function identity(id: string, first: string, last: string, birthDate: string | null, email: string | null): Identity {
+  const normalize = (text: string) => text.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ')
+  return { id, name: JSON.stringify([normalize(first), normalize(last)]), birthDate, email: email?.trim().toLowerCase() || null }
 }
 
-export function janePatientMatches(patients: Patient[], clients: Client[], previous: { state: string } | undefined, diagnostics: Bundle['diagnostics']): Match[] {
-  const source = new Map<string, number>(), destination = new Map<string, Set<string>>()
-  const keys = (p: Patient) => [...identityKeys(p.firstName, p.lastName, p.dateOfBirth, p.email), p.id]
-  for (const p of patients) for (const key of keys(p)) source.set(key, (source.get(key) ?? 0) + 1)
-  for (const c of clients) {
-    for (const key of [...identityKeys(c.first_name, c.last_name, c.date_of_birth, c.email), c.id]) {
-      const found = destination.get(key) ?? new Set()
-      found.add(c.id)
-      destination.set(key, found)
-    }
+function possibleMatch(a: Identity, b: Identity) {
+  const sameBirthDate = a.birthDate !== null && a.birthDate === b.birthDate
+  const sameEmail = a.email !== null && a.email === b.email
+  // With the same name and no shared identifier to compare, the row still needs review.
+  return sameBirthDate || sameEmail || ((!a.birthDate || !b.birthDate) && (!a.email || !b.email))
+}
+
+function groupByName(identities: Identity[]) {
+  const groups = new Map<string, Identity[]>()
+  for (const person of identities) {
+    const group = groups.get(person.name)
+    if (group) group.push(person)
+    else groups.set(person.name, [person])
   }
-  return patients.map(p => {
-    const location = { file: p.file, row: p.row }
-    if (previous) return { ...location, status: previous.state === 'undone' ? 'undone' : 'imported' }
-    const matches = new Set(keys(p).flatMap(key => [...(destination.get(key) ?? [])]))
-    const ambiguous = matches.size > 1 || keys(p).some(key => (source.get(key) ?? 0) > 1)
+  return groups
+}
+
+export function janePatientMatches(patients: Patient[], clients: { id: string; first_name: string; last_name: string; date_of_birth: string | null; email: string | null }[], previous: { state: string } | undefined, diagnostics: Bundle['diagnostics']): Match[] {
+  if (previous) return patients.map(({ file, row }) => ({ file, row, status: previous.state === 'undone' ? 'undone' : 'imported' }))
+  const source = patients.map(p => identity(p.id, p.firstName, p.lastName, p.dateOfBirth, p.email))
+  const sourceByName = groupByName(source)
+  const sourceIdCounts = new Map<string, number>()
+  for (const p of source) sourceIdCounts.set(p.id, (sourceIdCounts.get(p.id) ?? 0) + 1)
+  const destination = clients.map(c => identity(c.id, c.first_name, c.last_name, c.date_of_birth, c.email))
+  const destinationByName = groupByName(destination)
+  const destinationIds = new Set(destination.map(c => c.id))
+
+  return patients.map(({ file, row }, index) => {
+    const p = source[index]
+    const location = { file, row }
+    const matches = new Set<string>()
+    if (destinationIds.has(p.id)) matches.add(p.id)
+    for (const c of destinationByName.get(p.name) ?? []) {
+      if (possibleMatch(p, c)) matches.add(c.id)
+      if (matches.size >= 5) break
+    }
+    const ambiguous = matches.size > 1 || (sourceIdCounts.get(p.id) ?? 0) > 1
+      || sourceByName.get(p.name)!.some(other => other !== p && possibleMatch(p, other))
     if (ambiguous || matches.size) diagnostics.push({
       ...location, severity: 'error', code: ambiguous ? 'ambiguous_patient_identity' : 'existing_patient',
       message: ambiguous ? 'More than one row or Balm patient could match this identity. Verify the patient number, name, birth date and email before importing.'

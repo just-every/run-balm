@@ -90,8 +90,8 @@ export function fileField(text: string) {
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(binary)
 }
-export function fileFromField(value: string) {
-  return new TextDecoder().decode(Uint8Array.from(atob(value), c => c.charCodeAt(0)))
+export function fileFromField(value: string, preserveBom = false) {
+  return new TextDecoder('utf-8', { ignoreBOM: preserveBom }).decode(Uint8Array.from(atob(value), c => c.charCodeAt(0)))
 }
 
 /** Form rows carry quoted charges as typed dollars; commands use integer cents. */
