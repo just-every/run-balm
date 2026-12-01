@@ -29,13 +29,12 @@ prefix the setup and dev commands with `python3 scripts/run-with-reaper.py`
 and add `--foreground` to `rer dev`.
 
 1. Open the private owner link. Complete **Staff security** and **Finish
-   setup**, then choose **Eastern time (America/New_York)**.
-2. Under **Clinic → Clinic details**, set **Clinic name** to **Northwind
-   Freight Driver Care**, keep **Online booking** open and save.
-3. Under **Clinic → Hosting and patient mode → Change patient mode**, choose
+   setup**. Enter **Northwind Freight Driver Care** as the **Clinic name**,
+   choose **Eastern (New York)** and select **Save and open the schedule**.
+2. Under **Clinic → Hosting and patient mode → Change patient mode**, choose
    **Demo: synthetic data only**. Record `Northwind example, invented records
    only` as the reason and confirm.
-4. In **Clinic → Services → Add a service**, create **Driver mobility
+3. In **Clinic → Services → Add a service**, create **Driver mobility
    evaluation**, a 45-minute visit at a sample price of **95.00**. Keep
    **Patient self-booking** enabled and set **Minimum booking notice
    (minutes)** to **720**. Under **Staff**, add a practitioner such as

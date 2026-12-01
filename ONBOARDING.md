@@ -43,6 +43,11 @@ are kept private. The branding hook writes application values before the real
 build; the owner-claim step uses the declared owner and setup-token fields.
 Keep setup defaults factual and do not infer owner identity or credentials.
 
+When you edit `rer-setup.json`, run `sha256sum rer-setup.json` and update
+`setup.sha256` in `rer-project.json` with the resulting file hash. Check it
+with `pnpm exec rer check --profile first-party` before refreshing the edition
+source lock.
+
 The adapter exports `install` and `commandAdapter`. The command adapter points
 to the same root manifest and declares the real internal targets: build,
 migrations, Vite development, production preview, verification, owner-account

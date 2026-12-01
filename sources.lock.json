@@ -326,7 +326,7 @@
       "executable": false
     },
     "examples/northwind-freight/README.md": {
-      "sha256": "d45c956c43e787d3c11f56de409a6bd8a0c74ebb73cdead6f4e247d0a1e282ba",
+      "sha256": "244d1cfb53a04795238bc9b1ad3b98b9b6eafa7bd23d3a09fbd38f73c6c21220",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -338,7 +338,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "fed37ee50c97ea135c197930a191e8c40655773c75c39af636a6f66145974011",
+      "sha256": "21ce9e96521aa91a21e68d178747bb5bc5bad63b79dc00528f18f9cefaff7d1d",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -918,7 +918,7 @@
       "executable": false
     },
     "ONBOARDING.md": {
-      "sha256": "21a45909818b0a554a517d10488ce89f75be7bb469b2f248cbd516e15f84861c",
+      "sha256": "721ff783a49f542c1937e3df4cfb35570e8ea6d5a3e33c015f85019d64444389",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -1494,7 +1494,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "3a3db15a06b55de1803c80cb190b90db8f8f86cdba7731412890493e15ec2a4c",
+      "sha256": "be7d6837c612bfd08faf33acc0050ea85e38bbe97af7918f9d9b9db8d0afc275",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1526,7 +1526,7 @@
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "5e0c66a7222f661401afdde89355aa6a563cbebfd0eaea9c2ebfbd02c3bfc644",
+      "sha256": "e5f5db5d9cebc36b43bd57c6802373fca7c8f6c83cfde17837087e70e7513417",
       "executable": false
     },
     "rer-setup.json": {
@@ -3578,11 +3578,11 @@
       "executable": false
     },
     "src/balm/security/screen.ts": {
-      "sha256": "2a3f443e15faf02689365ba14e1d8d1d53bbda957fdd677e60bc16cb549e5495",
+      "sha256": "3b0197c9ea104a58652a37927d4a861b6296e6b6cf6f9eef57e2a7f5d6122e09",
       "executable": false
     },
     "src/balm/security/second-step.ts": {
-      "sha256": "b700e388ec6741f72850731894bb8c010f1373d8a4345b275327001039cb1e5b",
+      "sha256": "8cf6cb8a2f3f94545c97af3384493ffad6473c6c12274ecd13c21a72bf9faee3",
       "executable": false
     },
     "src/balm/sms/index.ts": {
