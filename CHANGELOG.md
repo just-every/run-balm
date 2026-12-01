@@ -4,6 +4,7 @@
 
 - The clinic and patient shells use the setup name in browser titles. Longer names wrap in the navigation.
 - Pin rer 0.2.158 (from 0.2.140): `rer setup` then `rer deploy` publishes the setup name with no commit step.
+- The company agent door and Business settings move to Base f2a1828c (rer 0.2.158): a Business token is refused until the Business's first signed policy binds it, and erasing a person retires them from the Business roster. Back up first; migration `0143_business_retired.sql` adds the `bs_retired` table only.
 
 ## 0.2.1 (29 Nov 2026)
 

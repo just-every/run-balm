@@ -1,3 +1,4 @@
+import { businessRunning } from './business-state.ts'
 import { verifyJws } from './credentials.ts'
 import { error, json } from './errors.ts'
 import type { AuditRow } from './audit.ts'
@@ -65,7 +66,7 @@ export async function relayDecisions(rt: Runtime, request: Request): Promise<Res
     !Number.isSafeInteger(value.limit) || Number(value.limit) < 1 || Number(value.limit) > 200 ||
     !Number.isSafeInteger(value.iat) || !Number.isSafeInteger(value.exp) || !Number.isFinite(seconds) ||
     Number(value.iat) > seconds + 30 || Number(value.exp) <= seconds || Number(value.exp) <= Number(value.iat) || Number(value.exp) - Number(value.iat) > 60) return error('relay_unauthenticated', 401)
-  if (await rt.options.people.businessStopped?.()) return new Response(null, { status: 404 })
+  if (!await businessRunning(rt.options.people)) return new Response(null, { status: 404 })
   // One snapshot and one indexed feed range read, including empty pages and the
   // current pairing. Join only public state from approvals and reviews.
   const records = (await db.prepare(`SELECT context.business,head.head,feed.sequence,a.row,
@@ -81,7 +82,10 @@ export async function relayDecisions(rt: Runtime, request: Request): Promise<Res
   const head = records[0]!.head, decisions: ReturnType<typeof project>[] = []
   let cursor = Number(value.after), decisionBytes = 0
   for (const record of records) {
-    if (record.sequence === null || record.row === null) continue
+    if (record.sequence === null) continue
+    // A relay row whose audit row is gone (a restore that archived the audit) has nothing to serve but was
+    // scanned: pass it, or a page of them leaves the cursor still and `more` true forever.
+    if (record.row === null) { cursor = record.sequence; continue }
     const decision = project(record, now)
     const bytes = encoder.encode(JSON.stringify(decision)).byteLength
     // An empty envelope includes the brackets; each preceding decision adds one
