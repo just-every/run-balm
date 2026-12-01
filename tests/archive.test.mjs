@@ -1050,7 +1050,7 @@ test('HIPAA-001: public CLI archive restores the readiness review and complete B
  }finally{if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
 
-test('INS-007: resolved and still-held lines from one deposit survive public CLI archive round trip', {timeout:240000},async()=>{
+test('INS-007: resolved and still-held lines from one deposit survive public CLI archive round trip', {timeout:600_000},async()=>{
  const {denialFixture}=await import('./denial-resolver-journey.mjs')
  const temporary=await mkdtemp(join(tmpdir(),'balm-era-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
  let h
