@@ -140,6 +140,7 @@ export async function programPdf(db:D1Database,patient:Patient){
   } else {
    blocks.push({kind:'heading', text:title})
    if (diagram) blocks.push({kind:'illustration', svg:atob(e.image!.split(',')[1])})
+   else if (e.image) lines.push(spanish ? 'Vea la foto del ejercicio en el portal del paciente.' : 'View the instruction photo in your patient portal.')
    blocks.push({kind:'notes', lines:[dosage, ...lines]})
   }
  }

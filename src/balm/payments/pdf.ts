@@ -159,7 +159,9 @@ function serializePdf(pages: string[][]): Uint8Array<ArrayBuffer> {
   body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` + offsets.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
   // Every character above is one byte (literals escape non-ASCII as octal).
-  return Uint8Array.from(body, ch => ch.charCodeAt(0))
+  const bytes = new Uint8Array(body.length)
+  for (let i = 0; i < body.length; i++) bytes[i] = body.charCodeAt(i)
+  return bytes
 }
 
 /** Only native, uncompressed Balm PDFs with the shared two-font resource map. */

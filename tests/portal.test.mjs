@@ -5,6 +5,8 @@ import { inflateSync } from 'node:zlib'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { png } from '@stacksjs/ts-png'
+import { encode as webp } from '@stacksjs/ts-webp'
+import { encode as jpeg } from 'jpeg-js'
 import { harness } from './harness.mjs'
 import { clinic, pastVisit } from './clinic.mjs'
 
@@ -409,10 +411,10 @@ test('PORTAL-002: a note photo appears beside dosage in the patient portal and p
   const rgb=Buffer.from([224,36,19, 13,70,210])
   const photo=png.sync.write({width:2,height:1,data:Buffer.from([224,36,19,255, 13,70,210,255])})
   const dataUrl='data:image/png;base64,'+photo.toString('base64')
-  const upload=async(bytes)=>{
+  const upload=async(bytes,type='png',title='Seated knee extension')=>{
    const body=new FormData()
-   for(const [key,value] of Object.entries({...fields,title:'Seated knee extension',sets:'2',reps:'8',holdSeconds:'3',frequency:'Once daily',instructions:'Sit with your back supported. Straighten your knee in a comfortable range, pause, then slowly lower.'}))body.set(key,value)
-   body.set('exerciseImage',new File([bytes],'knee-instruction.png',{type:'image/png'}))
+   for(const [key,value] of Object.entries({...fields,title,sets:'2',reps:'8',holdSeconds:'3',frequency:'Once daily',instructions:'Sit with your back supported. Straighten your knee in a comfortable range, pause, then slowly lower.'}))body.set(key,value)
+   body.set('exerciseImage',new File([bytes],'knee-instruction.'+type,{type:'image/'+type}))
    const encoded=new Request(h.origin+action,{method:'POST',body})
    return h.mf.dispatchFetch(h.origin+action,{method:'POST',headers:{origin:h.origin,cookie:priya.cookie,'content-type':encoded.headers.get('content-type')},body:new Uint8Array(await encoded.arrayBuffer()),redirect:'manual'})
   }
@@ -461,8 +463,30 @@ test('PORTAL-002: a note photo appears beside dosage in the patient portal and p
    await mkdir(process.env.BALM_RECORD_EXPORT,{recursive:true})
    await writeFile(process.env.BALM_RECORD_EXPORT+'/note-photo.pdf',Buffer.from(await printed.arrayBuffer()))
   }
-  await viewportProof(h,[{name:'program-pain-log',path:'/portal/home',cookie,selector:'#program'},
+  await viewportProof(h,[{name:'program-pain-log',path:'/portal/home',cookie,selector:'#program',interact:async({page})=>{
+   assert.equal(await page.locator('#program .exercise-row img').evaluate(img=>img.complete&&img.naturalWidth===2&&img.naturalHeight===1),true)
+  }},
+   {name:'note-program-photo',path:chartPath,cookie:priya.cookie,openSelector:'#note-'+note.id+' summary:text-is("Assign an exercise from this note")',selector:'#note-'+note.id+' input[name="exerciseImage"]'},
    {name:'note-program-adherence',path:'/app/clients/'+patient.id,cookie:priya.cookie,selector:'#note-'+next.id}])
+  const jpegBytes=jpeg({width:2,height:1,data:Buffer.from([0,0,0,255, 255,255,255,255])}).data
+  // EXIF orientation 6 tells a viewer to rotate the two horizontal pixels clockwise.
+  const exif=Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000','hex')
+  const jpegPhoto=Buffer.concat([jpegBytes.subarray(0,2),exif,jpegBytes.subarray(2)])
+  const webpPhoto=webp({width:2,height:1,data:new Uint8Array([224,36,19,255, 13,70,210,0])})
+  for(const [bytes,type,title] of [[jpegPhoto,'jpeg','Portrait JPEG demonstration'],[webpPhoto,'webp','Transparent WebP demonstration']]){
+   const response=await upload(bytes,type,title)
+   assert.equal(response.status,303,await response.text())
+  }
+  const multiPhotoPdf=await h.send('/portal/program.pdf',undefined,cookie)
+  assert.equal(multiPhotoPdf.status,200)
+  const photos=[...multiPhotoPdf.text.matchAll(/BI \/W (\d+) \/H (\d+) [^\n]+ ID\n([a-f\d\n]+)>\nEI\nQ/g)]
+  assert.equal(photos.length,3)
+  const portrait=photos.find(([,width,height])=>width==='1'&&height==='2')
+  assert.ok(portrait,'the camera portrait is upright in the handout')
+  const portraitPixels=inflateSync(Buffer.from(portrait[3].replaceAll('\n',''),'hex'))
+  assert.ok(portraitPixels[0]<30&&portraitPixels[3]>225)
+  assert.ok(photos.some(([,width,height,hex])=>width==='2'&&height==='1'
+   &&inflateSync(Buffer.from(hex.replaceAll('\n',''),'hex')).equals(Buffer.from([224,36,19,255,255,255]))))
  }finally{await h.close()}
 })
 

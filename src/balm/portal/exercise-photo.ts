@@ -45,7 +45,8 @@ export function decodeExercisePhoto(url: string) {
     checkSize(info.width, info.height)
     return { ...webp(bytes), orientation: 1 }
   }
-  const image = jpeg(bytes, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: MAX_PIXELS / 1_000_000, maxMemoryUsageInMB: 48 })
+  // Full-chroma JPEGs use more working memory than subsampled camera photos.
+  const image = jpeg(bytes, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: MAX_PIXELS / 1_000_000, maxMemoryUsageInMB: 96 })
   return { ...image, orientation: orientation((image as typeof image & { exifBuffer?: Uint8Array }).exifBuffer) }
 }
 

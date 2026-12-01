@@ -3,7 +3,7 @@ import { empty, entry, field, form, h, hidden, panel, select, stamp, textarea } 
 function exerciseAssignment(path: string, fields: string, button: string) {
   return `<form method="post" enctype="multipart/form-data" action="/app/action?name=exercise.assign&amp;returnTo=${encodeURIComponent(path)}">
     ${fields}
-    <label>Instruction photo (optional, PNG, JPEG or WebP, up to 1 MB and 4 megapixels)<input type="file" name="exerciseImage" accept="image/png,image/jpeg,image/webp"></label>
+    <label>Instruction photo (optional, PNG, JPEG or still WebP, up to 1 MB and 4 megapixels)<input type="file" name="exerciseImage" accept="image/png,image/jpeg,image/webp"></label>
     <button type="submit">${h(button)}</button></form>`
 }
 
