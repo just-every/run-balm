@@ -120,5 +120,5 @@ export async function bookingPrepaymentJourney(h,stripe,hooks={}){
  const intake=await h.send(opened.location)
  assert.match(intake.text,/¿Cuál es el motivo de su consulta\?/)
  assert.equal((await h.db.prepare('SELECT portal_language FROM bm_clients WHERE id=?').bind(client.id).first()).portal_language,'en')
- return {client,service,priya,reservation,paid,receipt,cookie,foreign,foreignCookie,fullRow}
+ return {client,service,priya,reservation,paid,receipt,cookie,foreign,foreignCookie,fullRow,spanishIntakePath:opened.location}
 }

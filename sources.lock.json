@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ccbbb37b6c51e348cc9999a0dc9cc6f28d3ff34202850a0f18689f187d3e5d4b",
+      "sha256": "9b5da66f6a3d763849293a9b38488ba60fc5512f654c89473e351145dc30c89c",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2543794735d78e97de23b0621158b00b6c8762073329c9ca3e70ff2292688d53",
+      "sha256": "952630a5027451e384ee852c2d7738d1838819416bc9f24d71d445a9f1b61f6c",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "c277abdc3718ee25298e1dc3a430ff301bb262f685a87dbcde871f2f9090674c",
+      "sha256": "d525546903e494c8c102df7ab88b3ad35c58b2ee0eea8f09a061e2ef6058f8ad",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -6674,7 +6674,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "c424d71e262808fd8face5fd7a85db2762f5bf55213daa9ab5748e4005a77491",
+      "sha256": "fdc50b62c61497d52275496955818aff5d952a700d12660cef442c1a35b9b59a",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -6698,7 +6698,7 @@
       "executable": false
     },
     "tests/booking-prepayment-journey.mjs": {
-      "sha256": "c8157c18dd94cf79a1f208913ecc50b380dbcf8d9de37ab35210f733efa25d28",
+      "sha256": "0372c1c3978f24e6c136e0c096a32ca22bab3948707e3a184a90039bdf18b064",
       "executable": false
     },
     "tests/card-payments-browser.mjs": {

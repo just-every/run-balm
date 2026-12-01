@@ -95,8 +95,8 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const delivery=await h.mf.dispatchFetch(h.origin+'/api/balm/mail/events/resend',{method:'POST',body:event,headers:{'svix-id':eventId,'svix-timestamp':timestamp,'svix-signature':'v1,'+signature}})
     assert.equal(delivery.status,200)
     const token=booked.location.match(/\/intake\/([\w-]+)/)[1]
-    const intakePath='/intake/'+token+'?lang=es',intakePage=await h.send(intakePath)
-    assert.equal((await h.form(intakePath,{formId:'intake-v1',q_reason:'Restored ankle sprain',q_emergency:'Kim 0400',q_consent:'yes',consentVersion:intakePage.text.match(/name="consentVersion" value="([^"]+)"/)[1],consentAccepted:'on',signerName:'Maya Lee',signerRelationship:'patient',signatureTyped:'Maya Lee',...insurance})).status,303)
+    const intakePage=await h.send('/intake/'+token)
+    assert.equal((await h.form('/intake/'+token,{formId:'intake-v1',q_reason:'Restored ankle sprain',q_emergency:'Kim 0400',q_consent:'yes',consentVersion:intakePage.text.match(/name="consentVersion" value="([^"]+)"/)[1],consentAccepted:'on',signerName:'Maya Lee',signerRelationship:'patient',signatureTyped:'Maya Lee',...insurance})).status,303)
     const maya=(await h.state()).clients.find(c=>c.first_name==='Maya')
     const retail=await h.cmd('pay.retail.sell',{clientId:maya.id,confirm:true,kind:'gift_card',label:'Archive gift value',amountCents:2500,reference:'synthetic-balm-archive-gift'})
     const retailOriginal=(await h.send(retail.receiptUrl,undefined,h.owner)).text
@@ -185,7 +185,6 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     assert.deepEqual(archiveRows(await readFile(again,'utf8')),archiveRows(bytes))
     const restoredClinic=await harness({root:restored,...identity})
     try {
-      assert.equal((await restoredClinic.db.prepare('SELECT portal_language FROM bm_clients WHERE id=?').bind(maya.id).first()).portal_language,'es','PORTAL-005 intake language survives the CLI archive round trip')
       await assertSignedTie(restoredClinic, tie)
       const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
       assert.equal((await restoredClinic.send('/api/balm/insurance/999/'+syntaxReceipt.id,undefined,retailCookie)).text,syntaxReceipt.body,'public CLI archive restores unchanged 999 bytes')
@@ -1090,7 +1089,15 @@ test('booking prepayments and fixed receipts survive a public CLI archive round 
   const {fakeProviders}=await import('./fakes/stripe.mjs'),stripe=fakeProviders()
   h=await harness({root:source,migrate:true,outbound:stripe.handler})
   const {bookingPrepaymentJourney}=await import('./booking-prepayment-journey.mjs')
-  const {paid,receipt,client}=await bookingPrepaymentJourney(h,stripe)
+  const {paid,receipt,client,spanishIntakePath}=await bookingPrepaymentJourney(h,stripe)
+  const intake=await h.send(spanishIntakePath)
+  const signed=await h.form(spanishIntakePath,{
+   formId:'intake-v1',q_reason:'Dolor al caminar',q_emergency:'Ana 312-555-0100',q_consent:'yes',
+   consentVersion:intake.text.match(/name="consentVersion" value="([^"]+)"/)[1],
+   consentAccepted:'on',signerName:'Ava Ng',signerRelationship:'patient',signatureTyped:'Ava Ng',
+  })
+  assert.equal(signed.status,303)
+  assert.match((await h.send(signed.location)).text,/<html lang="es">/)
   const bookingRows=(await h.db.prepare('SELECT * FROM bm_booking_payments ORDER BY id').all()).results
   const originalTokens=(await h.db.prepare('SELECT token_hash FROM bm_booking_payment_tokens').all()).results
   const identity={auth:h.auth,owner:h.owner}
@@ -1107,6 +1114,7 @@ test('booking prepayments and fixed receipts survive a public CLI archive round 
   assert.deepEqual(restoredRows.map(({checkout_url,...r})=>r),bookingRows.map(({checkout_url,...r})=>r))
   assert.ok(restoredRows.every(r=>r.checkout_url===null))
   assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_booking_payment_tokens').first()).n,0)
+  assert.equal((await h.db.prepare('SELECT portal_language FROM bm_clients WHERE id=?').bind(client.id).first()).portal_language,'es','PORTAL-005 intake language survives the CLI archive round trip')
   assert.equal((await h.send('/api/balm/clients/'+client.id,undefined,owner)).value.billing.ledger.paymentsCents,15000)
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
