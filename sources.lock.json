@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5047a78fd2b2179e837a7acb31833a4c211ae62e68fedde320281e5abba6b705",
+      "sha256": "22c6de701b11f4457c4ea2b730bda02ee5b781ca7f43b8ff71fdb27c4a666002",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e60b9d3491bed72110012ffd144f6f5bc6bb38384cb96a8a494047a3e2f7ed45",
+      "sha256": "6dfece9936491e9cea564c5c69c2eef8c78512660142d1882042917de6689706",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "9fcb26438458705323a35a4d1a708ee7d11d27a394562b6390be3e31c95a6fdc",
+      "sha256": "36228d8cbe08397b01df6fb43679bb28631ba51cf944d4f4b985f132da42a81b",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -910,7 +910,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "6e403fe15720f18fc93832eecf8ee37723cdc87ea093f92db4b70f6025d276a2",
+      "sha256": "6b8c45797490508eae6a59c6d42ad5520122227420dd6b2b920d9c6d93a61be2",
       "executable": false
     },
     "packaging.json": {
@@ -918,7 +918,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "0a17573cd023096b3d842a2725038aa8bf3bf36d3c69383cb95532b41104da03",
+      "sha256": "79dfcd6fba8c2ca0e927194a49bdf57182ba318999095741ebe4f1321cfc21ad",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1474,7 +1474,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0cbea3e863866d7cc0bb84b3194151d34a440875d2b635593f9eebb01b2a5f8c",
+      "sha256": "412bb7d6694814e986e64e9e6dd749686937005f789c0deac6c21b4732d82341",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1546,7 +1546,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "0d180459579da3e7100d21fe97e494b8a95ba9d562821d6b19495753b3a99b5c",
+      "sha256": "95f07c98d658552405c8bada6c899598667dfecab5d0ba27aaaee6ecb383a313",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -2758,7 +2758,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "562480b9f37229409ab21d0749231a1c8655e27995977fd81a4d8a10964711a7",
+      "sha256": "ccdc5c9b433718d3a4b848302a6def442d0568829bb47b57f69e9a11424b2d0d",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3266,7 +3266,7 @@
       "executable": false
     },
     "src/balm/payments/pdf.ts": {
-      "sha256": "dccd2004e5301e55c0e5e7f9d5bc3aaa53ff9944bb600e907b637c89b6445fa4",
+      "sha256": "50a0f421a64e130566d81ee71a2c277eeff779c6d288954811727bb7dc6eb5a4",
       "executable": false
     },
     "src/balm/payments/plan-balance.ts": {
@@ -3325,6 +3325,10 @@
       "sha256": "03abcef63ab86d467e84d8a0d44eccb86f4024ddb0dc054cc23ce25e06e04386",
       "executable": false
     },
+    "src/balm/portal/exercise-photo.ts": {
+      "sha256": "65094ba92be0443995009d37ac972a8b10646b5780b034cbb5dfc02dba070ba3",
+      "executable": false
+    },
     "src/balm/portal/guardians.ts": {
       "sha256": "9405bfef5a9b8814aa7614ca348f175866a33fdd48c662442f82f8b4e0869bb4",
       "executable": false
@@ -3362,7 +3366,7 @@
       "executable": false
     },
     "src/balm/portal/programs.ts": {
-      "sha256": "b75dc7b8f1bdcb0545bd7092012c2ae0b12ce97e467791f55d4b176c49c8a0c5",
+      "sha256": "d57baa9efe94a636921d9d8a2c33ca3e2c895f577759ad70864e7dc69e469e8f",
       "executable": false
     },
     "src/balm/portal/record-export.ts": {
@@ -3902,7 +3906,7 @@
       "executable": false
     },
     "src/balm/ui/portal-chart.ts": {
-      "sha256": "29ce170794965c7ad39d6f33f129b6812aa58ad86ab02180ad1966a2b754f905",
+      "sha256": "1a4864aaaf23d0a4edfb192d8a7c0a2f51a862f5bf432d100e13b64206af9abd",
       "executable": false
     },
     "src/balm/ui/portal-content.ts": {
@@ -7098,7 +7102,7 @@
       "executable": false
     },
     "tests/portal.test.mjs": {
-      "sha256": "210ccb529cdfb0106d7844bba501b3685e27d74b66cffe13b66bebbe25aeef4f",
+      "sha256": "7e2291511a1fa11dfcf6a631bc356e9f688384fe940ea3ce8b8588e174db8e54",
       "executable": false
     },
     "tests/readiness-browser.mjs": {

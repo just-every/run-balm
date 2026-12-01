@@ -1,8 +1,10 @@
 import { portalLogin } from './portal-billing.mjs'
 import { viewportProof } from './viewport-proof.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { inflateSync } from 'node:zlib'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { png } from '@stacksjs/ts-png'
 import { harness } from './harness.mjs'
 import { clinic, pastVisit } from './clinic.mjs'
 
@@ -382,7 +384,7 @@ test('SMS portal codes are generic, hash-only, one-use credentials and never aut
 })
 
 
-test('note-linked home programs retain hold dosage, three daily pain sessions and a patient-only printable copy', {timeout:120000},async()=>{
+test('PORTAL-002: a note photo appears beside dosage in the patient portal and printable PDF, with three daily pain sessions', {timeout:120000},async()=>{
  const h=await harness({browserHttps:!!process.env.BALM_UI_SCREENSHOTS})
  try{
   await h.finishSetup()
@@ -394,8 +396,40 @@ test('note-linked home programs retain hold dosage, three daily pain sessions an
   const note=await h.cmd('note.write',{clientId:patient.id,appointmentId:visit,body:'Daily note assigning a home program.'},priya.cookie)
   const foreignNote=await h.cmd('note.write',{clientId:foreign.id,appointmentId:foreignVisit,body:'Another patient note.'},other.cookie)
   await h.cmd('exercise.assign',{clientId:patient.id,noteId:foreignNote.id,title:'Refused',sets:1,reps:'5',instructions:'Must not cross patient boundaries.'},priya.cookie,404)
-  const assignment=await h.cmd('exercise.assign',{clientId:patient.id,noteId:note.id,title:'Seated knee extension',sets:2,reps:'8',holdSeconds:3,frequency:'Once daily',instructions:'Sit with your back supported. Straighten your knee in a comfortable range, pause, then slowly lower.'},priya.cookie)
+  const chartPath='/app/clients/'+patient.id
+  const chart=await h.send(chartPath,undefined,priya.cookie)
+  assert.equal(chart.status,200)
+  const noteForm=chart.text.match(/<summary>Assign an exercise from this note<\/summary>(<form[^>]+>[\s\S]*?<\/form>)/)?.[1]
+  assert.ok(noteForm)
+  assert.match(noteForm,/enctype="multipart\/form-data"/)
+  assert.match(noteForm,/type="file" name="exerciseImage"/)
+  const action=noteForm.match(/action="([^"]+)"/)[1].replaceAll('&amp;','&')
+  const fields=Object.fromEntries([...noteForm.matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(([,name,value])=>[name,value]))
+  assert.deepEqual(fields,{clientId:patient.id,noteId:note.id})
+  const rgb=Buffer.from([224,36,19, 13,70,210])
+  const photo=png.sync.write({width:2,height:1,data:Buffer.from([224,36,19,255, 13,70,210,255])})
+  const dataUrl='data:image/png;base64,'+photo.toString('base64')
+  const upload=async(bytes)=>{
+   const body=new FormData()
+   for(const [key,value] of Object.entries({...fields,title:'Seated knee extension',sets:'2',reps:'8',holdSeconds:'3',frequency:'Once daily',instructions:'Sit with your back supported. Straighten your knee in a comfortable range, pause, then slowly lower.'}))body.set(key,value)
+   body.set('exerciseImage',new File([bytes],'knee-instruction.png',{type:'image/png'}))
+   const encoded=new Request(h.origin+action,{method:'POST',body})
+   return h.mf.dispatchFetch(h.origin+action,{method:'POST',headers:{origin:h.origin,cookie:priya.cookie,'content-type':encoded.headers.get('content-type')},body:new Uint8Array(await encoded.arrayBuffer()),redirect:'manual'})
+  }
+  assert.equal((await upload(photo.subarray(0,24))).status,400)
+  assert.equal((await h.send('/api/balm/clients/'+patient.id,undefined,priya.cookie)).value.homeExercises.length,0)
+  const posted=await upload(photo)
+  assert.equal(posted.status,303,await posted.text())
+  const [assignment]=(await h.send('/api/balm/clients/'+patient.id,undefined,priya.cookie)).value.homeExercises
   const cookie=await portalLogin(h,'program@patient.example'),foreignCookie=await portalLogin(h,'foreign@patient.example')
+  const portal=await h.send('/portal/home',undefined,cookie)
+  const exerciseRow=portal.text.match(/<article class="exercise-row">[\s\S]*?<\/article>/)?.[0]
+  assert.ok(exerciseRow?.includes(`src="${dataUrl}"`))
+  assert.match(exerciseRow,/2 sets × 8 reps · Once daily · Hold 3 seconds/)
+  const foreignPortal=await h.send('/portal/home?clientId='+patient.id,undefined,foreignCookie)
+  assert.equal(foreignPortal.status,200)
+  assert.ok(!foreignPortal.text.includes(dataUrl)&&!foreignPortal.text.includes('Seated knee extension'))
+  assert.equal((await h.form('/portal/action',{name:'exercise.seen',id:assignment.id},foreignCookie)).status,404)
   const today=new Date(Date.now()+10*3600_000).toISOString().slice(0,10)
   for(let offset=2;offset>=0;offset--){
    const day=new Date(Date.parse(today+'T00:00:00Z')-offset*86400_000).toISOString().slice(0,10)
@@ -412,7 +446,21 @@ test('note-linked home programs retain hold dosage, three daily pain sessions an
   assert.match(nextPage,/Home program adherence/);assert.match(nextPage,/3 sessions/)
   const pdf=await h.send('/portal/program.pdf',undefined,cookie)
   assert.equal(pdf.status,200);assert.match(pdf.text,/^%PDF/);assert.match(pdf.text,/Seated knee extension/);assert.match(pdf.text,/hold 3 seconds/)
-  assert.ok(!(await h.send('/portal/program.pdf',undefined,foreignCookie)).text.includes('Seated knee extension'))
+  assert.equal(pdf.headers.get('cache-control'),'no-store')
+  // The PDF paints these exact pixels and the dosage in the same page stream.
+  const inlineImage=pdf.text.match(/BI \/W 2 \/H 1 \/BPC 8 \/CS \/RGB \/F \[\/AHx \/Fl\] ID\n([a-f\d\n]+)>\nEI\nQ/)
+  assert.ok(inlineImage)
+  assert.deepEqual(inflateSync(Buffer.from(inlineImage[1].replaceAll('\n',''),'hex')),rgb)
+  assert.match(pdf.text.slice(inlineImage.index,pdf.text.indexOf('endstream',inlineImage.index)),/hold 3 seconds/)
+  const foreignPdf=await h.send('/portal/program.pdf?clientId='+patient.id+'&id='+assignment.id,undefined,foreignCookie)
+  assert.equal(foreignPdf.status,200)
+  assert.doesNotMatch(foreignPdf.text,/Seated knee extension|\/CS \/RGB/)
+  assert.equal((await h.send('/portal/program.pdf')).status,303)
+  if(process.env.BALM_RECORD_EXPORT){
+   const printed=await h.mf.dispatchFetch(h.origin+'/portal/program.pdf',{headers:{cookie}})
+   await mkdir(process.env.BALM_RECORD_EXPORT,{recursive:true})
+   await writeFile(process.env.BALM_RECORD_EXPORT+'/note-photo.pdf',Buffer.from(await printed.arrayBuffer()))
+  }
   await viewportProof(h,[{name:'program-pain-log',path:'/portal/home',cookie,selector:'#program'},
    {name:'note-program-adherence',path:'/app/clients/'+patient.id,cookie:priya.cookie,selector:'#note-'+next.id}])
  }finally{await h.close()}

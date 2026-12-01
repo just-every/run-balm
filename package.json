@@ -38,9 +38,12 @@
     "check:deployment-spec": "node scripts/build-deployment-spec.mjs --check"
   },
   "dependencies": {
+    "@stacksjs/ts-png": "0.1.10",
+    "@stacksjs/ts-webp": "0.1.7",
     "@tanstack/react-router": "1.170.41",
     "@tanstack/react-start": "1.168.60",
     "hono": "4.13.7",
+    "jpeg-js": "0.4.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"

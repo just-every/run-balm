@@ -6,6 +6,7 @@ export type Column = { label: string; width: number; right?: boolean }
 export type Block =
   | { kind: 'heading'; text: string }
   | { kind: 'illustration'; svg: string }
+  | { kind: 'photo'; title: string; dosage: string; width: number; height: number; hex: string }
   | { kind: 'facts'; rows: [string, string][] }
   | { kind: 'table'; columns: Column[]; rows: string[][]; totals?: [string, string][] }
   | { kind: 'notes'; lines: string[] }
@@ -89,6 +90,23 @@ export function pdf(doc: PdfDocument): Uint8Array<ArrayBuffer> {
   for (const [blockIndex,block] of doc.blocks.entries()) {
     if(block.kind==='illustration'){room(150);page().push(`q 0.6 0 0 -0.6 ${M} ${y} cm`,...illustration(block.svg),'Q');y-=132}
     if (block.kind === 'heading') { room(doc.blocks[blockIndex+1]?.kind==='illustration'?210:40); y -= 6; text(M, 12, block.text, true); y -= 18 }
+    if (block.kind === 'photo') {
+      const scale = Math.min(144 / block.width, 120 / block.height)
+      const wide = block.width * scale, tall = block.height * scale, x = M + wide + 16
+      const title = wrap(block.title, W - M - x, 12), dosage = wrap(block.dosage, W - M - x, 10)
+      const height = Math.max(tall, 18 + title.length * 16 + dosage.length * 14)
+      room(height + 24)
+      const top = y - 6
+      // ASCIIHex framing keeps arbitrary raster bytes out of PDF syntax
+      // and preserves the same byte offsets used for ordinary text PDFs.
+      page().push(`q ${wide.toFixed(2)} 0 0 ${tall.toFixed(2)} ${M} ${(top - tall).toFixed(2)} cm`,
+        `BI /W ${block.width} /H ${block.height} /BPC 8 /CS /RGB /F [/AHx /Fl] ID`,
+        (block.hex.match(/.{1,120}/g) ?? []).join('\n') + '>', 'EI', 'Q')
+      y = top - 12
+      for (const line of title) { text(x, 12, line, true); y -= 16 }
+      for (const line of dosage) { text(x, 10, line); y -= 14 }
+      y = top - height - 10
+    }
     if (block.kind === 'facts') {
       for (const [k, v] of block.rows) {
         const rows = wrap(v, W - 2 * M - 150, 10)

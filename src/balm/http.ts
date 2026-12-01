@@ -315,7 +315,7 @@ async function inputBody(request: Request): Promise<Record<string, unknown>> {
           if (!['image/png', 'image/jpeg', 'image/webp'].includes(value.type)) fail('choose_a_png_jpeg_or_webp_image')
           const bytes = new Uint8Array(await value.arrayBuffer())
           let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte)
-          input.image = `data:${value.type};base64,${btoa(binary)}`
+          input.exerciseImage = `data:${value.type};base64,${btoa(binary)}`
         } else { input[key] = moving ? await uploadText(value) : await value.text(); input[key + 'Name'] = value.name }
       }
     }

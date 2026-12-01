@@ -1,5 +1,12 @@
 import { empty, entry, field, form, h, hidden, panel, select, stamp, textarea } from './shared'
 
+function exerciseAssignment(path: string, fields: string, button: string) {
+  return `<form method="post" enctype="multipart/form-data" action="/app/action?name=exercise.assign&amp;returnTo=${encodeURIComponent(path)}">
+    ${fields}
+    <label>Instruction photo (optional, PNG, JPEG or WebP, up to 1 MB and 4 megapixels)<input type="file" name="exerciseImage" accept="image/png,image/jpeg,image/webp"></label>
+    <button type="submit">${h(button)}</button></form>`
+}
+
 /** Staff author patient-specific programs; clinical reads are scoped before rendering. */
 export function portalChartPanel(state: any, file: any) {
   if (!file.homeExercises) return ''
@@ -10,13 +17,11 @@ export function portalChartPanel(state: any, file: any) {
     + `<p class="help">${e.seenAt ? `Opened ${stamp(state, e.seenAt)}.` : 'Not opened yet.'} ${e.doneDates?.length ? `Completed on ${e.doneDates.map((d: string) => h(d)).join(', ')}.` : 'No completion logged yet.'}</p>`
     + (e.sessions?.length?'<p>Session pain: '+e.sessions.map((x:any)=>h(x.day)+' · '+(x.pain===null?'not recorded':h(x.pain)+'/10')).join('; ')+'</p>':'')
     + (!e.archivedAt ? form('exercise.archive', path, hidden('id', e.id), 'Archive exercise', true) : '<p>Archived</p>'))).join('')
-  const assign = `<form method="post" enctype="multipart/form-data" action="/app/action?name=exercise.assign&amp;returnTo=${encodeURIComponent(path)}">${hidden('clientId', file.client.id)}
+  const assign = exerciseAssignment(path, `${hidden('clientId', file.client.id)}
     ${field('title', 'Exercise name', '', 'text', 'required maxlength="160"')}
     <div class="pair">${field('sets', 'Sets', 3, 'number', 'required min="1" max="50"')}${field('reps', 'Reps', 10, 'number', 'required min="1" max="500"')}</div>
     ${field('holdSeconds','Hold (seconds)',0,'number','min="0" max="600"')}${field('frequency','Frequency','Daily','text','required maxlength="100"')}
-    ${textarea('instructions', 'Instructions and frequency', '', 'required maxlength="5000"')}
-    <label>Instruction image (optional, PNG, JPEG or WebP, up to 1 MB)<input type="file" name="exerciseImage" accept="image/png,image/jpeg,image/webp"></label>
-    <button type="submit">Assign exercise</button></form>`
+    ${textarea('instructions', 'Instructions and frequency', '', 'required maxlength="5000"')}`, 'Assign exercise')
   return panel('Home exercise program', `<p>Patients open their home program, visits, forms, messages and statements at <a href="/portal">the patient portal</a>, using an emailed sign-in link.</p>${assignments || empty('No home exercises assigned yet.')}<details><summary>Assign an exercise</summary>${assign}</details>`, 'full')+libraryPanel(state,file)
 }
 
@@ -26,7 +31,7 @@ export function noteProgram(s:any,f:any,n:any){
  const adherence=list.length?'<h4>Home program adherence</h4>'+list.map((e:any)=>`<p>${h(e.title)} · ${e.doneDates.length} sessions${e.sessions?.length?' · '+e.sessions.map((d:any)=>h(d.day)+(d.pain===null?'':' pain '+h(d.pain)+'/10')).join('; '):''}</p>`).join(''):''
  if(!n.mine)return adherence
  const path='/app/clients/'+f.client.id
- return adherence+`<details><summary>Assign an exercise from this note</summary>${form('exercise.assign',path,hidden('clientId',f.client.id)+hidden('noteId',n.id)+field('title','Exercise name','','text','required maxlength="160"')+field('sets','Sets',3,'number','required min="1" max="100"')+field('reps','Repetitions','10','text','required maxlength="100"')+field('holdSeconds','Hold (seconds)',0,'number','min="0" max="600"')+field('frequency','Frequency','Daily','text','required maxlength="100"')+textarea('instructions','Instructions','','required maxlength="10000"'),'Assign exercise from note')}</details>`
+ return adherence+`<details><summary>Assign an exercise from this note</summary>${exerciseAssignment(path,hidden('clientId',f.client.id)+hidden('noteId',n.id)+field('title','Exercise name','','text','required maxlength="160"')+field('sets','Sets',3,'number','required min="1" max="100"')+field('reps','Repetitions','10','text','required maxlength="100"')+field('holdSeconds','Hold (seconds)',0,'number','min="0" max="600"')+field('frequency','Frequency','Daily','text','required maxlength="100"')+textarea('instructions','Instructions','','required maxlength="10000"'),'Assign exercise from note')}</details>`
 }
 
 export function libraryPanel(s:any,f:any){

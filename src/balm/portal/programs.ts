@@ -5,12 +5,13 @@ import { clientVisible } from '../domain/clients'
 import { actor, audit, commit, guard, human, id, insist, integer, now, optional, practitionerId, rows, stmt, text, type Actor, type Data } from '../domain/model'
 import { clientAuthority } from '../messages/access'
 import { patientActor, portalGuard, type Patient } from './auth'
+import { decodeExercisePhoto, printableExercisePhoto } from './exercise-photo'
 
 async function clinician(db: D1Database, who: Actor, clientId: unknown) {
   human(who)
   const live = await actor(db, who.id)
   insist(live.role === 'owner' || !!practitionerId(live), 'home_exercises_are_clinical', 403)
-  return { who: live, client: await clientVisible(db, live, clientId) }
+  return { who: { ...live, sessionId: who.sessionId }, client: await clientVisible(db, live, clientId) }
 }
 
 /** Accept only bounded raster image data; SVG and arbitrary embedded documents are refused. */
@@ -59,10 +60,17 @@ export async function assignExercise(db: D1Database, who: Actor, input: Data) {
   const frequency = optional(input.frequency, 'frequency', 100) ?? 'Daily'
   const holdSeconds=integer(input.holdSeconds??0,'hold_seconds',0,600)
   const sourceNoteId=input.noteId?text(input.noteId,'source_note',100):null
-  const source=sourceNoteId?await rows(db,"SELECT id FROM bm_notes WHERE id=? AND client_id=? AND (?='owner' OR author_id=?)",sourceNoteId,live.client.id,live.who.role,practitionerId(live.who)??''):[]
-  insist(!sourceNoteId||source.length,'source_note_not_found',404)
-  const instructions = text(input.instructions, 'exercise_instructions', 10000), contentImage = image(input.image)
+  const sourceNote = "SELECT id FROM bm_notes WHERE id=? AND client_id=? AND (?='owner' OR author_id=?)"
+  const noteScope = [sourceNoteId, live.client.id, live.who.role, practitionerId(live.who) ?? '']
+  if (sourceNoteId) insist((await rows(db, sourceNote, ...noteScope)).length, 'source_note_not_found', 404)
+  const instructions = text(input.instructions, 'exercise_instructions', 10000)
+  const contentImage = image(input.exerciseImage ?? input.image)
+  if (input.exerciseImage && contentImage) {
+    try { decodeExercisePhoto(contentImage) }
+    catch { insist(false, 'Choose a valid PNG, JPEG or still WebP photo up to 4 megapixels.') }
+  }
   await commit(db, live.who, [clientAuthority(db, live.who, live.client.id),
+    ...(sourceNoteId ? [guard(db, `EXISTS(${sourceNote})`, ...noteScope)] : []),
     stmt(db, 'INSERT INTO bm_home_exercises(id,client_id,title,sets,reps,frequency,instructions,image,assigned_by,assigned_at,source_note_id,hold_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
       exerciseId, live.client.id, title, sets, reps, frequency, instructions, contentImage, live.who.email, now(),sourceNoteId,holdSeconds),
     audit(db, live.who, 'exercise.assigned', live.client.id, exerciseId),
@@ -115,10 +123,26 @@ export async function programPdf(db:D1Database,patient:Patient){
  const list=await exercises(db,patient.clientId,false)
  const clinic=(await rows(db,'SELECT clinic_name FROM bm_settings WHERE id=1'))[0]
  const spanish=(await rows(db,'SELECT portal_language FROM bm_clients WHERE id=?',patient.clientId))[0]?.portal_language==='es'
- await commit(db,null,[portalGuard(db,patient),audit(db,guardianActor(patient),'exercise.program_downloaded',patient.clientId)])
- return pdf({header:clinic.clinic_name,title:spanish?'Su programa de ejercicios en casa':'Your home exercise program',blocks:[
+ const blocks: Block[] = [
   {kind:'facts',rows:[['Patient',patient.firstName+' '+patient.lastName],['Prepared',now().slice(0,10)]]},
   {kind:'notes',lines:['Follow the dosage your clinician assigned. Stop and contact your clinician if symptoms worsen.']},
-  ...list.flatMap((e):Block[]=>[{kind:'heading',text:spanish&&e.titleEs?e.titleEs:e.title},...(e.libraryId?.startsWith('balm-cc0-')&&e.image?.startsWith('data:image/svg+xml;base64,')?[{kind:'illustration' as const,svg:atob(e.image.split(',')[1])}]:[]),{kind:'notes',lines:[`${e.sets} sets · ${e.reps} reps · hold ${e.holdSeconds} seconds · ${e.frequency}`,spanish&&e.instructionsEs?e.instructionsEs:e.instructions,...(e.license?[e.license+' · '+e.source]:[])]}]),
- ]})
+ ]
+ for (const e of list) {
+  const title = (spanish && e.titleEs) || e.title
+  const dosage = `${e.sets} sets · ${e.reps} reps · hold ${e.holdSeconds} seconds · ${e.frequency}`
+  const lines = [(spanish && e.instructionsEs) || e.instructions, ...(e.license ? [e.license+' · '+e.source] : [])]
+  const diagram = e.libraryId?.startsWith('balm-cc0-') && e.image?.startsWith('data:image/svg+xml;base64,')
+  // Older assignments and imports validated the file signature alone.
+  // Keep their dosage and instructions printable even if a photo cannot decode.
+  const photo = e.image && !diagram ? await printableExercisePhoto(e.image).catch(() => null) : null
+  if (photo) {
+   blocks.push({kind:'photo', title, dosage, ...photo}, {kind:'notes', lines})
+  } else {
+   blocks.push({kind:'heading', text:title})
+   if (diagram) blocks.push({kind:'illustration', svg:atob(e.image!.split(',')[1])})
+   blocks.push({kind:'notes', lines:[dosage, ...lines]})
+  }
+ }
+ await commit(db,null,[portalGuard(db,patient),audit(db,guardianActor(patient),'exercise.program_downloaded',patient.clientId)])
+ return pdf({header:clinic.clinic_name,title:spanish?'Su programa de ejercicios en casa':'Your home exercise program',blocks})
 }
