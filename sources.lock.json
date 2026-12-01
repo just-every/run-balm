@@ -2614,7 +2614,7 @@
       "executable": false
     },
     "src/balm/customization.ts": {
-      "sha256": "8daa42245319e17eb8ce5b7b145f3262994de22d5dcc5d00b4e383d9e935ac43",
+      "sha256": "e5bfd617fb8e606ccb88b42b072e16b27443cb9a4673f4a97f7e847f81abac04",
       "executable": false
     },
     "src/balm/demo/notes.ts": {
@@ -2670,7 +2670,7 @@
       "executable": false
     },
     "src/balm/domain/clients.ts": {
-      "sha256": "477f843849e9fcfbdf5cdb38ccf6bb3416148ca09bb90a3092de650023c9a3aa",
+      "sha256": "c1add823c0835f9ee0edc9923a3d72539aefa050859cbab75d4429121ee95044",
       "executable": false
     },
     "src/balm/domain/clinic.ts": {
@@ -3682,7 +3682,7 @@
       "executable": false
     },
     "src/balm/ui/clients.ts": {
-      "sha256": "a15dbed6926fdee029b5b988d5cfcc6999d4dc9536857204a7f68f80c9e8e449",
+      "sha256": "cb2be4cc7f463e8a51794e2c35218820340232c3da524b73bf6a996d6718f64f",
       "executable": false
     },
     "src/balm/ui/clinic-identity.ts": {
@@ -7202,7 +7202,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "1a52c018028ab7f62e83d1a9ee1527378b4eb29bf14abe5c9c4490c888602ebe",
+      "sha256": "239afd324f5058234355a4c8a78c7c98eff657978330e6b0ffec83d50df1373c",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {

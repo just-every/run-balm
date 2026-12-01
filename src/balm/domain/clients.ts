@@ -4,7 +4,7 @@ import { patientCreationFence } from './hosting'
 import { templateCatalog } from '../charting/template-catalog'
 import { supervisorReadSql, supervisionPlans } from './supervision'
 import { phoneNumber } from './us-clinic'
-import { clientReferenceLength, customization } from '../customization'
+import { clientReferenceLabel, clientReferenceLength } from '../customization'
 // Client-file access adapted from Satchel's matter membership (src/satchel/matters.ts,
 // just-every/run-satchel @ 2d460e4): the owner and reception see every file, a
 // practitioner sees a file only through their own appointments. Every file read
@@ -45,7 +45,7 @@ export async function chartClient(db: D1Database, who: Actor, key: unknown) {
 
 export async function listClients(db: D1Database, who: Actor, directorySearch?: string) {
   const desk = who.role === 'owner' || who.staffRole === 'reception'
-  const showReference = desk && directorySearch !== undefined && !!customization.clientReferenceLabel
+  const showReference = directorySearch !== undefined && !!clientReferenceLabel(who)
   const search = directorySearch ?? ''
   const scope = desk ? '' : ' AND EXISTS(SELECT 1 FROM bm_appointments a WHERE a.client_id=c.id AND a.practitioner_id=?)'
   const match = search ? ` AND (instr(lower(first_name||' '||last_name),lower(?))>0${showReference ? ' OR instr(lower(local_reference),lower(?))>0' : ''})` : ''
@@ -60,7 +60,7 @@ export async function saveClient(db: D1Database, who: Actor, input: Data, env?: 
   const previous = input.id ? await clientVisible(db, who, input.id) : null
   const values = { first: text(input.firstName, 'first_name', 80), last: text(input.lastName, 'last_name', 80),
     dob: input.dateOfBirth ? day(input.dateOfBirth, 'date_of_birth') : null, email: input.email ? email(input.email) : null, phone: phoneNumber(input.phone), smsZone: input.smsTimeZone === undefined ? previous?.sms_time_zone ?? null : patientSmsZone(input.smsTimeZone) }
-  const reference = customization.clientReferenceLabel && input.localReference !== undefined
+  const reference = clientReferenceLabel(who) && input.localReference !== undefined
     ? optional(input.localReference, 'local_reference', clientReferenceLength)
     : previous?.local_reference ?? null
   const clientId = previous?.id as string ?? id()
@@ -151,7 +151,7 @@ export async function clientFile(db: D1Database, who: Actor, key: unknown, audit
   // Note access alone names the patient; it carries none of their contact or demographic details.
   const visibleClient: Data = teamOnly ? {id:client.id,first_name:client.first_name,last_name:client.last_name} : { ...client }
   if (!all) delete visibleClient.copay_cents
-  if (!all || !customization.clientReferenceLabel) delete visibleClient.local_reference
+  if (!clientReferenceLabel(who)) delete visibleClient.local_reference
   return { clinicalTemplates: notes ? await templateCatalog(db) : [], client: visibleClient, careAccess: { ...access, teamOnly, supervisionOnly },  appointments: visibleAppointments, episodes: supervisionOnly ? [] : episodeList, referrals, intake, notes, measures, measureChanges, plans, invoices, audit: auditRows?.slice(0, AUDIT_PAGE_SIZE) ?? null, auditPage,
     auditEntries: groupedAudit?.entries ?? null, auditEntriesPage: groupedAudit?.page ?? null }
 }

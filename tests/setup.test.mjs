@@ -48,6 +48,7 @@ test('Northwind edition uses its booking copy, client reference and existing not
   const service = await h.cmd('service.save', serviceDetails)
   const therapist = await h.staff('Morgan', 'practitioner')
   const reception = await h.staff('Riley', 'reception')
+  const biller = await h.staff('Bailey', 'biller')
   await h.cmd('hours.save', { practitionerId: therapist.id, hours: [0, 1, 2, 3, 4, 5, 6].map(weekday => ({ weekday, start: '00:00', end: '24:00' })) })
 
   const from = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format()
@@ -92,6 +93,10 @@ test('Northwind edition uses its booking copy, client reference and existing not
   const file = '/api/balm/clients/' + booked.id
   assert.equal((await h.send(file, undefined, reception.cookie)).value.client.local_reference, 'NW-1843')
   assert.equal((await h.send(file, undefined, therapist.cookie)).value.client.local_reference, undefined)
+  assert.equal((await h.send(file, undefined, biller.cookie)).value.client.local_reference, undefined)
+  assert.doesNotMatch((await h.send(clients, undefined, biller.cookie)).text, /localReference|Fleet driver ID|NW-1843/)
+  assert.match((await h.form(clients, { q: 'NW-1843' }, biller.cookie)).text, /No clients match/)
+  await h.cmd('client.save', { ...details, localReference: 'NW-1844' }, biller.cookie, 403)
   assert.match((await h.form(clients, { q: 'NW-1843' }, therapist.cookie)).text, /No clients match/)
   assert.match((await h.form(clients, { q: booked.first_name }, therapist.cookie)).text, new RegExp(booked.first_name))
   await h.cmd('client.save', { ...details, localReference: '' })
