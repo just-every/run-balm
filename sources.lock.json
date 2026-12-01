@@ -254,7 +254,7 @@
       "executable": false
     },
     "docs/MOVE-IN-FORMATS.md": {
-      "sha256": "9d07eeeaf097dea2b048c34ea7f24a244f2c0d5a1b36872cb2dece0e28e97d1f",
+      "sha256": "a042cad7df1c4ec2e83e04c18994a7f2bbe451f5c1002f374abe3741b89473c3",
       "executable": false
     },
     "docs/MOVE-IN.md": {
@@ -1474,7 +1474,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0cbea3e863866d7cc0bb84b3194151d34a440875d2b635593f9eebb01b2a5f8c",
+      "sha256": "be23936cc9d09b9b5f99a3db7186528452c45564c46e6e941d74341bcf3c99a4",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -3118,7 +3118,7 @@
       "executable": false
     },
     "src/balm/movein/formats/columns.ts": {
-      "sha256": "d95a8d34a8046cc78d3ec50a3305fc7231aab3d71e4c51aecef2e836a6de48fa",
+      "sha256": "41b23e20280daf45128f92eb035e96cb77ec2951b04365a1e77f6946314900ef",
       "executable": false
     },
     "src/balm/movein/formats/reader.ts": {
@@ -3126,7 +3126,7 @@
       "executable": false
     },
     "src/balm/movein/formats/rows.ts": {
-      "sha256": "4ba74d5d2c469542140230ef0fd1aa3755889a91fb42629e543a02bd6fee65c5",
+      "sha256": "92e9d85c44773243c19fd05d23c76369775e22339247c0d9f642f7d25f67c972",
       "executable": false
     },
     "src/balm/movein/formats/values.ts": {
@@ -3850,11 +3850,11 @@
       "executable": false
     },
     "src/balm/ui/movein-bundle.ts": {
-      "sha256": "809013f698c69c74686bdeed97db31f2f817aa9e1061c395498557b0f6015717",
+      "sha256": "69192402d56128df6c8f4cdbacea429ae94d7db594ea24b236105579f2904a36",
       "executable": false
     },
     "src/balm/ui/movein-guide.ts": {
-      "sha256": "d80ae38d83a1a3906c2d457d2c0dba8ee8abad2212843ce3023e051f33870fb6",
+      "sha256": "e2ac08fffbcc819798679ccd4096c687e107655449f0027a1fa4d448b45570ec",
       "executable": false
     },
     "src/balm/ui/movein-style.ts": {
@@ -6925,6 +6925,10 @@
       "sha256": "ee444f2b274bda72b492adfb41cce0a2deb8496a203af9c865689afb846b2d37",
       "executable": false
     },
+    "tests/fixtures/movein/jane-patient-list-native.csv": {
+      "sha256": "c8583efe3a97d271271a3892959c202343e1280483d59cbf8e2308f42da3fc4e",
+      "executable": false
+    },
     "tests/fixtures/movein/jane/appointments.csv": {
       "sha256": "e68fd55bfd14d1595db548dd8bd6fdda5f1011a53acf69032746703566ed3a78",
       "executable": false
@@ -7066,7 +7070,7 @@
       "executable": false
     },
     "tests/movein.test.mjs": {
-      "sha256": "170dbdf3ffc5d217ba6614ef9ad64e30e10a6f4fe5778dc9c16c7a04ef7bab66",
+      "sha256": "8dc4bbd6d6d58825150b0d17fafad4a8c38bdca65c7be9273211c328b6d4a792",
       "executable": false
     },
     "tests/outcome-followthrough-journey.mjs": {

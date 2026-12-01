@@ -180,3 +180,93 @@ test('downloaded WebPT reports and SimplePractice spreadsheets move in through t
   assert.equal(nativePreview.patients[0].phone, '+1 202-555-0102')
   assert.equal(nativePreview.insurance[0].memberId, 'MEMBER1001')
 }))
+
+test('Jane Patient List CSV moves through owner review with stable patient numbers and clinic isolation', () => run(async h => {
+  await h.finishSetup()
+  await h.cmd('settings.save', { clinicName: 'Harbor Therapy', timeZone: 'America/Los_Angeles' })
+  const page = await h.send('/app/import', undefined, h.owner)
+  assert.equal(page.status, 200)
+  assert.ok(/<option value="jane"\s*>Jane<\/option>/.test(page.text), 'Jane is selectable')
+
+  const name = 'HarborTherapy_Patients_19250101_20261130.csv'
+  const csv = await readFile('tests/fixtures/movein/jane-patient-list-native.csv', 'utf8')
+  const input = csv => ({ provider: 'jane', files: [{ kind: 'patients', name, csv }] })
+  const invalid = await h.cmd('movein.preview', input(csv))
+  assert.equal(invalid.canApply, false)
+  assert.ok(invalid.diagnostics.some(d => d.file === name && d.row === 15 && d.column === 'Patient Number' && /same patient/.test(d.message)))
+  assert.ok(invalid.diagnostics.some(d => d.file === name && d.row === 16 && d.column === 'Patient Number' && /blank/.test(d.message)))
+  await h.cmd('movein.apply', { ...input(csv), fingerprint: invalid.fingerprint, acceptanceReason: 'Test that a reason cannot waive row errors.' }, h.owner, 409)
+  assert.equal((await h.state()).clients.length, 0)
+
+  // Use the export with both diagnosed rows corrected at the source.
+  const clean = csv.trimEnd().split('\n').slice(0, -2).join('\n') + '\n'
+  const body = new FormData()
+  body.set('provider', 'jane')
+  body.set('patients', new File([clean], name, { type: 'text/csv' }))
+  body.set('expectedPatients', '12')
+  const upload = new Request(h.origin + '/app/action?name=movein.prepare&returnTo=%2Fapp%2Fimport', { method: 'POST', headers: { origin: h.origin, cookie: h.owner }, body })
+  const response = await h.mf.dispatchFetch(upload.url, { method: 'POST', headers: Object.fromEntries(upload.headers), body: await upload.arrayBuffer() })
+  const html = await response.text()
+  assert.equal(response.status, 200, html)
+  assert.match(html, /Jane preview/)
+  assert.match(html, /María José Díaz/)
+  assert.match(html, /All compared totals match/)
+  assert.match(html, /columns left out:.*Medical Alert.*Active/)
+  assert.equal((await h.state()).clients.length, 0)
+
+  const approvals = Object.fromEntries(['bundleBase64', 'fingerprint', 'mappingApproval', 'cutoverApproval'].map(field =>
+    [field, html.match(new RegExp(`name="${field}" value="([^"]+)"`))?.[1]]))
+  assert.ok(Object.values(approvals).every(Boolean))
+  const cutover = '/app/action?name=movein.cutover&returnTo=%2Fapp%2Fimport'
+  const reviewed = { ...approvals, expectedPatients: '12', acceptanceReason: 'Compared the Jane total and retained the omitted fields in the original export.' }
+  const imported = await h.form(cutover, reviewed, h.owner)
+  assert.equal(imported.status, 200, imported.text)
+  const state = await h.state()
+  assert.equal(state.clients.length, 12)
+  const job = state.moveinJobs.find(job => job.provider === 'jane')
+  const journal = await h.cmd('movein.journal', { jobId: job.id })
+  const clientId = sourceId => journal.records.find(r => r.source_id === sourceId).target_id
+  const clients = new Map()
+  for (const sourceId of ['000741', '742', '743', '744', '745', '746']) {
+    const chart = await h.send('/api/balm/clients/' + clientId(sourceId), undefined, h.owner)
+    assert.equal(chart.status, 200, chart.text)
+    clients.set(sourceId, chart.value.client)
+  }
+  const client = sourceId => clients.get(sourceId)
+  assert.deepEqual(
+    [client('000741').first_name, client('000741').last_name, client('000741').date_of_birth, client('000741').email, client('000741').phone],
+    ['María José', 'Díaz', '1989-04-12', 'maria@patients.example', '+1 206-555-0101'],
+  )
+  assert.equal(client('742').first_name, 'Jordan "Jo"')
+  assert.equal(client('742').last_name, 'O’Neil, Jr.')
+  assert.equal(client('742').phone, null)
+  assert.equal(client('743').date_of_birth, '2000-02-29')
+  assert.equal(client('743').email, null)
+  assert.equal(client('744').last_name, '王')
+  assert.equal(client('744').date_of_birth, null)
+  assert.equal(client('745').email, client('746').email)
+  assert.notEqual(client('745').id, client('746').id)
+  assert.deepEqual(journal.job.report.migrationReport.fields.filter(field => ['Patient Number', 'Birth Date', 'Mobile Phone', 'Home Phone'].includes(field.column)).map(field => [field.column, field.target]),
+    [['Patient Number', 'sourceId'], ['Mobile Phone', 'phone'], ['Home Phone', null], ['Birth Date', 'dateOfBirth']])
+  const repeat = await h.form(cutover, reviewed, h.owner)
+  assert.equal(repeat.status, 200, repeat.text)
+  const repeated = await h.state()
+  assert.equal(repeated.clients.length, 12)
+  assert.deepEqual(repeated.moveinJobs.map(job => job.id), [job.id])
+
+  // Balm uses one D1 database per installation. Exercise a second real Worker and owner.
+  await run(async other => {
+    await other.finishSetup()
+    await other.cmd('movein.cutover', input(clean), h.owner, 401)
+    await other.cmd('movein.journal', { jobId: job.id }, other.owner, 404)
+    const lookup = await other.send('/api/balm/clients/' + clientId('000741'), undefined, other.owner)
+    assert.equal(lookup.status, 404)
+    assert.equal((await other.state()).clients.length, 0)
+    const otherCsv = clean.split('\n').slice(0, 2).join('\n').replace('María José', 'Isabel')
+    const otherInput = input(otherCsv)
+    const preview = await other.cmd('movein.preview', otherInput)
+    await other.cmd('movein.apply', { ...otherInput, fingerprint: preview.fingerprint, acceptanceReason: 'Checked this clinic’s original list.' })
+    assert.deepEqual((await other.state()).clients.map(c => c.first_name), ['Isabel'])
+    assert.equal((await h.state()).clients.find(c => c.id === clientId('000741')).first_name, 'María José')
+  }, { auth: { OWNER_EMAIL: 'owner@another-clinic.example' } })
+}))
