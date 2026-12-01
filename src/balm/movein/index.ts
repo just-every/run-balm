@@ -41,7 +41,7 @@ export async function importCommand(db: D1Database, actor: ImportActor, name: st
   const owner = await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=? AND role='owner' AND status='active'")
     .bind(actor.id, actor.email.toLowerCase()).first()
   if (!owner) throw new ImportError('owner_required', 403)
-  if (name === 'import.apply' || name === 'import.resume') await patientCreationFence(db,env,true)
+  if (name === 'import.apply' || name === 'import.resume') await patientCreationFence(db,env)
   try {
     if (name === 'import.preview' || name === 'import.apply') {
       const format = dateFormat(input.dateFormat), plan = await planD1Import(patientSource(input.csv, format), mapping, context)

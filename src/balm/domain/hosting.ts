@@ -39,11 +39,12 @@ function qualification(env?: Bindings) {
     params: [deployment ? 1 : 0, env?.AUTH_ORIGIN ?? '', deployment?.provider ?? '', deployment?.account ?? '', deployment?.deployment ?? '', JSON.stringify(deployment?.services ?? []), JSON.stringify(configured)],
   }
 }
-/** Imports carry an existing practice's real patients, so the installer's rehearsal never admits them. */
-export function patientCreationSql(env?: Bindings, imports = false) {
+/** The installer's rehearsal admits only public online booking, where the page asks for made-up details: desk entry
+ * and imports carry real patients, so they wait for the owner's own choice. */
+export function patientCreationSql(env?: Bindings, onlineBooking = false) {
   const q = qualification(env)
   return {
-    sql: `${imports ? "NOT EXISTS(SELECT 1 FROM bm_patient_mode WHERE id=1 AND chosen_by='installer') AND " : ''}(?=1 OR EXISTS(SELECT 1 FROM bm_patient_mode m WHERE m.id=1 AND m.origin=? AND (
+    sql: `${onlineBooking ? '' : "NOT EXISTS(SELECT 1 FROM bm_patient_mode WHERE id=1 AND chosen_by='installer') AND "}(?=1 OR EXISTS(SELECT 1 FROM bm_patient_mode m WHERE m.id=1 AND m.origin=? AND (
       m.mode='demo' OR (m.mode='real' AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=m.owner_id AND o.version=m.owner_version AND o.status='active' AND o.role='owner')
       AND ${q.sql.replace('h.id=?', 'h.id=m.record_id')}))))`,
     params: [env?.RER_DEMO === '1' ? 1 : 0, env?.AUTH_ORIGIN ?? '', ...q.params],
@@ -55,7 +56,7 @@ async function adoptInstallerMode(env?: Bindings) {
   if (!env?.DB || env.BALM_INSTALL_PATIENT_MODE !== 'demo' || env.RER_DEMO === '1' || !env.AUTH_ORIGIN) return
   if (!await one(env.DB, untouched)) return
   await env.DB.batch([
-    stmt(env.DB, `INSERT INTO bm_audit(at,actor_email,actor_role,action,client_id,subject_id,detail) SELECT ?,'installer','installer','hosting.mode_changed',NULL,NULL,? WHERE EXISTS(${untouched})`, now(), 'demo: rehearsal chosen at install (BALM_INSTALL_PATIENT_MODE); synthetic patients only'),
+    stmt(env.DB, `INSERT INTO bm_audit(at,actor_email,actor_role,action,client_id,subject_id,detail) SELECT ?,'installer','installer','hosting.mode_changed',NULL,NULL,? WHERE EXISTS(${untouched})`, now(), 'demo: rehearsal chosen by the installer (BALM_INSTALL_PATIENT_MODE); synthetic patients through online booking only'),
     stmt(env.DB, `UPDATE bm_patient_mode SET mode='demo',origin=?,record_id=NULL,chosen_by='installer' WHERE EXISTS(${untouched})`, env.AUTH_ORIGIN),
   ])
 }
@@ -64,16 +65,16 @@ export async function installerRehearsal(env: Bindings) {
   await adoptInstallerMode(env)
   return !!await one(env.DB, "SELECT 1 FROM bm_patient_mode WHERE id=1 AND mode='demo' AND chosen_by='installer' AND origin=?", env.AUTH_ORIGIN ?? '')
 }
-export async function patientCreationFence(db: D1Database, env?: Bindings, imports = false) {
+export async function patientCreationFence(db: D1Database, env?: Bindings, onlineBooking = false) {
   await adoptInstallerMode(env)
-  const p = patientCreationSql(env, imports)
+  const p = patientCreationSql(env, onlineBooking)
   insist(await one(db, 'SELECT 1 WHERE ' + p.sql, ...p.params), 'hosting_readiness_required', 409)
   return guard(db, p.sql, ...p.params)
 }
 export async function hostingState(env: Bindings) {
   await adoptInstallerMode(env)
   const mode = await one(env.DB, 'SELECT * FROM bm_patient_mode WHERE id=1')
-  const p = patientCreationSql(env), permitted = !!await one(env.DB, 'SELECT 1 WHERE ' + p.sql, ...p.params)
+  const p = patientCreationSql(env, true), permitted = !!await one(env.DB, 'SELECT 1 WHERE ' + p.sql, ...p.params)
   return { mode: env.RER_DEMO === '1' ? 'demo' : mode?.mode ?? 'blocked', permitted, chosenBy: env.RER_DEMO === '1' ? '' : mode?.chosen_by ?? '',
     deployment: hostingDeployment(env), records: await rows(env.DB, `SELECT h.*,r.revoked_at,
       EXISTS(SELECT 1 FROM bm_hosting_qualifications q WHERE q.record_id=h.id) AS qualification_present

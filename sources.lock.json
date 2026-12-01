@@ -138,7 +138,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "701d9a5ce96a0a9b3a452de24e600aa5ee0aadee302ebe561a85a6c50b993b83",
+      "sha256": "51cb75b8520a1a907e4e060089c6b7369788453ce4abd7b1af20e3f77914e751",
       "executable": false
     },
     "base-copies.json": {
@@ -901,6 +901,10 @@
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "executable": false
     },
+    "migrations/core/0144_balm_patient_mode_chosen_by.sql": {
+      "sha256": "c80e3a5eba52f73a760b48b9e90241ab58836a5438f8ca8950349219bd83b6cb",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "5d20f1bd0c24def0cd6c1165d1a58d0472ad0f02f2b60047014bda962eaf4274",
       "executable": false
@@ -1510,11 +1514,11 @@
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "52d77aa278df5cd622e0a4f09d540c9489120bc8ea2114f925222dfb2e069ebb",
+      "sha256": "7bcc8b89dbfe43bb24272ee9823589be89f5fcd799a9aaf65fc62508d1b49b62",
       "executable": false
     },
     "rer-setup.json": {
-      "sha256": "a569901d5fb5fec5c30bc97b4f60ace023904cb9f6e46b24f63d698bb4144303",
+      "sha256": "14ff15d9fae2f41716ca082f7fac52977118457c3114f6ccebfed876dc26aa95",
       "executable": false
     },
     "RULINGS.md": {
@@ -2626,7 +2630,7 @@
       "executable": false
     },
     "src/balm/domain/booking.ts": {
-      "sha256": "7f1ad9ad64241209000f3de1d413a8150169dc97d765ebb9f5e3ef370825b5dc",
+      "sha256": "37f142988ef50a399f9fee6c3dcc0784a1d2a3132c1b61c2eb3a793e4fe20e54",
       "executable": false
     },
     "src/balm/domain/calendar-feed.ts": {
@@ -2662,7 +2666,7 @@
       "executable": false
     },
     "src/balm/domain/hosting.ts": {
-      "sha256": "456ae356a4582c828eb7962a1b848636b2e635062fa8cb03ba4b23876d11f02a",
+      "sha256": "f4a68cc2756d9a8352357db912f9296e524414cdf4690e024921c59b71df2588",
       "executable": false
     },
     "src/balm/domain/index.ts": {
@@ -3094,7 +3098,7 @@
       "executable": false
     },
     "src/balm/movein/bundle-storage.ts": {
-      "sha256": "f7db7e07fd8dc7e9061cdcaf1f05599a37d35e63bc09b4054c6aba7d6946a635",
+      "sha256": "c6e1fad2e15f8d6acc9e7656d3cdf0d44d4fcf70af3f628b87f163e6ae8c9d75",
       "executable": false
     },
     "src/balm/movein/bundle.ts": {
@@ -3138,7 +3142,7 @@
       "executable": false
     },
     "src/balm/movein/index.ts": {
-      "sha256": "1d032d9017d019f89fbdb1ca6ffb690c4520d5038470acf64042662d77ead01f",
+      "sha256": "96d24ef1c637679982ebee96925750a15793dcac0baad2f594b9a9ee3fd94a9d",
       "executable": false
     },
     "src/balm/movein/mapping-report.ts": {
@@ -3146,7 +3150,7 @@
       "executable": false
     },
     "src/balm/movein/targets.ts": {
-      "sha256": "eefce3125ca1dc941cf00d1a59aa9f659a0eca31e9bc7e055a4283bf4776e7d1",
+      "sha256": "cc7e2d8fc0e27529dc6ed83fae7fdde0d6c4d2712a64d5e40987646f9a4b766e",
       "executable": false
     },
     "src/balm/movein/upload.ts": {
@@ -3198,7 +3202,7 @@
       "executable": false
     },
     "src/balm/payments/booking-prepayment.ts": {
-      "sha256": "0c6302185a31b391974d6eae4ba1a7b9038d80aa84caea6f885b029492773ced",
+      "sha256": "fd76e5ffdc902b36d3d93447a1ae0e38ce1fc36f3333822fba79cc0bf6771e25",
       "executable": false
     },
     "src/balm/payments/card-entry.ts": {
@@ -3774,7 +3778,7 @@
       "executable": false
     },
     "src/balm/ui/index.ts": {
-      "sha256": "ec5b90ec82fb4bb4c06777d144bcbec600b27f4a76caa302aed27a0c959395ea",
+      "sha256": "1b7e947f73b67eb6d6c54dce7e7191ad7a12489572224a54431bae5f25b739c2",
       "executable": false
     },
     "src/balm/ui/injury.ts": {
@@ -3946,7 +3950,7 @@
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
-      "sha256": "9a5f107330d34ef7d4e60a20c8db8b87f6e09bd9c20f88825aa0943d864012fd",
+      "sha256": "761bef2e3c7795a6b8d1b441732a227c18b3c7ec884ab79bbff160b040fc9dfb",
       "executable": false
     },
     "src/balm/ui/reminders.ts": {
@@ -7194,7 +7198,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "38a7d3003f986c59749dc184ae2492bcaac1b23c07ebe9e5eb16312eaa58af3c",
+      "sha256": "b840ce69bfad8125328668d3c0dc4862176926de38bd31c151493fb167aedc4c",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {

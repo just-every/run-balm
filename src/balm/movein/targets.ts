@@ -105,7 +105,7 @@ export async function nativeConflicts(db: Pick<D1Database, 'prepare'>, values: R
 /** Resumed kit batches recheck hosting in the same transaction as their patient writes. */
 export function hostingClientTargets(env?: Bindings): D1TargetAdapter {
   return { ...clientTargets, write(row) {
-    const p = patientCreationSql(env, true)
+    const p = patientCreationSql(env)
     return [sql('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN ('+p.sql+') THEN 1 ELSE 0 END',...p.params),...clientTargets.write(row)]
   } }
 }

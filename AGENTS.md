@@ -40,10 +40,11 @@ agent never does them for him:
 To prove booking and intake before he arrives, set
 `BALM_INSTALL_PATIENT_MODE=demo` at install (the setup answer, or the deploy env
 file) on a new install with no patients. Balm records the rehearsal as chosen by
-the installer, shows it to the owner under Clinic settings, asks patients on
-`/book` for made-up details and keeps imports closed; only the owner can change
-it. Use synthetic patients only: POST `/book` with an open time then redirects
-to `/intake/<token>`.
+the installer and shows it to the owner on every page; it admits patients only
+through online booking, where `/book` asks for made-up details, while adding or
+importing patients in the app waits for the owner. Only he can change it. Use
+synthetic patients only: POST `/book` with an open time then redirects to
+`/intake/<token>`.
 
 ## Run it locally
 

@@ -64,6 +64,8 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   // The installer chose a rehearsal at install: the owner sees who chose it and is the only one who can change it.
   assert.match(clinicPage.text, /Patient mode: demo\. Patient creation is permitted/)
   assert.match(clinicPage.text, /Set by the installer for a rehearsal: synthetic patients only\. Only you can change it/)
+  assert.match((await h.send('/app/clients', undefined, h.owner)).text, /Rehearsal, set by the installer: online booking takes synthetic patients only/)
+  assert.equal((await h.cmd('client.save', { firstName: 'Desk', lastName: 'Entry', dateOfBirth: '1980-01-01' }, h.owner, 409)).code, 'hosting_readiness_required', 'desk entry waits for the owner')
 
   let monday = Date.now() + 3 * 86400_000
   while (new Date(localDate(monday) + 'T00:00:00Z').getUTCDay() !== 1) monday += 86400_000

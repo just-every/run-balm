@@ -74,7 +74,7 @@
     {
       "name": "BALM_INSTALL_PATIENT_MODE",
       "label": "Patient mode at install",
-      "help": "An installer may choose a rehearsal so online booking and intake can be proved before the owner arrives: synthetic patients only, on a new install with no patients, and imports stay closed. The owner sees it under Clinic settings and is the only one who can change it. Two first-run steps are the owner's alone: choosing Hosting and patient mode (real patients need his hosting and BAA records), and setting up his own authenticator at first sign-in, which has no reset, so an agent never enrolls for him.",
+      "help": "An installer may choose a rehearsal so online booking and intake can be proved before the owner arrives: synthetic patients through online booking only, on a new install with no patients; adding or importing patients in the app waits for the owner. The owner sees it on every page and is the only one who can change it. Two first-run steps are the owner's alone: choosing Hosting and patient mode (real patients need his hosting and BAA records), and setting up his own authenticator at first sign-in, which has no reset, so an agent never enrolls for him.",
       "kind": "select",
       "required": false,
       "default": "owner",
