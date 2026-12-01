@@ -7194,7 +7194,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "5a7565d310bff5ab28ee2bfbba17b3ceabd4f82e27b083ff79e90b0527e0c0ab",
+      "sha256": "35559db2eb0f75420ca402d559417c69775639f77128fea483c91dab39f19a7c",
       "executable": false
     },
     "tests/inbox-journey.mjs": {

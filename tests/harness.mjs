@@ -4,14 +4,60 @@ import {authorizeTestSession} from './staff-second-step.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import { unstable_splitSqlQuery } from 'wrangler'
 
 const bundles = new Map()
+let migratedD1
+
+async function applyMigrations(db, recordLedger = false) {
+  if (recordLedger) await db.prepare('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)').run()
+  for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()) {
+    await db.batch([
+      ...unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)),
+      ...(recordLedger ? [db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file)] : []),
+    ])
+  }
+}
+
+async function captureMigratedD1(createWorker) {
+  const dir = await mkdtemp(join(tmpdir(), 'balm-migrations-'))
+  try {
+    const mf = createWorker(dir)
+    try {
+      await applyMigrations(await mf.getD1Database('DB'))
+    } finally {
+      await mf.dispose()
+    }
+    // Read the D1 store only after workerd closes it. No owner has been claimed
+    // and no requests have run against the app.
+    const d1 = join(dir, 'd1')
+    const files = await readdir(d1, { recursive: true, withFileTypes: true })
+    return await Promise.all(files.filter(file => file.isFile() && !file.name.endsWith('-shm')).map(async file => {
+      const path = join(file.parentPath, file.name)
+      return { path: relative(d1, path), bytes: await readFile(path) }
+    }))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+async function copyMigratedD1(dir, createWorker) {
+  migratedD1 ??= captureMigratedD1(createWorker).catch(error => {
+    migratedD1 = undefined
+    throw error
+  })
+  for (const { path, bytes } of await migratedD1) {
+    const target = join(dir, 'd1', path)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, bytes)
+  }
+}
+
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
   const bundleKey = JSON.stringify([entry, options.edition, options.customization])
@@ -61,18 +107,18 @@ export async function harness(options = {}) {
   // dispatchFetch preserves the fixture origin while connecting to workerd's
   // actual listener. Let the kernel bind that listener atomically; only browser
   // fixtures need the predetermined port in their externally reachable URL.
-  const mf = new Miniflare({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port: options.browserHttps ? port : 0, upstream: origin, https: !!options.browserHttps, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: 'local-foundation-only' }, bindings: auth, outboundService: outbound, ...(options.direct ? { unsafeDirectSockets: [{ entrypoint: 'default', proxy: true, host: '127.0.0.1' }] } : {}) }), resourcePersistencePath: dir })
+  const createWorker = (persistence, listener = {}) => new Miniflare({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port: 0, upstream: origin, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: 'local-foundation-only' }, bindings: auth, outboundService: outbound, ...listener }), resourcePersistencePath: persistence })
+  let mf
   try {
+    if (!options.root && !options.migrate) await copyMigratedD1(dir, createWorker)
+    mf = createWorker(dir, {
+      ...(options.browserHttps ? { port, https: true } : {}),
+      ...(options.direct ? { unsafeDirectSockets: [{ entrypoint: 'default', proxy: true, host: '127.0.0.1' }] } : {}),
+    })
     const db = await mf.getD1Database('DB')
-    if (!options.root || options.migrate) {
-      // Persistent CLI fixtures apply the same SQL and record each completed
-      // migration in Wrangler's ledger within its transaction.
-      if (options.migrate) await db.prepare('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)').run()
-      for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql')).sort()) await db.batch([
-        ...unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)),
-        ...(options.migrate ? [db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file)] : []),
-      ])
-    }
+    // Persistent CLI fixtures record each migration in Wrangler's ledger
+    // within the same transaction as its SQL.
+    if (options.migrate) await applyMigrations(db, true)
     const send = async (path, body, cookie = '', headers = {}) => {
       const response = await mf.dispatchFetch(origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { host: new URL(origin).host, origin, 'content-type': 'application/json', cookie, ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' })
       const text = await response.text(); let value
@@ -123,7 +169,7 @@ export async function harness(options = {}) {
       h.provisioningRequests.push(...outboundRequests.splice(0))
     }
     return h
-  } catch (error) { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }); throw error }
+  } catch (error) { await mf?.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }); throw error }
 }
 
 export async function run(fn, options) { const h = await harness(options); try { await fn(h) } finally { await h.close() } }
