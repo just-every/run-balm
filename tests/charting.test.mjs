@@ -216,6 +216,7 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
   wave.write('data', 36); wave.writeUInt32LE(wave.length - 44, 40)
   for (let i = 0; i < 16000; i++) wave.writeInt16LE(Math.round(1000 * Math.sin(2 * Math.PI * 440 * i / 16000)), 44 + i * 2)
   const transcribed = [], prompted = []
+  let redirectTranscription = false
   const outbound = async request => {
     const url = new URL(request.url)
     assert.equal(url.origin, modelOrigin)
@@ -230,6 +231,7 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
         assert.equal(bytes.subarray(0, 4).toString('hex'), '1a45dfa3')
       }
       transcribed.push(audio.type)
+      if (redirectTranscription) return Response.redirect('https://outside.example/audio', 307)
       return Response.json({ text: transcript })
     }
     assert.equal(url.pathname, '/v1/chat/completions')
@@ -296,7 +298,8 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
     const stored = await h.db.prepare('SELECT * FROM bm_note_revisions WHERE note_id=?').bind(drafted.id).first()
     assert.ok(Object.values(stored).every(value => value === null || ['string', 'number'].includes(typeof value)))
     assert.ok(!JSON.stringify({ file, stored }).includes(transcript) && !JSON.stringify({ file, stored }).includes(wave.toString('base64')))
-    assert.ok(!file.chartHistory?.items?.some(item => item.kind === 'document'), 'the recording is absent from chart history')
+    assert.deepEqual(file.chartHistory.entries.map(item => [item.id, item.type]), [[drafted.id, 'note']],
+      'chart history contains only the treatment note')
     const reviewed = 'Stairs hurt this morning, corrected during review.'
     await h.cmd('note.amend', { ...chartFixture(), id: drafted.id, revision: 1, totalTimedMinutes: 33, totalTreatmentMinutes: 33,
       sections: { ...sections, subjective: reviewed }, charges: charges.map(c => ({ ...c, parameters: 'Synthetic clinician-reviewed intervention details' })) }, priya.cookie)
@@ -348,6 +351,15 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
         assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
       } finally { await browser.close() }
     }
+    const refused = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
+    const requestsBeforeRedirect = h.outboundRequests.length
+    const draftsBeforeRedirect = prompted.length
+    redirectTranscription = true
+    assert.equal((await capture(refused.recordingId)).status, 424)
+    assert.deepEqual(h.outboundRequests.slice(requestsBeforeRedirect), [{ method: 'POST', origin: modelOrigin, pathname: '/v1/audio/transcriptions' }],
+      'a redirect never forwards recording audio off the local server')
+    assert.equal(prompted.length, draftsBeforeRedirect, 'a failed transcription does not ask for a draft')
+    assert.equal((await capture(refused.recordingId)).status, 409, 'a failed recording is discarded without replay')
     const unused = await h.cmd('scribe.recording.start', { ...input, consent: true }, priya.cookie)
     await h.cmd('readiness.baa.revoke', { id: baa.id })
     const before = transcribed.length

@@ -6718,7 +6718,7 @@
       "executable": false
     },
     "tests/charting.test.mjs": {
-      "sha256": "3d46ed257ce55aaac3c4fe49a7f746d8fedd208d0a966b1f7c27180a6989f723",
+      "sha256": "e5c6abe130552cd0b847c2c2cf01021e7cb72ee2827798b79bbc3ad15e5a0d2e",
       "executable": false
     },
     "tests/clinic.mjs": {
