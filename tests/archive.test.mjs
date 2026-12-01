@@ -9,6 +9,7 @@ import { chartFixture } from './chart-template-journey.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { png } from '@stacksjs/ts-png'
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -112,6 +113,8 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     await h.cmd('call.log',{clientId:maya.id,recipient:priya.id,direction:'incoming',occurredAt:'2000-01-02T00:30:00Z',disposition:'Archived call disposition'},priya.cookie)
     const archivedCalls=(await h.send('/api/balm/clients/'+maya.id+'/communications?communicationChannel=call',undefined,h.owner)).value
     const checkedNote=await h.cmd('note.write',{clientId:maya.id,appointmentId:visit,body:'Restored treatment note'},priya.cookie)
+    const handoutPhoto='data:image/png;base64,'+png.sync.write({width:2,height:1,data:Buffer.from([224,36,19,255,13,70,210,255])}).toString('base64')
+    const handout=await h.cmd('exercise.assign',{clientId:maya.id,noteId:checkedNote.id,title:'Archived heel raise',sets:2,reps:'8',holdSeconds:3,frequency:'Once daily',instructions:'Use a stable surface for support.',image:handoutPhoto},priya.cookie)
     await h.cmd('scribe.save',{provider:'anthropic',key:'synthetic-balm-3'})
     const noteCheck=await h.cmd('note.check',{id:checkedNote.id,revision:1},priya.cookie)
     const invoice=await h.cmd('invoice.prepare',{appointmentId:visit})
@@ -159,12 +162,12 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
     const excludedHook=await h.cmd('integration.hook.create',{url:'https://archive.synthetic-balm.com/events',consent:true})
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
-    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
+    return {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,handout,handoutPhoto,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
-  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
+  const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,handout,handoutPhoto,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{
     const old=join(temporary,'before.rer'),again=join(temporary,'again.rer')
     await command(source,['export','--output',old,'--no-queue'])
@@ -206,6 +209,15 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal(restoredLibrary.value.total,1,'practice library originals travel in CLI archives')
       const chartBeforeEdit=(await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,cookie)).value
       assert.ok(chartBeforeEdit.homeExercises.some(e=>e.libraryId==='balm-cc0-004'&&e.sourceNoteId===checkedNote.id&&e.license==='CC0-1.0'))
+      const restoredHandout=chartBeforeEdit.homeExercises.find(e=>e.id===handout.id)
+      assert.equal(restoredHandout.image,handoutPhoto,'PORTAL-002 preserves the original photo bytes')
+      assert.equal(restoredHandout.sourceNoteId,checkedNote.id)
+      assert.equal(restoredHandout.holdSeconds,3)
+      const restoredPatient=await portalLogin(restoredClinic,'maya@client.example')
+      assert.ok((await restoredClinic.send('/portal/home',undefined,restoredPatient)).text.includes(handoutPhoto))
+      const handoutPdf=await restoredClinic.send('/portal/program.pdf',undefined,restoredPatient)
+      assert.equal(handoutPdf.status,200)
+      assert.match(handoutPdf.text,/BI \/W 2 \/H 1 [\s\S]*?Archived heel raise[\s\S]*?hold 3 seconds/)
       assert.ok(chartBeforeEdit.portalProfileChanges.some(r=>r.payload.memberId==='ARCHIVE-PROFILE'))
       assert.ok((await restoredClinic.db.prepare('SELECT id FROM bm_guardian_grants WHERE email=?').bind('archive-parent@family.example').all()).results.length)
       const checkedFile=await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,cookie)

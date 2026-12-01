@@ -64,10 +64,10 @@ export async function assignExercise(db: D1Database, who: Actor, input: Data) {
   const noteScope = [sourceNoteId, live.client.id, live.who.role, practitionerId(live.who) ?? '']
   if (sourceNoteId) insist((await rows(db, sourceNote, ...noteScope)).length, 'source_note_not_found', 404)
   const instructions = text(input.instructions, 'exercise_instructions', 10000)
-  const contentImage = image(input.exerciseImage ?? input.image)
-  if (input.exerciseImage && contentImage) {
+  const contentImage = image(input.image)
+  if (sourceNoteId && contentImage) {
     try { decodeExercisePhoto(contentImage) }
-    catch { insist(false, 'Choose a valid PNG, JPEG or still WebP photo up to 4 megapixels.') }
+    catch { insist(false, 'Choose a valid still PNG, JPEG or WebP photo up to 4 megapixels.') }
   }
   await commit(db, live.who, [clientAuthority(db, live.who, live.client.id),
     ...(sourceNoteId ? [guard(db, `EXISTS(${sourceNote})`, ...noteScope)] : []),

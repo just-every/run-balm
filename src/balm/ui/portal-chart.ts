@@ -1,9 +1,10 @@
 import { empty, entry, field, form, h, hidden, panel, select, stamp, textarea } from './shared'
 
-function exerciseAssignment(path: string, fields: string, button: string) {
+function exerciseAssignment(path: string, fields: string, button: string, fromNote = false) {
+  const photoFormats = fromNote ? 'still PNG, JPEG or WebP, up to 1 MB and 4 megapixels' : 'PNG, JPEG or WebP, up to 1 MB'
   return `<form method="post" enctype="multipart/form-data" action="/app/action?name=exercise.assign&amp;returnTo=${encodeURIComponent(path)}">
     ${fields}
-    <label>Instruction photo (optional, PNG, JPEG or still WebP, up to 1 MB and 4 megapixels)<input type="file" name="exerciseImage" accept="image/png,image/jpeg,image/webp"></label>
+    <label>Instruction photo (optional, ${photoFormats})<input type="file" name="exerciseImage" accept="image/png,image/jpeg,image/webp"></label>
     <button type="submit">${h(button)}</button></form>`
 }
 
@@ -31,7 +32,7 @@ export function noteProgram(s:any,f:any,n:any){
  const adherence=list.length?'<h4>Home program adherence</h4>'+list.map((e:any)=>`<p>${h(e.title)} · ${e.doneDates.length} sessions${e.sessions?.length?' · '+e.sessions.map((d:any)=>h(d.day)+(d.pain===null?'':' pain '+h(d.pain)+'/10')).join('; '):''}</p>`).join(''):''
  if(!n.mine)return adherence
  const path='/app/clients/'+f.client.id
- return adherence+`<details><summary>Assign an exercise from this note</summary>${exerciseAssignment(path,hidden('clientId',f.client.id)+hidden('noteId',n.id)+field('title','Exercise name','','text','required maxlength="160"')+field('sets','Sets',3,'number','required min="1" max="100"')+field('reps','Repetitions','10','text','required maxlength="100"')+field('holdSeconds','Hold (seconds)',0,'number','min="0" max="600"')+field('frequency','Frequency','Daily','text','required maxlength="100"')+textarea('instructions','Instructions','','required maxlength="10000"'),'Assign exercise from note')}</details>`
+ return adherence+`<details><summary>Assign an exercise from this note</summary>${exerciseAssignment(path,hidden('clientId',f.client.id)+hidden('noteId',n.id)+field('title','Exercise name','','text','required maxlength="160"')+field('sets','Sets',3,'number','required min="1" max="100"')+field('reps','Repetitions','10','text','required maxlength="100"')+field('holdSeconds','Hold (seconds)',0,'number','min="0" max="600"')+field('frequency','Frequency','Daily','text','required maxlength="100"')+textarea('instructions','Instructions','','required maxlength="10000"'),'Assign exercise from note',true)}</details>`
 }
 
 export function libraryPanel(s:any,f:any){

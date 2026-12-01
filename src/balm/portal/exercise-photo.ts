@@ -9,11 +9,10 @@ function checkSize(width: number, height: number) {
   if (!width || !height || width * height > MAX_PIXELS) throw new Error('Photo dimensions exceed the print limit')
 }
 
-/** Orientation in the first TIFF directory of a camera JPEG. */
+/** Orientation in the first TIFF directory of an EXIF payload. */
 function orientation(exif?: Uint8Array): number {
-  if (!exif || exif.length < 9) return 1
-  // jpeg-js strips five bytes of the six-byte Exif prefix.
-  const view = new DataView(exif.buffer, exif.byteOffset + 1, exif.byteLength - 1)
+  if (!exif || exif.length < 8) return 1
+  const view = new DataView(exif.buffer, exif.byteOffset, exif.byteLength)
   const order = view.getUint16(0), little = order === 0x4949
   if ((!little && order !== 0x4d4d) || view.getUint16(2, little) !== 42) return 1
   const start = view.getUint32(4, little)
@@ -28,6 +27,24 @@ function orientation(exif?: Uint8Array): number {
   return 1
 }
 
+function pngOrientation(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const decoder = new TextDecoder()
+  let turn = 1
+  // Signature, then chunks framed by length, type, payload and CRC.
+  for (let start = 8; start + 12 <= bytes.length;) {
+    const length = view.getUint32(start)
+    const end = start + 12 + length
+    if (end > bytes.length) break
+    const type = decoder.decode(bytes.subarray(start + 4, start + 8))
+    if (type === 'IEND') break
+    if (type === 'acTL') throw new Error('Expected a still PNG photo')
+    if (type === 'eXIf') turn = orientation(bytes.subarray(start + 8, end - 4))
+    start = end
+  }
+  return turn
+}
+
 export function decodeExercisePhoto(url: string) {
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url)
   if (!match) throw new Error('Expected a raster image')
@@ -35,7 +52,8 @@ export function decodeExercisePhoto(url: string) {
   if (bytes.length > 1_048_576) throw new Error('Photo exceeds the file size limit')
   if (match[1] === 'png') {
     checkSize(bytes.readUInt32BE(16), bytes.readUInt32BE(20))
-    return { ...png.sync.read(bytes, { maxDecodedBytes: 36_000_000 }), orientation: 1 }
+    const turn = pngOrientation(bytes)
+    return { ...png.sync.read(bytes, { maxDecodedBytes: 36_000_000 }), orientation: turn }
   }
   if (match[1] === 'webp') {
     const chunks = parseRiff(bytes)
@@ -47,7 +65,9 @@ export function decodeExercisePhoto(url: string) {
   }
   // Full-chroma JPEGs use more working memory than subsampled camera photos.
   const image = jpeg(bytes, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: MAX_PIXELS / 1_000_000, maxMemoryUsageInMB: 96 })
-  return { ...image, orientation: orientation((image as typeof image & { exifBuffer?: Uint8Array }).exifBuffer) }
+  // jpeg-js strips five bytes of the six-byte Exif prefix.
+  const exif = (image as typeof image & { exifBuffer?: Uint8Array }).exifBuffer?.subarray(1)
+  return { ...image, orientation: orientation(exif) }
 }
 
 /** Resize to a printable resolution and composite transparency onto paper white. */
