@@ -1,3 +1,5 @@
+import { patientLanguageChoice, type PatientLanguage } from './patient-language'
+import { spanishPublicRefusal } from './public-refusals'
 import { payoutView } from './payments/payout-reconciliation'
 import { continuityCommand, continuityFor } from './cases/continuity'
 import { inboxCommand, inboxFor } from './cases/inbox'
@@ -358,6 +360,15 @@ const message = (error: unknown) => {
   return { status, text: status < 500 ? plain(String((error as Error).message)) : 'Could not complete this change. Refresh and try again.' }
 }
 
+const rateMessage = (language: PatientLanguage) => language === 'es'
+  ? spanishPublicRefusal('', 429) : 'Too many requests. Wait up to 15 minutes and try again.'
+
+function publicFailure(error: unknown, language: PatientLanguage) {
+  const failure = message(error)
+  const code = error instanceof Error ? error.message : ''
+  return { ...failure, code, text: language === 'es' ? spanishPublicRefusal(code, failure.status) : failure.text }
+}
+
 async function publicResponse(request: Request, env: Bindings, path: string): Promise<Response | null> {
   const url = new URL(request.url)
   const feed = path.match(/^\/calendar\/([A-Za-z0-9_-]{32})\.ics$/)
@@ -367,43 +378,46 @@ async function publicResponse(request: Request, env: Bindings, path: string): Pr
   }
   if(path.startsWith('/book/payment/'))return bookingPaymentResponse(request,env)
   if (path === '/book') {
+    const languageChoice = patientLanguageChoice(url.searchParams.get('lang'))
+    const language = languageChoice ?? 'en'
+    const lang = languageChoice ? '&lang=' + languageChoice : ''
     if (request.method === 'POST' && request.headers.get('origin') !== env.AUTH_ORIGIN) fail('cross_site_request_refused', 403)
-    if (!await takeAddressRate(env, request, 'booking')) return renderPublic('missing', { error: 'Too many requests. Wait up to 15 minutes and try again.' }, 429)
+    if (!await takeAddressRate(env, request, 'booking')) return renderPublic('missing', { language, error: rateMessage(language) }, 429)
     const params = Object.fromEntries(url.searchParams)
     const clinic = await env.DB.prepare('SELECT clinic_name,time_zone,booking_open,booking_embed_origins FROM bm_settings WHERE id=1').first<any>()
     const rooms=(await env.DB.prepare('SELECT r.id,r.name,l.name AS location,l.time_zone FROM bm_rooms r JOIN bm_room_locations x ON x.room_id=r.id JOIN bm_locations l ON l.id=x.location_id WHERE r.active=1 AND l.active=1 ORDER BY l.name,r.name').all()).results
-    const options = { rooms, clinic, embedOrigins: JSON.parse(clinic?.booking_embed_origins ?? '[]'), services: (await env.DB.prepare('SELECT id,name,duration_minutes,price_cents FROM bm_services WHERE active=1 AND self_book_enabled=1 ORDER BY name').all()).results,
+    const options = { rooms, clinic, language, languageChoice, embedOrigins: JSON.parse(clinic?.booking_embed_origins ?? '[]'), services: (await env.DB.prepare('SELECT id,name,duration_minutes,price_cents FROM bm_services WHERE active=1 AND self_book_enabled=1 ORDER BY name').all()).results,
       practitioners: (await env.DB.prepare("SELECT id,name,profession FROM bm_staff WHERE role='practitioner' AND active=1 AND erased_at IS NULL ORDER BY name").all()).results }
     if (request.method === 'POST') {
       let input: Record<string, unknown> = {}
       try {
         if (request.headers.get('origin') !== env.AUTH_ORIGIN) fail('cross_site_request_refused', 403)
         input = await inputBody(request)
-        if (!await takeEmailRate(env, 'booking', typeof input.email === 'string' ? input.email : '')) return renderPublic('missing', { error: 'Too many requests. Wait up to 15 minutes and try again.' }, 429)
+        if (!await takeEmailRate(env, 'booking', typeof input.email === 'string' ? input.email : '')) return renderPublic('missing', { language, error: rateMessage(language) }, 429)
         if (input.website) fail('booking_refused', 400) // A filled hidden field is a bot.
-        const booked = await bookOnline(env.DB, input, env)
+        const booked = await bookOnline(env.DB, input, env, languageChoice)
         if(booked.paymentToken)return redirect('/book/payment/'+booked.paymentToken)
         const intake = await bookedIntake(env.DB, booked.clientId, booked.appointmentId, booked.startAt, [booked.appointmentId])
-        const mail = intake === 'ask' ? await sendIntake(env, booked.clientId, booked.token, booked.startAt, undefined, [booked.appointmentId], booked.email)
+        const mail = intake === 'ask' ? await sendIntake(env, booked.clientId, booked.token, booked.startAt, undefined, [booked.appointmentId], booked.email, languageChoice)
           : await sendBooked(env, booked.clientId, booked.startAt, 1, [booked.appointmentId], booked.email)
-        if (intake !== 'ask') return redirect('/book?booked=1&intake=' + intake)
+        if (intake !== 'ask') return redirect('/book?booked=1&intake=' + intake + lang)
         // Balm on this computer sends no email: the patient keeps this page's address instead.
-        return redirect(`/intake/${booked.token}?booked=1&mail=${mail === 'sent' && env.AUTH_LOCAL === 'true' && env.RER_DEMO !== '1' ? 'local' : mail}`)
+        return redirect(`/intake/${booked.token}?booked=1&mail=${mail === 'sent' && env.AUTH_LOCAL === 'true' && env.RER_DEMO !== '1' ? 'local' : mail}${lang}`)
       } catch (error) {
-        const failure = message(error), code = (error as any)?.code ?? (error as Error)?.message
-        if (failure.status === 429) return renderPublic('missing', { error: failure.text }, 429)
+        const failure = publicFailure(error, language), { code } = failure
+        if (failure.status === 429) return renderPublic('missing', { language, error: failure.text }, 429)
         // The patient's details come back filled in; a taken or missing time offers the open times instead.
         const typed = Object.fromEntries(['firstName', 'lastName', 'dateOfBirth', 'phone', 'email', 'privacy', 'coverageChoice', 'deliveryMethod'].map(key => [key, typeof input[key] === 'string' ? input[key] : '']))
         const chosen = { roomId:String(input.roomId??''), serviceId: String(input.serviceId ?? ''), practitionerId: String(input.practitionerId ?? ''), start: String(input.start ?? '') }
         const retime = code === 'slot_unavailable' || code === 'invalid_start' || !chosen.start
         const from = !clinic?.time_zone || Number.isNaN(Date.parse(chosen.start)) ? undefined : hostDateAt(new Date(chosen.start), clinic!.time_zone)
         const slots = chosen.serviceId && chosen.practitionerId ? await openSlots(env.DB, { ...chosen, from }).catch(() => null) : null
-        return renderPublic('book', { ...options, params: chosen, slots, typed, retime, error: failure.text }, failure.status)
+        return renderPublic('book', { ...options, params: { ...chosen, from: slots?.from }, slots, typed, retime, error: failure.text }, failure.status)
       }
     }
     let slots = null, error = ''
     if (params.serviceId && params.practitionerId) {
-      try { slots = await openSlots(env.DB, params) } catch (e) { error = message(e).text }
+      try { slots = await openSlots(env.DB, params) } catch (e) { error = publicFailure(e, language).text }
     }
     return renderPublic('book', { ...options, params, slots, error })
   }
@@ -450,24 +464,33 @@ async function publicResponse(request: Request, env: Bindings, path: string): Pr
   const intake = path.match(/^\/intake\/([A-Za-z0-9_-]{20,64})$/)
   if (intake) {
     if (request.method === 'POST' && !sameOrigin(request, env)) fail('cross_site_request_refused', 403)
-    if (!await takeAddressRate(env, request, 'intake')) return renderPublic('missing', { error: 'Too many requests. Wait up to 15 minutes and try again.' }, 429)
-    const ratePatient = await env.DB.prepare(`SELECT c.id,c.email FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id
-      WHERE a.intake_token_hash=? AND a.status='booked' AND a.end_at>? AND c.erased_at IS NULL`).bind(await sha256(intake[1]), new Date().toISOString()).first<{ id: string; email: string | null }>()
-    if (ratePatient && !await takePatientRate(env, 'intake', ratePatient)) return renderPublic('missing', { error: 'Too many requests. Wait up to 15 minutes and try again.' }, 429)
+    const languageChoice = patientLanguageChoice(url.searchParams.get('lang'))
+    let language = languageChoice ?? 'en'
+    if (!await takeAddressRate(env, request, 'intake')) return renderPublic('missing', { language, error: rateMessage(language) }, 429)
+    const ratePatient = await env.DB.prepare(`SELECT c.id,c.email,c.portal_language FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id
+      WHERE a.intake_token_hash=? AND a.status='booked' AND a.end_at>? AND c.erased_at IS NULL`).bind(await sha256(intake[1]), new Date().toISOString()).first<{ id: string; email: string | null; portal_language: PatientLanguage }>()
+    language = languageChoice ?? ratePatient?.portal_language ?? 'en'
+    if (ratePatient && !await takePatientRate(env, 'intake', ratePatient)) return renderPublic('missing', { language, error: rateMessage(language) }, 429)
+
+    const params = Object.fromEntries(['booked', 'mail', 'setup'].filter(key => url.searchParams.has(key)).map(key => [key, url.searchParams.get(key)!]))
+    const pageOptions = { language, languageChoice, path, params, booked: params.booked === '1', mail: params.mail }
     try {
       if (request.method === 'POST') {
-        if (!sameOrigin(request, env)) fail('cross_site_request_refused', 403)
-        if (url.searchParams.get('do') === 'card') return redirect(await intakeCardEntry(env, intake[1], Object.fromEntries(new URLSearchParams(await request.text()))))
-        await submitIntake(env.DB, intake[1], await parseIntakeInput(request), { ip: request.headers.get('CF-Connecting-IP') ?? '' })
-        return redirect(`/intake/${intake[1]}`)
+        if (url.searchParams.get('do') === 'card') return redirect(await intakeCardEntry(env, intake[1], Object.fromEntries(new URLSearchParams(await request.text())), languageChoice))
+        await submitIntake(env.DB, intake[1], await parseIntakeInput(request), { ip: request.headers.get('CF-Connecting-IP') ?? '', language: languageChoice })
+        return redirect(path)
       }
       const view = await intakeView(env.DB, intake[1])
-      return renderPublic('intake', { ...view, cardEntry: await cardEntryView(env, view.appointment.client_id, 'intake', url.searchParams.get('setup')), booked: url.searchParams.get('booked') === '1', mail: url.searchParams.get('mail') })
+      return renderPublic('intake', { ...view, ...pageOptions, cardEntry: await cardEntryView(env, view.appointment.client_id, 'intake', params.setup) })
     } catch (error) {
-      const failure = message(error)
-      if (failure.status === 404) return renderPublic('missing', {}, 404)
-      const view = await intakeView(env.DB, intake[1])
-      return renderPublic('intake', { ...view, cardEntry: await cardEntryView(env, view.appointment.client_id, 'intake'), error: failure.text }, failure.status)
+      const failure = publicFailure(error, language)
+      if (failure.status === 404) return renderPublic('missing', { language }, 404)
+      const view = await intakeView(env.DB, intake[1]).catch(error => {
+        if (message(error).status === 404) return null
+        throw error
+      })
+      if (!view) return renderPublic('missing', { language }, 404)
+      return renderPublic('intake', { ...view, ...pageOptions, cardEntry: await cardEntryView(env, view.appointment.client_id, 'intake'), error: failure.text }, failure.status)
     }
   }
   const messageAttachment = path.match(/^\/messages\/([A-Za-z0-9_-]{43})\/attachments\/([\w-]+)$/)

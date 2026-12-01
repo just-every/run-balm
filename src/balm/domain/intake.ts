@@ -31,7 +31,7 @@ async function byToken(db: D1Database, token: unknown) {
   insist(typeof token === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(token), 'intake_link_not_found', 404)
   const row = await one(db, `SELECT a.*,c.first_name,s.name AS service_name,p.name AS practitioner_name,st.time_zone,st.clinic_name
     FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id JOIN bm_services s ON s.id=a.service_id JOIN bm_staff p ON p.id=a.practitioner_id, bm_settings st
-    WHERE a.intake_token_hash=?`, await sha256(token))
+    WHERE a.intake_token_hash=? AND c.erased_at IS NULL`, await sha256(token))
   insist(row && row.status === 'booked' && Date.parse(row.end_at as string) > Date.now(), 'intake_link_not_found', 404)
   return row
 }
@@ -66,12 +66,21 @@ export async function submitIntake(db: D1Database, token: unknown, input: Data, 
   const scores=outcomeScores(form.instruments,answers)
   const responseId = id(), at = now()
   const records = await intakeRecordStatements(db, appointment, form, answers, responseId, input, metadata, at)
+  const patient = { email: 'intake link holder', role: 'client' }
+  const language = metadata.language
   await commit(db, null, [
-    guard(db, "NOT EXISTS(SELECT 1 FROM bm_intake_responses WHERE appointment_id=?) AND EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND status='booked' AND end_at>?)", appointment.id, appointment.id, at),
+    guard(db, `NOT EXISTS(SELECT 1 FROM bm_intake_responses WHERE appointment_id=?)
+      AND EXISTS(SELECT 1 FROM bm_appointments a JOIN bm_clients c ON c.id=a.client_id
+        WHERE a.id=? AND a.intake_token_hash=? AND a.client_id=? AND a.status='booked' AND a.end_at>? AND c.erased_at IS NULL)`,
+      appointment.id, appointment.id, appointment.intake_token_hash, appointment.client_id, at),
     guard(db, 'EXISTS(SELECT 1 FROM bm_appointments a WHERE a.id=? AND '+chosenFormSql('a.service_id')+'=?)', appointment.id,form.id),
     stmt(db, 'INSERT INTO bm_intake_responses(id,appointment_id,client_id,form_id,answers,submitted_at,scores) VALUES(?,?,?,?,?,?,?)', responseId, appointment.id, appointment.client_id, form.id, JSON.stringify(answers), at,JSON.stringify(scores)),
     ...records,
-    audit(db, { email: 'intake link holder', role: 'client' }, 'intake.submitted', appointment.client_id as string, responseId, `form v${form.number}`),
+    ...(language ? [
+      stmt(db, 'UPDATE bm_clients SET portal_language=? WHERE id=?', language, appointment.client_id),
+      audit(db, patient, 'portal.language_chosen', appointment.client_id, null, language),
+    ] : []),
+    audit(db, patient, 'intake.submitted', appointment.client_id as string, responseId, `form v${form.number}`),
   ])
   return { id: responseId }
 }

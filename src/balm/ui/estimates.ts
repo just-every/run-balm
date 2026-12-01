@@ -1,8 +1,24 @@
+import type { PatientLanguage } from '../patient-language'
+import { publicText } from './public-language'
 import {contributorFields} from './estimate-contributor-fields'
 import { field,form,h,hidden,money,owner,desk,panel,select,stamp,status,usDate } from './shared'
 export const estimateNotice='<p class="help">You have the right to a Good Faith Estimate of expected charges if you are uninsured or choose not to use insurance. Ask the clinic when scheduling or at any time, even before booking. You can request a paper copy or use your patient portal. If a bill is at least $400 above the estimate, a federal dispute process may apply. Visit <a href="https://www.cms.gov/nosurprises/consumers">CMS No Surprises</a> or call 1-800-985-3059.</p>'
-export const coverageFields = (value:any={}) => estimateNotice + select('coverageChoice','Is the patient insured and planning to submit a claim?', [['','Ask the patient'],['insured_claim','Insured and will submit a claim'],['uninsured','Uninsured'],['self_pay','Insured but elects self-pay'],['unknown','Patient does not know yet']],value.coverageChoice??'')
- + select('deliveryMethod','If an estimate is needed, how does the patient want it in writing?', [['','Ask the patient'],['portal','Patient portal'],['paper','Paper (handed over or mailed)']],value.deliveryMethod??'','')
+export const publicEstimateNotice = (language: PatientLanguage) => language === 'es'
+  ? '<p class="help">Tiene derecho a un presupuesto de buena fe de los cargos previstos si no tiene seguro o decide no usarlo. Pídalo a la clínica al programar una cita o en cualquier otro momento, incluso antes de reservar. Puede solicitar una copia impresa o usar el portal del paciente. Si la factura supera el presupuesto en al menos $400, puede solicitar una revisión mediante un proceso federal. Visite <a href="https://www.cms.gov/nosurprises/consumers" lang="en">CMS No Surprises</a> o llame al 1-800-985-3059.</p>'
+  : estimateNotice
+
+export const coverageFields = (value: any = {}, language: PatientLanguage = 'en') => {
+  const t = publicText(language), ask = t('Ask the patient', 'Seleccione una opción')
+  return publicEstimateNotice(language)
+    + select('coverageChoice', t('Is the patient insured and planning to submit a claim?', '¿Tiene seguro y piensa presentar una reclamación?'), [
+      ['', ask], ['insured_claim', t('Insured and will submit a claim', 'Tengo seguro y presentaré una reclamación')],
+      ['uninsured', t('Uninsured', 'No tengo seguro')], ['self_pay', t('Insured but elects self-pay', 'Tengo seguro, pero pagaré por mi cuenta')],
+      ['unknown', t('Patient does not know yet', 'Todavía no lo sé')],
+    ], value.coverageChoice ?? '')
+    + select('deliveryMethod', t('If an estimate is needed, how does the patient want it in writing?', 'Si necesita un presupuesto, ¿cómo desea recibirlo por escrito?'), [
+      ['', ask], ['portal', t('Patient portal', 'Portal del paciente')], ['paper', t('Paper (handed over or mailed)', 'En papel (en persona o por correo postal)')],
+    ], value.deliveryMethod ?? '', '')
+}
 export function pendingEstimatePanel(s:any){
  if(!desk(s)||!s.pendingEstimates?.length)return ''
  return panel('Good Faith Estimates due', '<ul>'+s.pendingEstimates.map((r:any)=>`<li><a href="/app/clients/${h(r.client_id)}#estimates">${h(r.patient)}</a> · due ${usDate(r.due_on,'UTC')} · ${h(r.delivery_method)}</li>`).join('')+'</ul>','full','estimates-due')

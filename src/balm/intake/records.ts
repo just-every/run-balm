@@ -1,3 +1,4 @@
+import type { PatientLanguage } from '../patient-language'
 import { clientVisible } from '../domain/clients'
 import { audit, commit, guard, human, id, insist, integer, now, one, practitionerId, rows, stmt, text, type Actor, type Data } from '../domain/model'
 import { verifiedCoverage } from './verify-coverage'
@@ -5,7 +6,7 @@ import { coverageStatements } from './coverage'
 import { consentStatements } from './signatures'
 import { pendingPolicies } from './policies'
 
-export type IntakeMetadata = { ip?: string }
+export type IntakeMetadata = { ip?: string; language?: PatientLanguage }
 
 /** Prepared inside submitIntake's transaction, so a signature cannot be orphaned. */
 export async function intakeRecordStatements(db: D1Database, appointment: Data, form: Data, answers: Record<string, string | boolean>, responseId: string, input: Data, metadata: IntakeMetadata, at: string) {

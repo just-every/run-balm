@@ -1,3 +1,5 @@
+import type { PatientLanguage } from '../patient-language'
+import { publicText, spanishValidationScript } from './public-language'
 import { fontHead } from '../../base/font-head'
 import { recordQueue } from './portal-records'
 import { codeSetPickerScript } from './code-sets'
@@ -35,9 +37,9 @@ type Notice = { breakGlass?: string; message?: string; error?: string; result?: 
 
 const digest = async (text: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))))
 /** `script` is one inline script the page runs, allowed by its hash alone. /fonts/fonts.css and the theme carry the tokens and fonts; the style is allowed by its hash. */
-async function documentFor(title: string, body: string, status: number, script = '', formTargets = '', bodyClass = '', allowDraftRequests = false, frameOrigins: string[] = []) {
+async function documentFor(title: string, body: string, status: number, script = '', formTargets = '', bodyClass = '', allowDraftRequests = false, frameOrigins: string[] = [], language: PatientLanguage = 'en') {
   const policy = `style-src 'self' 'sha256-${await digest(style)}'; font-src 'self'; img-src 'self' data:` + (script ? `; script-src 'sha256-${await digest(script)}'` : '') + (allowDraftRequests ? "; connect-src 'self'" : '')
-  const html = `<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)}</title>${fontHead}<link rel="stylesheet" href="/rer-theme.css"><style>${style}</style></head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}${script ? `<script>${script}</script>` : ''}</body></html>`
+  const html = `<!doctype html><html lang="${language === 'es' ? 'es' : 'en-US'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(title)}</title>${fontHead}<link rel="stylesheet" href="/rer-theme.css"><style>${style}</style></head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}${script ? `<script>${script}</script>` : ''}</body></html>`
   return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; ${policy}; base-uri 'none'; form-action 'self'${formTargets}; frame-ancestors ${frameOrigins.length ? frameOrigins.join(' ') : "'none'"}`, 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' } })
 }
 
@@ -74,11 +76,15 @@ export async function renderApp(state: any, path: string, notice: Notice = {}, f
 }
 
 export async function renderPublic(kind: 'book' | 'booking-payment' | 'consent' | 'intake' | 'offer' | 'pay' | 'plan' | 'visit' | 'messages' | 'missing' | 'local-link' | 'refused', data: any, status = 200): Promise<Response> {
+  const language: PatientLanguage = data.language ?? 'en'
+  const t = publicText(language)
   const clinicName = data.clinic?.clinic_name ?? data.appointment?.clinic_name ?? data.offer?.clinic_name ?? data.content?.clinic.name ?? branding.name
-  const content = kind === 'booking-payment' ? data.body : kind === 'consent' ? consentPage(data) : kind === 'book' ? bookPage(data) : kind === 'intake' ? intakePage(data) : kind === 'offer' ? offerPage(data) : kind === 'pay' ? payPage(data) : kind === 'plan' ? planPage(data) : kind === 'visit' ? visitReplyPage(data) : kind === 'messages' ? patientMessagePage(data) : kind === 'local-link' ? localLinkPage() : kind === 'refused' ? refusedPage(data) : missingPage()
-  const body = `<main id="main" class="public"><header class="public-head">${lockup}${clinicName === branding.name ? '' : `<span class="clinic">${h(clinicName)}</span>`}</header>${data.error ? `<div class="notice error" role="alert">${h(data.error)}</div>` : ''}${content}</main>`
+  const content = kind === 'booking-payment' ? data.body : kind === 'consent' ? consentPage(data) : kind === 'book' ? bookPage(data) : kind === 'intake' ? intakePage(data) : kind === 'offer' ? offerPage(data) : kind === 'pay' ? payPage(data) : kind === 'plan' ? planPage(data) : kind === 'visit' ? visitReplyPage(data) : kind === 'messages' ? patientMessagePage(data) : kind === 'local-link' ? localLinkPage() : kind === 'refused' ? refusedPage(data) : missingPage(language)
+  const body = `<main id="main" class="public"><header class="public-head">${lockup}${clinicName === branding.name ? '' : `<span class="clinic">${h(clinicName)}</span>`}</header>${data.error ? `<div class="notice error" role="alert" tabindex="-1">${h(data.error)}</div>` : ''}${content}</main>`
+  const script = ((kind === 'intake' || kind === 'consent') ? intakeSignatureScript(language) : '')
+    + (language === 'es' && (kind === 'book' || kind === 'intake') ? spanishValidationScript : '')
   // Payment forms may continue only on Stripe's hosted checkout origin.
-  return documentFor(`${kind === 'book' ? 'Book online' : kind === 'consent' ? 'Consent documents' : kind === 'intake' ? 'Intake form' : kind === 'offer' ? 'Waitlist offer' : kind === 'pay' ? 'Your account' : kind === 'plan' ? 'Plan of care' : kind === 'visit' ? 'Your visit' : kind === 'messages' ? 'Secure messages' : kind === 'local-link' ? 'Open this link on this computer' : kind === 'refused' ? 'No access' : 'Link not found'} · ${clinicName}`, body, status, (kind === 'intake' || kind === 'consent') ? intakeSignatureScript : '', kind === 'pay' || kind === 'booking-payment' || kind === 'intake' && data.cardEntry && !data.cardEntry.block ? ' https://checkout.stripe.com' : '', 'public-page', false, kind === 'book' ? data.embedOrigins ?? [] : [])
+  return documentFor(`${kind === 'book' ? t('Book online', 'Reservar en línea') : kind === 'booking-payment' ? t('Booking payment', 'Pago de la cita') : kind === 'consent' ? 'Consent documents' : kind === 'intake' ? t('Intake form', 'Formulario de admisión') : kind === 'offer' ? 'Waitlist offer' : kind === 'pay' ? 'Your account' : kind === 'plan' ? 'Plan of care' : kind === 'visit' ? 'Your visit' : kind === 'messages' ? 'Secure messages' : kind === 'local-link' ? 'Open this link on this computer' : kind === 'refused' ? 'No access' : t('Link not found', 'Enlace no disponible')} · ${clinicName}`, body, status, script, kind === 'pay' || kind === 'booking-payment' || kind === 'intake' && data.cardEntry && !data.cardEntry.block ? ' https://checkout.stripe.com' : '', 'public-page', false, kind === 'book' ? data.embedOrigins ?? [] : [], language)
 }
 
 export async function renderVideo(view: VideoPage, status = 200) {

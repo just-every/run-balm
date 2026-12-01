@@ -28,9 +28,11 @@ export async function startCardSetup(env: Bindings, db: D1Database, link: Data, 
   const { settings, key } = await stripeReady(env, db)
   const clinic = (await one(db, 'SELECT clinic_name FROM bm_settings WHERE id=1'))!.clinic_name as string, consent = consentText(clinic)
   const customer = await customerFor(db, key, settings.account_id as string, link.client_id)
+  const successUrl = new URL(linkUrl)
+  successUrl.searchParams.set('setup', '{CHECKOUT_SESSION_ID}')
   const session = await stripeCall(key, 'POST', '/checkout/sessions', {
     mode: 'setup', customer, allowed_payment_method_types: ['card'], currency: 'usd',
-    success_url: `${linkUrl}?setup={CHECKOUT_SESSION_ID}`, cancel_url: linkUrl,
+    success_url: successUrl.href.replace('%7BCHECKOUT_SESSION_ID%7D', '{CHECKOUT_SESSION_ID}'), cancel_url: linkUrl,
     metadata: { balm_client: link.client_id, balm_link: link.id }, setup_intent_data: { description: 'Balm card on file', metadata: { balm_client: link.client_id } },
     custom_text: { submit: { message: consent.slice(0, 1200) } },
   })

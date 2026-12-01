@@ -1157,7 +1157,15 @@ test('booking prepayments and fixed receipts survive a public CLI archive round 
   const {fakeProviders}=await import('./fakes/stripe.mjs'),stripe=fakeProviders()
   h=await harness({root:source,migrate:true,outbound:stripe.handler})
   const {bookingPrepaymentJourney}=await import('./booking-prepayment-journey.mjs')
-  const {paid,receipt,client}=await bookingPrepaymentJourney(h,stripe)
+  const {paid,receipt,client,spanishIntakePath}=await bookingPrepaymentJourney(h,stripe)
+  const intake=await h.send(spanishIntakePath)
+  const signed=await h.form(spanishIntakePath,{
+   formId:'intake-v1',q_reason:'Dolor al caminar',q_emergency:'Ana 312-555-0100',q_consent:'yes',
+   consentVersion:intake.text.match(/name="consentVersion" value="([^"]+)"/)[1],
+   consentAccepted:'on',signerName:'Ava Ng',signerRelationship:'patient',signatureTyped:'Ava Ng',
+  })
+  assert.equal(signed.status,303)
+  assert.match((await h.send(signed.location)).text,/<html lang="es">/)
   const bookingRows=(await h.db.prepare('SELECT * FROM bm_booking_payments ORDER BY id').all()).results
   const originalTokens=(await h.db.prepare('SELECT token_hash FROM bm_booking_payment_tokens').all()).results
   const identity={auth:h.auth,owner:h.owner}
@@ -1174,6 +1182,7 @@ test('booking prepayments and fixed receipts survive a public CLI archive round 
   assert.deepEqual(restoredRows.map(({checkout_url,...r})=>r),bookingRows.map(({checkout_url,...r})=>r))
   assert.ok(restoredRows.every(r=>r.checkout_url===null))
   assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_booking_payment_tokens').first()).n,0)
+  assert.equal((await h.db.prepare('SELECT portal_language FROM bm_clients WHERE id=?').bind(client.id).first()).portal_language,'es','PORTAL-005 intake language survives the CLI archive round trip')
   assert.equal((await h.send('/api/balm/clients/'+client.id,undefined,owner)).value.billing.ledger.paymentsCents,15000)
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })

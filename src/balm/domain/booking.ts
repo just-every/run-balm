@@ -1,6 +1,7 @@
 import { patientCreationFence } from './hosting'
 import { waitlistHoldGuard, waitlistHolds } from '../scheduling/waitlist-holds'
 import type { Bindings } from '../../auth.server'
+import type { PatientLanguage } from '../patient-language'
 import { reserveBooking, bookingHoldGuard } from '../payments/booking-prepayment'
 import { ruleChecker, serviceGuards } from '../scheduling/service-rules'
 import {manager,locationWrite,videoAssignmentGuard} from './role-access'
@@ -222,7 +223,7 @@ const unproven = `CASE WHEN EXISTS(SELECT 1 FROM bm_clients WHERE lower(email)=?
   CASE WHEN EXISTS(SELECT 1 FROM bm_clients WHERE phone=? AND erased_at IS NULL) THEN NULL ELSE ? END`
 
 /** Public online booking for a new client. Returns the one-time intake link token. */
-export async function bookOnline(db: D1Database, input: Data, env?: Bindings) {
+export async function bookOnline(db: D1Database, input: Data, env?: Bindings, language?: PatientLanguage) {
   const hosting = await patientCreationFence(db,env)
   const unchanged = await selfServiceSnapshot(db)
   const clinic = await settings(db)
@@ -266,7 +267,7 @@ export async function bookOnline(db: D1Database, input: Data, env?: Bindings) {
   if(service.prepay_mode!=='none')insist(visit.coverageChoice!=='unknown','choose_your_payment_coverage_before_booking',409)
   if(prepaid){
     insist(env,'booking_payment_unavailable',409)
-    return {...result,paymentToken:await reserveBooking(env,db,service,visit,input,visitor,writes)}
+    return {...result,paymentToken:await reserveBooking(env,db,service,visit,input,visitor,writes,language)}
   }
   await commit(db,null,[...writes,...await appointmentStatements(db,visitor,visit)])
   return {...result,paymentToken:null}

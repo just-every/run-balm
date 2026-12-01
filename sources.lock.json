@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "734535dfc3aae2036f943d8d52035a605c048b2cc65314faae90a27d7fef3653",
+      "sha256": "2fe49216b8fd1b5becfcfa093a288a7da2f14f51ae5f4d7a416f2324fd9e1f7b",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "013e74fbd7009d7164f20fe109ae1b0a981bd07c90ba4128c0d651060a0b658a",
+      "sha256": "f9efbbfd10681e0664778e7d8e59a5bd70efac8fc178373d586582106d4709bb",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "668c8bd18819cad3011897064ed104d14fbfe24e1a0f2272ae5dd838d5cc0365",
+      "sha256": "b15474ada8c9c657d9697e9093f960a08ef63acb111ca449cce39d96464c4367",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -266,7 +266,7 @@
       "executable": false
     },
     "docs/patient-accessibility.md": {
-      "sha256": "501c8edab34a51b46bb74f2b25b9df613fa7f034c5cbbdc037cba82369787198",
+      "sha256": "77ea994d0cf550fef35eae7056e64b0732a6a6353b29f390f0d9b322a44dbee8",
       "executable": false
     },
     "docs/payments.md": {
@@ -1558,7 +1558,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "cd11408911ba6fea711bbe2fdf5c494d7f764ee19c8716d47d230e3343df47a0",
+      "sha256": "e414f8e6d60e9f3199651268ae11c61c68ef14c88dadb1041af34e051e849e29",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -2638,7 +2638,7 @@
       "executable": false
     },
     "src/balm/domain/booking.ts": {
-      "sha256": "2ff262663faf611bd5b2201b32833bb536bce2c1030d6dd75fa9cf1ab831b770",
+      "sha256": "a43421b55a7ead0be37d54ea7b859fd901741a32e56abf5b80313d01def73001",
       "executable": false
     },
     "src/balm/domain/calendar-feed.ts": {
@@ -2686,11 +2686,11 @@
       "executable": false
     },
     "src/balm/domain/intake.ts": {
-      "sha256": "baa744f72a35a07277ba0c7a60acb67068bd1b05d5810f83a946d6f7e0011bf8",
+      "sha256": "622a82960a737a12b23778318c54f75eacc4e1657443791249cfbae73d170fc9",
       "executable": false
     },
     "src/balm/domain/invoices.ts": {
-      "sha256": "7fe729d65c031d9ff40340b7b7032f9ad7ddf6d8ffdc380c3b497f4d2baf2fd3",
+      "sha256": "9e40ada526355f56fb524050aef108a7f3403b49f47423009bfdb25cbeaa0d0f",
       "executable": false
     },
     "src/balm/domain/measures.ts": {
@@ -2774,7 +2774,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "b5dc97b431153e9fcc3877e5e84d621c5ddb40e4d04171a0e13a297b6fff1be9",
+      "sha256": "0d252b62364a59629621a7893cd92cf87a348f3b97b29524ba72f0703c95a711",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3018,7 +3018,7 @@
       "executable": false
     },
     "src/balm/intake/records.ts": {
-      "sha256": "d5f4aecdebd713ac569c2497284a3b7aab58651a1bb1c0b49e577cc0f3b1cbc8",
+      "sha256": "3573407660c64dc94aca2e82b79f94f9cce84693aca6fc26914915a6abd7f747",
       "executable": false
     },
     "src/balm/intake/renewals.ts": {
@@ -3038,7 +3038,7 @@
       "executable": false
     },
     "src/balm/mail-out.ts": {
-      "sha256": "68be669279d88c2ff5f98a00a65d942991f08d48b865794b9edfdb263f0c70d4",
+      "sha256": "78311513d29c60f217cf906f14aeea941fcbf6a7a7f1d23f11257663a2cfe711",
       "executable": false
     },
     "src/balm/mail/changes.ts": {
@@ -3185,6 +3185,10 @@
       "sha256": "d67d09cbe93e29ceb92e06dfde054b7d513fa83ae511b4e1039b669988060721",
       "executable": false
     },
+    "src/balm/patient-language.ts": {
+      "sha256": "f39c8a4d20969f236b38ae01e9c84e1c24f8f0e47421f416921d22034e639cfc",
+      "executable": false
+    },
     "src/balm/payments/account-credit.ts": {
       "sha256": "92970bf2b7c9c3dce75fca528ac681381b596cbda78488262e42f51aa4d7eb43",
       "executable": false
@@ -3222,15 +3226,15 @@
       "executable": false
     },
     "src/balm/payments/booking-prepayment.ts": {
-      "sha256": "0c6302185a31b391974d6eae4ba1a7b9038d80aa84caea6f885b029492773ced",
+      "sha256": "8d05f71a0a4b2d15f03dd75ee7e050cd9e1acd7b0e69701a68c2bf1864ee52e4",
       "executable": false
     },
     "src/balm/payments/card-entry.ts": {
-      "sha256": "b68f75c53a3084c3d61f1279daef7ef79dbc62197b7446fd060b0191d9a1f3cd",
+      "sha256": "cb1bfa3ac55f626f1df1a68b969d3a1c1bc8b0b93f124aacb0dfc806f0df325b",
       "executable": false
     },
     "src/balm/payments/cards.ts": {
-      "sha256": "12a2941a05a6de6abace2b81aa99f86bea5df241ce7b4717e7ad0649a9058903",
+      "sha256": "4a06c9a4494d7659bbf99730f00b40fe744493998b1b02d4a0a8615ecad2b051",
       "executable": false
     },
     "src/balm/payments/charges.ts": {
@@ -3350,7 +3354,7 @@
       "executable": false
     },
     "src/balm/portal/data.ts": {
-      "sha256": "050e3f1fc5825bcae3bc6d9c3ed6a544a3e23b794cfe5a6b07f6c8e8c9e84638",
+      "sha256": "feb26a5885c59079fb7635f2e0862dbc5851fd5045b95be0b5ea9281126cc16a",
       "executable": false
     },
     "src/balm/portal/guardians.ts": {
@@ -3411,6 +3415,10 @@
     },
     "src/balm/public-rates.ts": {
       "sha256": "8ff14becc712f6058a41b5d7a0b005c1d77bedc79b468626c2a2e7ceb48a25e4",
+      "executable": false
+    },
+    "src/balm/public-refusals.ts": {
+      "sha256": "22c56885d6f0e4ac05f76c00ca75d4e552c06021024dd9e62455b237f2703d16",
       "executable": false
     },
     "src/balm/referrals/index.ts": {
@@ -3642,7 +3650,7 @@
       "executable": false
     },
     "src/balm/ui/card-entry.ts": {
-      "sha256": "0ad746a8208f39aade1c6afed9391f3343fb04c076b39bb4a5c3d3e1a9362e7b",
+      "sha256": "2fe2bb145460d469c5ed92694af5f43c2af19ea80ba1bce0431dc13edc390301",
       "executable": false
     },
     "src/balm/ui/card-refunds.ts": {
@@ -3706,7 +3714,7 @@
       "executable": false
     },
     "src/balm/ui/consents.ts": {
-      "sha256": "2e6ab35e36799fdb0f198ebeca14ea24946f71e87d021089e86464652102232f",
+      "sha256": "0a7503d4ff221e7458ccf0fde24e9ff65d24bb0548962323ec13e02b290e1567",
       "executable": false
     },
     "src/balm/ui/continuity.ts": {
@@ -3758,7 +3766,7 @@
       "executable": false
     },
     "src/balm/ui/estimates.ts": {
-      "sha256": "0d15684f66b0f8231ef4d132218dc2929bccbebc42eb22307207edf7ab96b4e2",
+      "sha256": "0cea3b6727a51b35e2a465d70176b3a9f7e8a32203b98ac54f691aa663f187c2",
       "executable": false
     },
     "src/balm/ui/finance-reconciliation.ts": {
@@ -3798,7 +3806,7 @@
       "executable": false
     },
     "src/balm/ui/index.ts": {
-      "sha256": "9109351bafd7aa696d01bdaa540b95a3c5e1e4d82d9ee362f10575eb08a86e37",
+      "sha256": "c46de7605981f79e6561cb52a8a3db90e03b5807c094847c64c05fb76f98504d",
       "executable": false
     },
     "src/balm/ui/injury.ts": {
@@ -3842,11 +3850,11 @@
       "executable": false
     },
     "src/balm/ui/intake-insurance.ts": {
-      "sha256": "69c3d8103c1cbcd8ade243ac5442494835a568e3d1d8b43d3b85a95488c2b8af",
+      "sha256": "3441a77f3d118beed7b7d5924c80b524fbdbe3a9fa1fae4676129df99fd1741c",
       "executable": false
     },
     "src/balm/ui/intake-patient.ts": {
-      "sha256": "e29e017f3fbc7a165a0e2fddafa96e76e1f1014dc722f9da36d150beb28b2ae6",
+      "sha256": "c5cd854f8d742b2b7848a96b150a2fd2e63611414b8e59ef6ffc1fa761949d7c",
       "executable": false
     },
     "src/balm/ui/intake.ts": {
@@ -3965,8 +3973,12 @@
       "sha256": "9af395062db2297d5e553febda2bc59131c166cefcd75204e0bc2f29e1bfe222",
       "executable": false
     },
+    "src/balm/ui/public-language.ts": {
+      "sha256": "a4e87a842244972a9a2f78cb24fdb9753b07689c12b90f8e6c8587fba9c64432",
+      "executable": false
+    },
     "src/balm/ui/public.ts": {
-      "sha256": "6288bf18fa105c40c2964ac3a9a9ed8824003c2c811a7e5bc3f3e36ca7240c1d",
+      "sha256": "50d6e8b29d8124ef6b7275a7bdb6d57761003a1cab95c8d2657fe12470a411fd",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -6654,7 +6666,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "7d975555a45656b0722b27bc6fa6755d15a6108f5f45dc502cec98ce388b5f07",
+      "sha256": "971766e4394e5b67923a4231c7fa231f26fc9c2d85b13d6d6e4dc271fc45bf8a",
       "executable": false
     },
     "tests/account-ledger-journey.mjs": {
@@ -6702,7 +6714,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "d4b98c43e31154a7fb0f17bf05dba8f34279254107f09e08cf554e3295bc94d5",
+      "sha256": "33b253ee47e7718529d4b777da777a09f1418acb0e1731fc2bb848f090bd30e5",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -6726,7 +6738,7 @@
       "executable": false
     },
     "tests/booking-prepayment-journey.mjs": {
-      "sha256": "7c214ecc32ea1e2c54b1cbb338c5be00e79ead2a15c27db77589d00b583842f0",
+      "sha256": "0372c1c3978f24e6c136e0c096a32ca22bab3948707e3a184a90039bdf18b064",
       "executable": false
     },
     "tests/card-payments-browser.mjs": {
@@ -7090,7 +7102,7 @@
       "executable": false
     },
     "tests/intake-portal.test.mjs": {
-      "sha256": "3a3895c681b2ab0a37b05cb9761683fcc1a6122030db62559fc751213a9973dc",
+      "sha256": "c9253b248980ea26beae48cb6c7c9ae32602e33bc5d46c5f4c479c14103fff84",
       "executable": false
     },
     "tests/integ.test.mjs": {
@@ -7233,6 +7245,10 @@
       "sha256": "b4838cedb35bc7334e03e66c0aa76c1da035ec6133edcca5756303634e93caee",
       "executable": false
     },
+    "tests/spanish-booking-browser.mjs": {
+      "sha256": "416e08dcd3e9e8f3c8aa43e9d1bb66f127d5bb427407076747ee2c4d0f888cf0",
+      "executable": false
+    },
     "tests/staff-second-step.mjs": {
       "sha256": "a57eee63ad0d134afaa25b1a33d5fd2522826d3646250cd44a1d2bb926123c47",
       "executable": false
@@ -7290,7 +7306,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "dfd399862518f733653622c06bd620b42ab6a16cebdb51c8d8d2f6ee2d0be48c",
+      "sha256": "eaf41a7c7485c1f40bd187bc7d3ad056d2b2b891bd94bd3598ea2c6c3a29b856",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
