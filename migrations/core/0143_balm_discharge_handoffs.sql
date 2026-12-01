@@ -5,17 +5,19 @@ DROP TRIGGER bm_letter_episode_insert;
 DROP TRIGGER bm_letter_deliveries_kept;
 DROP TRIGGER bm_letter_deliveries_epoch_delete;
 
-CREATE TABLE bm_letter_deliveries_next (
+CREATE TABLE bm_letter_deliveries_saved AS
+ SELECT rowid AS delivery_rowid,letter_id,document_id,client_id,channel,delivered_at,delivered_by,sha256 FROM bm_letter_deliveries;
+DROP TABLE bm_letter_deliveries;
+CREATE TABLE bm_letter_deliveries (
  letter_id TEXT PRIMARY KEY REFERENCES bm_clinical_letters(id),
  document_id TEXT UNIQUE NOT NULL REFERENCES bm_chart_documents(id),
  client_id TEXT NOT NULL REFERENCES bm_clients(id),
  channel TEXT NOT NULL CHECK(channel IN ('portal','print')),
  delivered_at TEXT NOT NULL, delivered_by TEXT NOT NULL, sha256 TEXT NOT NULL
 );
-INSERT INTO bm_letter_deliveries_next(rowid,letter_id,document_id,client_id,channel,delivered_at,delivered_by,sha256)
- SELECT rowid,letter_id,document_id,client_id,channel,delivered_at,delivered_by,sha256 FROM bm_letter_deliveries;
-DROP TABLE bm_letter_deliveries;
-ALTER TABLE bm_letter_deliveries_next RENAME TO bm_letter_deliveries;
+INSERT INTO bm_letter_deliveries(rowid,letter_id,document_id,client_id,channel,delivered_at,delivered_by,sha256)
+ SELECT delivery_rowid,letter_id,document_id,client_id,channel,delivered_at,delivered_by,sha256 FROM bm_letter_deliveries_saved;
+DROP TABLE bm_letter_deliveries_saved;
 
 CREATE TRIGGER bm_letter_identity_fixed BEFORE UPDATE ON bm_clinical_letters
  WHEN NEW.id IS NOT OLD.id OR NEW.client_id IS NOT OLD.client_id OR NEW.episode_id IS NOT OLD.episode_id OR NEW.note_id IS NOT OLD.note_id OR NEW.author_id IS NOT OLD.author_id OR NEW.author_email IS NOT OLD.author_email OR NEW.snapshot IS NOT OLD.snapshot OR NEW.created_at IS NOT OLD.created_at OR EXISTS(SELECT 1 FROM bm_letter_deliveries WHERE letter_id=OLD.id)
