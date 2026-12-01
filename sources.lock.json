@@ -130,7 +130,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "0dd7ff8538abf5fb10d9fa8473be8f077a97b9faaa6afb2d7bd7cd595054ff6f",
+      "sha256": "f28f205e6708fcf5d4329cda40f658d9874921e2bcd0cee936e311af853a9486",
       "executable": false
     },
     "agent-surface.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "946e174e4669c6baae5117499e89096a82671d75d2f17fc4f2b154a8d1b220da",
+      "sha256": "20dfe96df34a4d5cd0ae97d933363f2ddca9187f419263dff1d232bfdde9d4af",
       "executable": false
     },
     "DEMO.md": {
@@ -202,7 +202,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "36035ecfa00bf842a76091a1b0a5f9b75b394ae535b867dd35989b6907c32c8e",
+      "sha256": "64b967b18c51c321851d87a9de596f81f4d7ee98acc1d5aa292e8bdd3c655211",
       "executable": false
     },
     "docs/CODESETS.md": {
@@ -306,7 +306,7 @@
       "executable": false
     },
     "docs/waitlist.md": {
-      "sha256": "207987d309a243169778d8ddaa6824c89eecd263bdb1db8c39f02238fbf27e61",
+      "sha256": "87cc1ec2147dbadeedd0f134f5ae1e60d85e00f4900f55ef43b28db792efd2e4",
       "executable": false
     },
     "edition.json": {
@@ -2682,7 +2682,7 @@
       "executable": false
     },
     "src/balm/domain/model.ts": {
-      "sha256": "ca2ca735dc24077348d63cd5a23ae566e30008494e52734e86a1bc449940ea97",
+      "sha256": "f194a3778d7e9a57e39069b0645e58d4bb58d402b3f0a5f5f90098a9b299b2a7",
       "executable": false
     },
     "src/balm/domain/notes.ts": {
@@ -2730,7 +2730,7 @@
       "executable": false
     },
     "src/balm/domain/waitlist.ts": {
-      "sha256": "4d089fdba63293be1a3a576e4cd6857d7009c1d53bde54445d29f035152003cd",
+      "sha256": "e465a647732b7f237c94fbcab4ffd0c22425e1e2af54e2c446e912a1cdca0430",
       "executable": false
     },
     "src/balm/episodes/index.ts": {
@@ -3318,7 +3318,7 @@
       "executable": false
     },
     "src/balm/portal/auth.ts": {
-      "sha256": "bc96e507677145f980ce8e5456ad1068cab7cde54b52f3394b70b5f9426a9cf6",
+      "sha256": "d24172982c5ce83499557f28062bf87780126c772462bfe97e396d8c75152be2",
       "executable": false
     },
     "src/balm/portal/data.ts": {
@@ -3326,7 +3326,7 @@
       "executable": false
     },
     "src/balm/portal/guardians.ts": {
-      "sha256": "9405bfef5a9b8814aa7614ca348f175866a33fdd48c662442f82f8b4e0869bb4",
+      "sha256": "65237c06f3655e466e50e4a03278376486d1c9b4552481ca22c2091e0ed18af4",
       "executable": false
     },
     "src/balm/portal/http.ts": {
@@ -3382,7 +3382,7 @@
       "executable": false
     },
     "src/balm/portal/waitlist.ts": {
-      "sha256": "6c084fd4853ea81bf21c5f14aa84e3015a9ddc8676228667796ecd6559a0748f",
+      "sha256": "f11fe40c24676f518bab3420ec6a2841ab74a918610d2dc0e7ff5a430c19601b",
       "executable": false
     },
     "src/balm/public-rates.ts": {
@@ -6666,7 +6666,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "30ac5d8a65f9666639b078ad4b858b633faa1df2ed6bc1decf2806c7c6a3d116",
+      "sha256": "ebe71d54e75c87cf3f3bcf3660d5e6e5f16a5ed7eea6aded54450bbf02e020b5",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7102,7 +7102,7 @@
       "executable": false
     },
     "tests/portal.test.mjs": {
-      "sha256": "210ccb529cdfb0106d7844bba501b3685e27d74b66cffe13b66bebbe25aeef4f",
+      "sha256": "1ca2a6d19c23a8410448235d1d0da44110f679827d60c765bdb8bb9e5e0d63fa",
       "executable": false
     },
     "tests/readiness-browser.mjs": {
@@ -7150,7 +7150,7 @@
       "executable": false
     },
     "tests/schedule.test.mjs": {
-      "sha256": "ba878efb6a3537d81dcee5569e60cc7181716e83705ae357f7308e397ae6b25b",
+      "sha256": "535a10538819fbad3bf639a59e96daa704fabd4a3bdde8c07440118eab3f8624",
       "executable": false
     },
     "tests/security-clinic.mjs": {
@@ -7218,7 +7218,7 @@
       "executable": false
     },
     "tests/waitlist-browser.mjs": {
-      "sha256": "0ffa5ee84efa76e39f66ce059a740bcc27c967110486df41ef224e85fa8ec9a9",
+      "sha256": "23fe5faaf7f4314f73d22603aabb4c71472bef295dcab666ff6dea9959ac5600",
       "executable": false
     },
     "tests/waitlist-journey.mjs": {

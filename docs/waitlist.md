@@ -18,6 +18,8 @@ The client needs an email address, because offers go by email. One client waits 
 
 Sign in at `/portal` and open **Waitlist**. Choose a service and a preferred practitioner or **Any practitioner**, then set your dates, days and times. The form uses the clinic’s time zone. Your active entries appear in the same section. Select **Leave waitlist** on an entry to stop receiving offers for it and decline any current offer.
 
+The portal lists services the clinic allows patients to book online. Offers from a portal entry follow the clinic’s self-booking rules and close when the service’s required booking notice begins.
+
 ## When a visit is canceled
 
 When a booked visit at least two hours ahead is canceled, Balm queues matching clients in the order they joined. Practitioner (or any practitioner), service, dates, preferred weekdays and the entire visit within preferred times must fit. The first eligible client gets an email with a private link and a 15-minute hold. The hold ends no later than one hour before the visit, and protects the practitioner and room from another booking.

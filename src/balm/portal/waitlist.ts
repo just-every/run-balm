@@ -10,7 +10,7 @@ export async function portalWaitlist(db: D1Database, patient: Patient) {
       s.name AS service,p.name AS practitioner FROM bm_waitlist w
       JOIN bm_services s ON s.id=w.service_id LEFT JOIN bm_staff p ON p.id=w.practitioner_id
       WHERE w.client_id=? AND w.status='waiting' ORDER BY w.created_at,w.id`, patient.clientId),
-    rows(db, 'SELECT id,name,duration_minutes FROM bm_services WHERE active=1 ORDER BY name,id'),
+    rows(db, 'SELECT id,name,duration_minutes FROM bm_services WHERE active=1 AND self_book_enabled=1 ORDER BY name,id'),
     rows(db, "SELECT id,name FROM bm_staff WHERE role='practitioner' AND active=1 AND erased_at IS NULL ORDER BY name,id"),
   ])
   return { canReceiveOffers: Boolean(client?.email), entries, services, practitioners }
@@ -20,7 +20,7 @@ export async function portalWaitlistAction(db: D1Database, patient: Patient, nam
   insist(!patient.guardianEmail, 'waitlist_patient_sign_in_required', 403)
   const authority = portalGuard(db, patient)
   if (name === 'waitlist.add') {
-    await joinOwnWaitlist(db, patientActor, patient.clientId, authority, input)
+    await joinOwnWaitlist(db, patient.clientId, authority, input)
     return { redirect: '/portal/home?waitlistJoined=1#waitlist' }
   }
   await leaveOwnWaitlist(db, patientActor, patient.clientId, authority, input)

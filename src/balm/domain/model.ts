@@ -14,6 +14,7 @@ export interface Actor {
   sessionId?: string; staffKind?: StaffKind; supervisorId?: string; locationId?: string
 }
 export type Data = Record<string, any>
+export const patientActor = { email: 'patient-portal', role: 'patient' }
 
 export class DomainError extends Error {
   /** `detail` travels with a refusal the caller must act on, such as a series' conflicting dates. */
@@ -41,7 +42,7 @@ export function integer(value: unknown, field: string, min = 0, max = 10_000_000
 }
 export function day(value: unknown, field: string): string {
   const v = text(value, field, 10)
-  insist(/^\d{4}-\d\d-\d\d$/.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v, `invalid_${field}`)
+  insist(/^\d{4}-\d\d-\d\d$/.test(v) && new Date(v + 'T00:00:00Z').toJSON()?.slice(0, 10) === v, `invalid_${field}`)
   return v
 }
 export function email(value: unknown, field = 'email'): string {

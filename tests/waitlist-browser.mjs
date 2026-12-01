@@ -3,6 +3,7 @@ import {mkdir} from 'node:fs/promises'
 import {chromium} from '@playwright/test'
 import {harness} from './harness.mjs'
 import {clinic} from './clinic.mjs'
+import {portalLogin} from './portal-billing.mjs'
 
 const output=process.env.BALM_UI_SCREENSHOTS
 assert.ok(output,'Set the external screen directory')
@@ -90,5 +91,35 @@ try{
  assert.match(await page.locator('main').innerText(),/Booked from an offer/)
  await fits();await capture('waitlist-booked-history',page.getByRole('heading',{name:'Booked or removed',exact:true}))
  assert.ok(h.mail.some(m=>m.to.includes(['synthetic-balm-513','patient.example'].join('@'))&&m.subject.includes('has been taken')),'the third patient receives the taken notice')
+
+ const patientCookie=await portalLogin(h,['synthetic-balm-512','patient.example'].join('@'))
+ const [name,...parts]=patientCookie.split('=')
+ await context.clearCookies()
+ await context.addCookies([{name,value:parts.join('='),url:h.origin,secure:true}])
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1100})
+  await page.goto(h.origin+'/portal/schedule')
+  if(width===390)await page.locator('label[for=menu]').click()
+  await page.getByRole('link',{name:'Waitlist',exact:true}).click()
+  await page.waitForURL('**/portal/home#waitlist')
+  const panel=page.locator('#waitlist')
+  await panel.getByText('Join the waitlist',{exact:true}).click()
+  await panel.locator('[name=serviceId]').selectOption(service.id)
+  await panel.locator('[name=practitionerId]').selectOption(priya.id)
+  await panel.getByLabel('From',{exact:true}).fill('2099-04-01')
+  await panel.getByLabel('Until',{exact:true}).fill('2099-04-30')
+  for(let d=0;d<7;d++)if(d!==1)await panel.locator('[name=weekday_'+d+']').uncheck()
+  await panel.getByLabel('From time (optional)').fill('14:00')
+  await panel.getByLabel('Until time (optional)').fill('15:00')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'the portal waitlist fits the viewport')
+  await page.screenshot({path:output+'/portal-waitlist-join-'+width+'.png'})
+  await panel.getByRole('button',{name:'Join waitlist',exact:true}).click()
+  await page.waitForURL('**/portal/home?waitlistJoined=1#waitlist')
+  assert.match(await panel.innerText(),/Monday · 14:00 to 15:00/)
+  await panel.getByRole('button',{name:'Leave waitlist',exact:true}).click()
+  await page.waitForURL('**/portal/home?waitlistLeft=1#waitlist')
+  assert.equal(await panel.getByRole('button',{name:'Leave waitlist',exact:true}).count(),0)
+ }
+ console.log('PASS patient portal waitlist join and leave at 1440 and 390')
  console.log('PASS ordered email expiry, second-patient acceptance, third-patient taken notice; native waitlist preferences, patient-file entry, matching DST offer and one booking; browser assertions at 1440; screens at 1440 and 390')
 }finally{await context?.close();await h.close();await browser.close()}

@@ -1,5 +1,5 @@
 import type {Bindings} from '../../auth.server'
-import {audit,commit,email,guard,human,id,insist,now,one,rows,sha256,stmt,text,type Actor,type Data} from '../domain/model'
+import {audit,commit,email,guard,human,id,insist,now,one,patientActor,rows,sha256,stmt,text,type Actor,type Data} from '../domain/model'
 import {send} from '../mail-out'
 import {takeEmailRate} from '../public-rates'
 import {portalCookie,portalToken,portalNotice,type Patient} from './auth'
@@ -8,7 +8,7 @@ import {portalCookie,portalToken,portalNotice,type Patient} from './auth'
 // confidential-care restrictions for each child before granting any access.
 const minor="c.date_of_birth IS NOT NULL AND date(c.date_of_birth,'+18 years')>date('now')"
 const live=`g.revoked_at IS NULL AND c.erased_at IS NULL AND ${minor}`
-export const guardianActor=(patient:Patient)=>patient.guardianEmail?{email:'guardian-portal:'+(patient.guardianGrantId??patient.sessionId),role:'guardian'}:{email:'patient-portal',role:'patient'}
+export const guardianActor=(patient:Patient)=>patient.guardianEmail?{email:'guardian-portal:'+(patient.guardianGrantId??patient.sessionId),role:'guardian'}:patientActor
 export async function guardianGrants(db:D1Database,who:Actor,clientId:string){
  if(who.role!=='owner')return null
  const list=await rows(db,'SELECT id,email,name,relationship,granted_at,revoked_at FROM bm_guardian_grants WHERE client_id=? ORDER BY granted_at DESC,id',clientId)
