@@ -6718,7 +6718,7 @@
       "executable": false
     },
     "tests/charting.test.mjs": {
-      "sha256": "e47558557832a825a86202220e452481804c8c94764cdf0a43b310618e86d319",
+      "sha256": "30aa16078a07ce071981d8d156117e8f8af8a1b999fb2bd2cf2ffa31933724b5",
       "executable": false
     },
     "tests/clinic.mjs": {
@@ -7238,7 +7238,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "cbd53fa3809a023d32da67c0b2970b9e065d18b2ec9cde8f71f9b632cd4cb249",
+      "sha256": "b415b9b766b71d7a71c6315133b3a46f534b4701e0b2ea71e7c2c1f071a780c3",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

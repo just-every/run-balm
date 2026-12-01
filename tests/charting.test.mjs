@@ -241,7 +241,8 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
     prompted.push(body.messages.at(-1).content)
     return Response.json({ choices: [{ message: { content: JSON.stringify({ sections, charges, note: '' }) } }] })
   }
-  const browserProof = !!process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+  const browserProof = process.env.BALM_RECORDING_BROWSER === '1' || !!executablePath
   await run(async h => {
     await h.finishSetup()
     const { service } = await clinic(h, [])
@@ -317,7 +318,7 @@ test('CHART-012: consent opens the microphone, local transcription discards audi
 
     if (browserProof) {
       const { chromium } = await import('@playwright/test')
-      const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      const browser = await chromium.launch({ executablePath,
         args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
       try {
         const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 900 } })
