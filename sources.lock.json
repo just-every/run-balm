@@ -146,7 +146,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "7b88b86dca9f9eedd6d4f2b64d74b2df8a0d34bd180f352c8d3add8493711145",
+      "sha256": "873b36e8f436a2af430e086b1de9acd5b7f274abee87907a466b33e7a92bb069",
       "executable": false
     },
     "composition.lock.json": {
@@ -1509,8 +1509,12 @@
       "sha256": "f0609ff23d84d4bb486d921f819eaac539aaa4e54e26209c408e0d95ffcd5cb5",
       "executable": false
     },
+    "release-history/0.2.1.json": {
+      "sha256": "10a63d7d59999731ba9db874732e7aa1acdd1816d938b71f840b2b0d8cfdd2a2",
+      "executable": false
+    },
     "RELEASE.json": {
-      "sha256": "debb15c1df2edc683aff2259c4b903d129cd66b5a762521698a53e08e6a808a1",
+      "sha256": "16adfe7c3cde24ac713d7ad1a603842881f50bda132b6d44fc749063bfebec7d",
       "executable": false
     },
     "rer-project.json": {
