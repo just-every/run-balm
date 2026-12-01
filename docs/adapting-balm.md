@@ -60,7 +60,8 @@ remote. Substitute your target tag for `v0.2.1`.
 5. In the rehearsal checkout run `rer install`, then try importing the local
    archive **before** running setup. If the newer checkout refuses the archive,
    follow the [schema mismatch recovery](backup.md#restore) on the recorded
-   source revision first. Check the owner and a narrower staff role, the parts
+   source revision first. Follow the restore walkthrough through setup with the
+   archived owner before starting dev. Check the owner and a narrower staff role, the parts
    of the app you changed, and the exported records. Run the focused tests and
    `rer verify`. When updating the runner, check both the owner link and
    `rer dev --as` for a real invited staff account. The local app and the

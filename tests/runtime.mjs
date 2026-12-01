@@ -100,15 +100,15 @@ while True:
     if pid == child.pid: result = os.waitstatus_to_exitcode(status)
 sys.exit(result if result is not None and result >= 0 else 1)
 `
-  const traced = args => spawn('python3', ['-c', reaper, 'strace', '-D', '-f', '--seccomp-bpf', '-qq', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', trace, process.execPath, cli, ...args], { cwd: checkout, env, stdio: ['ignore','pipe','pipe'] })
+  const traced = (args, traceFile = trace) => spawn('python3', ['-c', reaper, 'strace', '-D', '-f', '--seccomp-bpf', '-qq', '-s', '0', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', traceFile, process.execPath, cli, ...args], { cwd: checkout, env, stdio: ['ignore','pipe','pipe'] })
   const capture = child => {
     let output = ''
     child.stdout.on('data', data => { output += data })
     child.stderr.on('data', data => { output += data })
     return () => output
   }
-  const assertLocal = async (label, requireActivity = true) => {
-    const lines = (await readFile(trace, 'utf8')).split('\n').filter(line => /AF_INET6?/.test(line))
+  const assertLocal = async (label, requireActivity = true, traceFile = trace) => {
+    const lines = (await readFile(traceFile, 'utf8')).split('\n').filter(line => /AF_INET6?/.test(line))
     if(requireActivity) assert.ok(lines.length, label + ': positive control observed real IP socket activity')
     // Both successful and refused connection attempts count. AF_UNIX is local;
     // destination-free sends use a socket whose connect is already in the trace.
@@ -162,13 +162,17 @@ sys.exit(result if result is not None and result >= 0 else 1)
     })
     const page = await context.newPage()
     page.on('websocket',socket=>{ const url=new URL(socket.url());url.protocol=url.protocol==='wss:'?'https:':'http:';browserRequests.push(url.origin) })
-    await page.goto(open)
-    await page.getByRole('button',{name:'Set up authenticator',exact:true}).click()
-    const authenticatorSecret=await page.locator('[data-mfa-secret] code').textContent()
     const {authenticatorCode}=await import('./staff-second-step.mjs')
-    await page.locator('[name=code]').fill(authenticatorCode(authenticatorSecret))
-    await page.getByRole('button',{name:'Verify second step',exact:true}).click()
-    await page.getByRole('link',{name:'Open Balm',exact:true}).click()
+    const enroll = async (page, entry) => {
+      const arrived = await page.goto(entry).then(() => true, () => false)
+      assert.ok(arrived, 'the browser opened the private dev entry')
+      await page.getByRole('button',{name:'Set up authenticator',exact:true}).click()
+      const authenticatorSecret = await page.locator('[data-mfa-secret] code').textContent()
+      await page.locator('[name=code]').fill(authenticatorCode(authenticatorSecret))
+      await page.getByRole('button',{name:'Verify second step',exact:true}).click()
+      await page.getByRole('link',{name:'Open Balm',exact:true}).click()
+    }
+    await enroll(page, open)
     await page.locator('input[name=confirm]').check()
     await page.getByRole('button',{name:'Finish setup',exact:true}).click()
     await page.locator('[name=clinicName]').fill('Synthetic Therapy Clinic')
@@ -233,12 +237,41 @@ sys.exit(result if result is not None and result >= 0 else 1)
     }
     assert.ok(browserRequests.length>0)
     const receptionist = await cmd('staff.save', {name:'Synthetic receptionist',email:'desk@clinic.example',role:'reception',active:true})
-    await cmd('staff.invite', {id:receptionist.id})
-    const persona = await exec(process.execPath, [cli, 'dev', '--as', receptionist.email], {
-      cwd: checkout, env, timeout: 180_000,
-    }).catch(() => null)
-    assert.ok(persona, 'the running dev server redeems a scoped staff entry')
-    assert.ok(/^RER_SIGNED_IN desk@clinic\.example$/m.test(persona.stdout), 'the runner selected the invited staff account')
+    await page.goto(origin + '/app/clinic')
+    await page.locator('#staff-' + receptionist.id).getByRole('button', { name: 'Enable local sign-in' }).click()
+    await page.getByText('Local sign-in enabled for Synthetic receptionist.').waitFor()
+    const personaTrace = trace + '-staff'
+    const persona = traced(['dev', '--as', receptionist.email], personaTrace)
+    const personaOutput = capture(persona)
+    const personaTimeout = setTimeout(() => persona.kill('SIGTERM'), 180_000)
+    const [personaCode] = await once(persona, 'exit')
+    clearTimeout(personaTimeout)
+    assert.equal(personaCode, 0, 'the runner issues a scoped staff entry on the existing server')
+    assert.ok(/^RER_SIGNED_IN desk@clinic\.example$/m.test(personaOutput()), 'the runner selected the invited staff account')
+    const staffEntry = personaOutput().match(/^RER_OPEN (https?:\/\/\S+)$/m)?.[1]
+    assert.ok(staffEntry, 'the runner produced a staff browser entry')
+    assert.equal(new URL(staffEntry).origin, origin, 'the staff entry belongs to this installation')
+    const staffContext = await browser.newContext()
+    await staffContext.route('**/*', route => {
+      const requestOrigin = new URL(route.request().url()).origin
+      browserRequests.push(requestOrigin)
+      return requestOrigin === origin ? route.continue() : route.abort()
+    })
+    const staffPage = await staffContext.newPage()
+    await enroll(staffPage, staffEntry)
+    const staffState = await staffContext.request.get(origin + '/api/balm/state')
+    assert.equal(staffState.status(), 200)
+    assert.equal((await staffState.json()).actor.staffRole, 'reception')
+    assert.equal((await staffContext.request.get(origin + '/app/clients')).status(), 200)
+    assert.equal((await staffContext.request.get(origin + '/app/clinic')).status(), 403)
+    const staffFile = await staffContext.request.get(origin + '/api/balm/clients/' + patient.id)
+    assert.equal(staffFile.status(), 200)
+    const record = await staffFile.json()
+    assert.equal(record.notes, null)
+    assert.equal(record.intake, null)
+    await cmd('staff.save', {...receptionist, active: false})
+    assert.equal((await staffContext.request.get(origin + '/api/balm/state')).status(), 403)
+    await assertLocal('scoped staff entry', true, personaTrace)
     assert.deepEqual([...new Set(browserRequests)],[origin],'all browser requests stay within this install')
     await browser.close();browser=undefined
     // Stop this journey's CLI by saved PID; its normal cleanup owns its workers.

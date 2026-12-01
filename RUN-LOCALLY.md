@@ -111,6 +111,21 @@ the available memory against the floor. Change the floor with
 never wait behind other checkouts' jobs; they start unless available memory is
 below their own floor, described next.
 
+### Recover the pinned local tools
+
+If the automatic Node or pnpm download fails and npm's registry is reachable,
+run these commands from the Balm checkout:
+
+```sh
+npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 -- pnpm install --frozen-lockfile
+npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 -- pnpm exec rer dev
+```
+
+This uses the pinned Node, pnpm and runner with the existing lockfile. Use the
+same prefix for other runner verbs until the regular launcher works again.
+If you took the checkout from another revision, use its `.node-version` and
+`package.json` tool pins.
+
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
 names using `rer setup --answers PATH --non-interactive`,

@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/adapting-balm.md": {
-      "sha256": "cf91c4fd3dc608039a8aa600d855ee1f6cad00b75afe0c6e0247881baf870ee6",
+      "sha256": "963741fa5c42fd645287cb8aac4300542b65a2a23ca205086e5d2946325c79ef",
       "executable": false
     },
     "docs/AGENT-COMMANDS.md": {
@@ -322,7 +322,7 @@
       "executable": false
     },
     "examples/kettle-and-crumb/README.md": {
-      "sha256": "8b99014c127e95ebe6dab62464d257950f4b45aa2f56fb57f61c5798d5caedbd",
+      "sha256": "905cbe2b633dce10f49249422ef3a8e6fc581e52aca117d4239e545b7a0c0ce6",
       "executable": false
     },
     "examples/kettle-and-crumb/setup.example.json": {
@@ -922,7 +922,7 @@
       "executable": false
     },
     "ONBOARDING.md": {
-      "sha256": "5d20f1bd0c24def0cd6c1165d1a58d0472ad0f02f2b60047014bda962eaf4274",
+      "sha256": "7cbc0e47946bef96afad0cb12a9b124a5cb128d7658d2d3518b9f122b1624574",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -1498,7 +1498,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "42359a6310745079094ec7ed89f1f36da3016e8042ac5bd8e9ba83b1351d5cbc",
+      "sha256": "0eadf70790673d6a66063a30e78497a73691a8117519fd1860b0a426d4aec319",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1542,7 +1542,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "6136642d4082c18551a33b27f783b9d0bf46518f3611b34c14a9d6f9bf05ff99",
+      "sha256": "c9683b9ddcd618d042bf7f9550bbe44703dceb276213456dcf95f332dfab4c34",
       "executable": false
     },
     "scripts/agent-docs.mjs": {
@@ -7170,7 +7170,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "19cc51b2d1a4e20f39f5e8c277c09aba1ccd55cb67b804a51c42a1d225583218",
+      "sha256": "b050536064ddb4ac5898dff906f3b34852727dd20eb1b676432fa7784ef9b5e9",
       "executable": false
     },
     "tests/schedule.test.mjs": {

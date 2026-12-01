@@ -28,7 +28,10 @@ rer dev
 Setup writes the app name and installer colour. The theme patch sets the live
 booking page's accent, links and focus indicator. Keep the resulting branding,
 theme and field definition in your business commits for later upgrades and
-restores.
+restores. After setup, use `git status --short` to review the changed source
+files. Stage your adaptation, regenerate the source lock with
+`node scripts/edition-authoring/cli.mjs lock`, stage the regenerated lock, and
+run `node scripts/edition-authoring/cli.mjs check` before committing.
 
 ## Enter the bakery's settings
 
