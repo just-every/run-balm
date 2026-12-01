@@ -1546,7 +1546,7 @@
       "executable": false
     },
     "scripts/backups/drill.mjs": {
-      "sha256": "70dc4bea050bfc83d74c0628df23906eaa09cba156b8c316d39fca13add886e0",
+      "sha256": "ffd2c1f964a96b61edf769292cf946a2800c82aee2fdb7d86f9eda2dc33f9db4",
       "executable": false
     },
     "scripts/backups/keygen.mjs": {
@@ -6694,7 +6694,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "ea92504bfe9168f5ad5be14663e8a199b76f94ce545e2d02e3f39d8f16889919",
+      "sha256": "8c9de19aa3fd9bab35aed517e432324759ac8dd103dd3b772dde1c8a05b556eb",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
