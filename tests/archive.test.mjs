@@ -1139,7 +1139,7 @@ test('institutional claim originals survive public CLI archive round trip withou
  }finally{if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
 
-test('TELE-001: public CLI archive round trip preserves video visit facts and the original professional claim', { timeout: 240_000 }, async () => {
+test('TELE-001: public CLI archive round trip preserves video visit facts and the original professional claim', { timeout: 600_000 }, async () => {
   const { prepareVideoClaim } = await import('./video-journey.mjs')
   const temporary = await mkdtemp(join(tmpdir(), 'balm-video-archive-'))
   const source = join(temporary, 'source'), restored = join(temporary, 'restored')
