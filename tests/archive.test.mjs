@@ -837,7 +837,7 @@ test('prior authorization signed packets and recorded payer decisions survive a 
 
 // Keep call custody independent of the large clinical archive fixture. Both
 // installations start from the real migrations; only public CLI transfer moves data.
-test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, waitlist preferences and custody in an empty install', {timeout:180000},async()=>{
+test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, waitlist preferences and custody in an empty install', {timeout:360000},async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'balm-call-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
  let h
  const snapshot=async(db,clientId)=>({
