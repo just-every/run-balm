@@ -1,11 +1,12 @@
 import type { Bundle, BundleFile, DateFormat } from '../formats.ts'
-import { columnsFor, headerKey } from './columns.ts'
+import { columnsFor, headerKey, isJanePatientList } from './columns.ts'
 import type { CsvRow } from './reader.ts'
 import { calendarDate, timestamp, usdCents } from './values.ts'
 
 export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], format: DateFormat): void {
   const diagnostic = (severity: 'error' | 'warning', code: string, message: string, row?: number, column?: string) => bundle.diagnostics.push({ severity, code, message, file: file.name, ...(row === undefined ? {} : { row }), ...(column ? { column } : {}) })
   const headers = rows[0]?.cells.map(v => v.trim()) ?? [], keys = headers.map(headerKey), columns = columnsFor(bundle.provider, file.kind, headers)
+  const janePatientList = isJanePatientList(bundle.provider, file.kind, headers)
   const at = new Map<string, number>()
   for (const column of columns) {
     const matches = keys.flatMap((key, index) => column.names.some(n => headerKey(n) === key) ? [index] : [])
@@ -13,7 +14,9 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
     at.set(column.key, matches[0] ?? -1)
   }
   for (const [i, key] of keys.entries()) {
-    if (!key || keys.indexOf(key) !== i) diagnostic('error', 'duplicate_or_empty_header', 'Every CSV header must be nonempty and unique.', rows[0]?.row, headers[i])
+    // Jane's report can include similarly named contact fields for other people.
+    // Mapped duplicates are already refused above. Keep omitted fields by position.
+    if (!key || (!janePatientList && keys.indexOf(key) !== i)) diagnostic('error', 'duplicate_or_empty_header', 'Every CSV header must be nonempty and unique.', rows[0]?.row, headers[i])
     if (![...at.values()].includes(i)) bundle.unmappedColumns.push({ file: file.name, column: headers[i] })
   }
   const missing = columns.filter(c => c.required && (at.get(c.key) ?? -1) < 0)
@@ -54,14 +57,16 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         column = 'First Name'; if (!firstName || firstName.length > 80 || /[\u0000-\u001f\u007f]/.test(firstName)) throw new Error('A first name of at most 80 characters is required.')
         column = 'Last Name'; if (!lastName || lastName.length > 80 || /[\u0000-\u001f\u007f]/.test(lastName)) throw new Error('A last name of at most 80 characters is required.')
         column = 'Email'; if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Email is malformed.')
-        column = 'Phone'; if (phone.length > 40 || /[\u0000-\u001f\u007f]/.test(phone)) throw new Error('Phone must have at most 40 characters and no control characters.')
+        column = janePatientList ? 'Mobile Phone' : 'Phone'; if (phone.length > 40 || /[\u0000-\u001f\u007f]/.test(phone)) throw new Error(`${column} must have at most 40 characters and no control characters.`)
+        const sourceIdColumn = janePatientList ? 'Patient Number' : 'Patient ID'
         let sourceId = get('sourceId')
         if (!sourceId) {
-          column = 'Patient ID'
+          column = sourceIdColumn
+          if (janePatientList) throw new Error('Patient Number is blank. Check this patient in Jane and download the Patient List again.')
           if (!reportPatients || (!email && !dateOfBirth)) throw new Error('This patient needs an email address, date of birth or patient number so Balm can distinguish them from someone with the same name.')
           sourceId = `derived:${encodeURIComponent(`${firstName} ${lastName}`.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim())}:${encodeURIComponent(email || dateOfBirth!)}`
         }
-        column = 'Patient ID'; if (sourceId.length > 600 || /[\u0000-\u001f\u007f]/.test(sourceId)) throw new Error('Patient ID is malformed or too long.')
+        column = sourceIdColumn; if (sourceId.length > 600 || /[\u0000-\u001f\u007f]/.test(sourceId)) throw new Error(`${sourceIdColumn} is malformed or too long.`)
         if (/^[=']|^\d+(?:\.\d+)?e[+-]?\d+$/i.test(sourceId)) throw new Error('This patient number appears to have been rounded or changed by a spreadsheet. Download the original file again and upload it without opening and saving it in Excel.')
         if (seen.has(sourceId)) throw new Error('Two rows identify the same patient. Check the duplicate rows in the original report.')
         seen.add(sourceId)

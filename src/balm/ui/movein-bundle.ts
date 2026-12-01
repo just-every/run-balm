@@ -8,7 +8,7 @@ const table = (heads: string[], body: string[][], className = '') => `<div class
 const label = (s: any) => providers.find(([id]) => id === s)?.[1] ?? s
 
 function upload(s: any) {
-  const body = select('provider', 'Move from', providers, 'cliniko').replace('<option value="jane"', '<option disabled value="jane"')
+  const body = select('provider', 'Move from', providers, 'cliniko')
     + '<label>Patient list (.csv, .xlsx or .xls)<input type="file" name="patients" accept=".csv,.xlsx,.xls,text/csv" required></label>'
     + '<details><summary>Also bring a WebPT Scheduled Visits report</summary><p>Use the report named in the WebPT instructions below. Balm matches each visit to one patient in the patient list. Two patients with the same name need a report with enough information to distinguish them; Balm will stop and name those rows.</p><label>Scheduled Visits (.csv)<input type="file" name="appointments" accept=".csv,text/csv"></label>'
     + select('practitionerId', 'Assign these visits to', [['', 'Choose a practitioner'], ...practitioners(s).map(p => [p.id, p.name] as [string, string])], '', '')
@@ -21,7 +21,7 @@ function upload(s: any) {
     + select('dateFormat', 'Dates in the files', dateFormats, 'MDY')
     + field('expectedPatients', 'Patient count reported by your old system (optional)', '', 'number', 'min="0" step="1"')
     + '<p class="help">Up to 50,000 records and 20 MB per file. Large imports are processed in smaller groups automatically. You review the totals before any record is added.</p><button type="submit">Preview move-in</button>'
-  return panel('Upload your exports', '<p>Download the named patient list below and upload it as it is. No spreadsheet editing is needed. Jane’s current export columns are not yet verified, so direct Jane imports are unavailable.</p><form method="post" enctype="multipart/form-data" action="/app/action?name=movein.prepare&amp;returnTo=%2Fapp%2Fimport">' + body + '</form>' + exportGuide())
+  return panel('Upload your exports', '<p>Download the named patient list below and upload it as it is.</p><form method="post" enctype="multipart/form-data" action="/app/action?name=movein.prepare&amp;returnTo=%2Fapp%2Fimport">' + body + '</form>' + exportGuide())
 }
 
 function mappingProposal(data: any) {
@@ -63,7 +63,8 @@ function preview(s: any, notice: any) {
   const differences = data.reconciliation.mismatches ?? []
   const differenceText = differences.length ? '<div class="notice" role="status"><strong>Totals differ. Apply is blocked until you resolve or explicitly accept the differences.</strong><ul>' + differences.map((m: any) => `<li>${h(typeof m === 'string' ? m : differenceLabel(m))}</li>`).join('') + '</ul></div>' : '<p><strong>All compared totals match.</strong></p>'
   const counts = table(['Record', 'Patient / original number', 'File and row', 'Preview'], [
-    ...data.patients.map((p: any) => ['Patient', h(p.sourceId.startsWith('derived:') ? 'Name and email or birth date' : p.sourceId), h(`${p.file}, row ${p.row}`), h(`${p.firstName} ${p.lastName} · ${p.dateOfBirth ? usDate(p.dateOfBirth, zoneOf(s)) : 'No birth date'}`)]),
+    ...data.patients.map((p: any) => ['Patient', h(p.sourceId.startsWith('derived:') ? 'Name and email or birth date' : p.sourceId), h(`${p.file}, row ${p.row}`),
+      h(`${p.firstName} ${p.lastName} · ${p.dateOfBirth ? usDate(p.dateOfBirth, zoneOf(s)) : 'No birth date'}`) + `<div>Email: ${h(p.email || 'Not supplied')}</div><div>Phone: ${h(p.phone || 'Not supplied')}</div>`]),
     ...data.appointments.map((a: any) => ['Appointment', h(names.get(a.patientId) ?? a.patientId), h(`${a.file}, row ${a.row}`), `${when(s, a.startAt)} · ${h(a.status)}`]),
     ...data.notes.map((n: any) => ['Read-only document', h(names.get(n.patientId) ?? n.patientId), h(`${n.file}, row ${n.row}`), h(n.title)]),
     ...(data.inventory ?? []).map((r: any) => [h(r.kind + ' inventory — not carried'), h(names.get(r.patientId) ?? r.patientId), h(`${r.file}, row ${r.row}`), h(`${r.sourceId} · ${r.reference}`)]),

@@ -19,7 +19,9 @@ function totals(bundle: ReturnType<typeof normalizeBundle>, appointments = bundl
   const agingPatients = new Set(bundle.balances.map(b => b.patientId)), claimBalances = new Map<string, number>()
   for (const c of bundle.carriedClaims) claimBalances.set(c.patientId, (claimBalances.get(c.patientId) ?? 0) + c.balanceCents)
   for (const [patient, cents] of claimBalances) if (!source || !agingPatients.has(patient)) balancesByPatient[patient] = cents
-  return { patients: bundle.patients.length, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance: bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
+  const patientFiles = new Set(bundle.files.filter(f => f.kind === 'patients').map(f => f.name))
+  const rejectedPatients = source ? bundle.unmappedRows.filter(r => patientFiles.has(r.file)).length : 0
+  return { patients: bundle.patients.length + rejectedPatients, appointmentsByMonth, balancesByPatient, documents: bundle.notes.length, insurance: bundle.insurance.length + new Set(bundle.carriedAuthorizations.map(a => a.policySourceId)).size, invoices: bundle.carriedInvoices.length + (source ? bundle.inventory.filter(r => r.kind === 'invoices').length : 0), authorizations: bundle.carriedAuthorizations.length + (source ? bundle.inventory.filter(r => r.kind === 'authorizations').length : 0), claims: bundle.carriedClaims.length + (source ? bundle.inventory.filter(r => r.kind === 'claims').length : 0) }
 }
 
 function compare(source: Totals, planned: Totals) {
@@ -70,16 +72,18 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
     rows(db, "SELECT id,version,capacity FROM bm_staff WHERE active=1 AND role='practitioner' AND erased_at IS NULL AND id=?", practitionerId),
     rows(db, 'SELECT id,version,capacity FROM bm_services WHERE active=1 AND id=?', serviceId),
   ])
-  const ownIds = new Set(await Promise.all(bundle.patients.map(p => targetId(bundle.provider, 'patient', p.sourceId))))
-  const identities = new Set(clients.filter(c => !previous.length || !ownIds.has(c.id)).map(c => identityText(c.first_name, c.last_name, c.date_of_birth)))
-  const erasedIdentities = new Set(erased.map(e => e.identity_hash))
   const patients = await Promise.all(bundle.patients.map(async p => ({ ...p, id: await targetId(bundle.provider, 'patient', p.sourceId), identityHash: await sha256(identityText(p.firstName, p.lastName, p.dateOfBirth)) })))
+  const ownIds = new Set(patients.map(p => p.id))
+  const otherClients = clients.filter(c => !previous.length || !ownIds.has(c.id))
+  const existingIds = new Set(otherClients.map(c => c.id))
+  const identities = new Set(otherClients.map(c => identityText(c.first_name, c.last_name, c.date_of_birth)))
+  const erasedIdentities = new Set(erased.map(e => e.identity_hash))
   const bundleIdentities = new Set<string>()
   for (const p of patients) {
     const location = { file: p.file, row: p.row }
     if (bundleIdentities.has(p.identityHash)) diagnostic('duplicate_patient_identity', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) has the same name and birth date as another row. Resolve the identity before importing.`, true, location)
     bundleIdentities.add(p.identityHash)
-    if (identities.has(identityText(p.firstName, p.lastName, p.dateOfBirth))) diagnostic('existing_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) already exists in Balm.`, true, location)
+    if (existingIds.has(p.id) || identities.has(identityText(p.firstName, p.lastName, p.dateOfBirth))) diagnostic('existing_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) matches a patient already in Balm by source ID or by name and birth date. Review the existing record before importing.`, true, location)
     if (erasedIdentities.has(p.identityHash)) diagnostic('erased_patient', `${p.firstName} ${p.lastName} (${p.file}, row ${p.row}) was previously erased.`, true, location)
   }
   if (bundle.appointments.length && (!staff.length || !services.length)) diagnostic('appointment_mapping_required', 'Map an active practitioner and service to import appointments. Unmapped appointments will be omitted.')

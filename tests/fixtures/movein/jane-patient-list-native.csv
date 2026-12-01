@@ -1,0 +1,16 @@
+patient_guid,Patient Number,First Name,Middle Name,Last Name,Preferred Name,Email,Mobile Phone,Home Phone,Work Phone,Street Address,City,Province,Country,Postal,Birth Date,Referral Source,Marketing Email Opt In,Do Not Email,Medical Alert,First Visit,Last Visit,Active
+00000000-0000-4000-8000-000000000001,000741,María José,,Díaz,,MARIA@patients.example,+1 206-555-0101,,,,,,,,1989-04-12,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000002,742,"Jordan ""Jo""",Rae,"O’Neil, Jr.",Jo,jordan@patients.example,,+1 206-555-0192,,"42 Example Ave, Apt 3",Seattle,WA,United States,98101,1976-11-22,"Family, friend",f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000003,743,Zoë,,Renard,,,+1 206-555-0103,,,,,,,,2000-02-29,,f,f,"Review ""latex"" flag
+from original intake",2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000004,744,Wei,,王,,wei@patients.example,,,,,,,,,,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000005,745,Amir,,Ríos,,household@patients.example,+1 206-555-0105,,,,,,,,2014-01-06,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000006,746,Luz,,Ríos,,household@patients.example,,,,,,,,,2016-11-20,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000007,747,Sam,,Patel,,,,,,,,,,,,,f,t,,,,t
+00000000-0000-4000-8000-000000000008,748,Ana,,Martínez,,ana@patients.example,+1 206-555-0108,,,,,,,,1964-07-02,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000009,749,Avery,,Carter,,avery@patients.example,+1 206-555-0109,,,,,,,,1992-09-14,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000010,750,Théo,,Nguyễn,,,+1 206-555-0110,,,,,,,,1988-08-08,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000011,751,Sofia,,García,,sofia@patients.example,,,,,,,,,1951-12-31,,f,f,,2023-03-14,2025-11-12,f
+00000000-0000-4000-8000-000000000012,752,Nia,,Johnson,,nia@patients.example,+1 206-555-0112,,,,,,,,2004-03-28,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000001,000741,María José,,Díaz,,MARIA@patients.example,+1 206-555-0101,,,,,,,,1989-04-12,,f,f,,2023-03-14,2025-11-12,t
+00000000-0000-4000-8000-000000000012,,Nia,,Johnson,,nia@patients.example,+1 206-555-0112,,,,,,,,2004-03-28,,f,f,,2023-03-14,2025-11-12,t
