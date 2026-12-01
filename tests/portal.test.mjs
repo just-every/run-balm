@@ -1,10 +1,146 @@
 import { portalLogin } from './portal-billing.mjs'
 import { viewportProof } from './viewport-proof.mjs'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { harness } from './harness.mjs'
 import { clinic, pastVisit } from './clinic.mjs'
+import { recordTestBaa } from './readiness-fixture.mjs'
+
+const managedMail = {
+  RER_INSTALLATION_ID: 'balm-portal-test',
+  RER_MANAGEMENT_ORIGIN: 'https://managed.example',
+  MAIL_PROVIDER: 'rer',
+  MAIL_RELAY_URL: 'https://mail.managed.example/send',
+}
+
+test('PORTAL-001: Managed relay links sign in only the patient or verified guardian once, with live clinic mail readiness', { timeout: 120_000 }, async () => {
+  const relayMail = [], apiKey = randomUUID()
+  const h = await harness({
+    auth: { ...managedMail, MAIL_API_KEY: apiKey },
+    readiness: false,
+    codeSets: false,
+    outbound: async request => {
+      assert.equal(request.url, managedMail.MAIL_RELAY_URL)
+      assert.equal(request.method, 'POST')
+      assert.ok(request.headers.get('authorization') === 'Bearer ' + apiKey)
+      relayMail.push(await request.json())
+      return Response.json({ messageId: '<portal-test@mail.managed.example>' }, { status: 202 })
+    },
+  })
+  try {
+    await h.finishSetup()
+    await h.cmd('settings.save', { clinicName: 'Riverside Physio', timeZone: 'America/Chicago' })
+    const patientEmail = 'avery@patient.example', guardianEmail = 'guardian@family.example'
+    const patient = await h.cmd('client.save', { firstName: 'Avery', lastName: 'Taylor', email: patientEmail })
+    const lucia = await h.cmd('client.save', { firstName: 'Lucia', lastName: 'Diaz', dateOfBirth: '2014-03-07', email: 'lucia@patient.example' })
+    const mateo = await h.cmd('client.save', { firstName: 'Mateo', lastName: 'Diaz', dateOfBirth: '2016-09-12', email: 'mateo@patient.example' })
+    const unrelated = await h.cmd('client.save', { firstName: 'Una', lastName: 'Other', dateOfBirth: '2015-01-01', email: 'una@patient.example' })
+    const grant = { email: guardianEmail, name: 'Alex Diaz', relationship: 'parent', verification: 'Verified authority and reviewed confidentiality for this test.', verified: true }
+    for (const child of [lucia, mateo]) await h.cmd('guardian.grant', { ...grant, clientId: child.id })
+    for (const firstName of ['Robin', 'Jordan']) {
+      await h.cmd('client.save', { firstName, lastName: 'Shared', email: 'shared@patient.example' })
+    }
+
+    async function requestLink(email) {
+      const result = await h.form('/portal', { email })
+      assert.equal(result.status, 200)
+      return result.text.match(/role="status">([^<]+)/)?.[1]
+    }
+    const egressBefore = h.outboundRequests.length
+    const notice = await requestLink(patientEmail)
+    assert.match(notice, /Check your inbox/)
+    assert.equal(await requestLink(guardianEmail), notice)
+    assert.equal(h.outboundRequests.length, egressBefore)
+    const baa = await recordTestBaa(h, 'mail')
+    for (const email of ['unknown@patient.example', 'shared@patient.example']) {
+      assert.equal(await requestLink(email), notice)
+    }
+    assert.equal(h.outboundRequests.length, egressBefore)
+
+    async function openLink(email, table) {
+      const sent = relayMail.length
+      assert.equal(await requestLink(email.toUpperCase()), notice)
+      assert.equal(relayMail.length, sent + 1)
+      const message = relayMail.at(-1)
+      assert.equal(message.to, email)
+      assert.equal(message.subject, 'Your private patient portal sign-in link')
+      assert.doesNotMatch(message.text + message.html, /Avery|Lucia|Mateo|Una Other/)
+      const url = new URL(message.text.match(/https:\/\/[^\s]+\/portal\/confirm\?token=[^\s]+/)[0])
+      assert.equal(url.origin, h.origin)
+      assert.ok(message.html.includes(`href="${url.href}"`))
+      const token = url.searchParams.get('token')
+      const stored = await h.db.prepare(`SELECT token_hash,created_at,expires_at FROM ${table} WHERE email=?`).bind(email).first()
+      assert.ok(stored.token_hash === createHash('sha256').update(token).digest('hex'))
+      assert.equal(Date.parse(stored.expires_at) - Date.parse(stored.created_at), 15 * 60_000)
+      const preview = await h.send(url.pathname + url.search)
+      assert.equal(preview.status, 200)
+      assert.equal(preview.cookie, undefined)
+      const confirmed = await h.send('/portal/confirm', { token })
+      assert.equal(confirmed.status, 303)
+      assert.equal(confirmed.headers.get('location'), '/portal/home')
+      assert.ok(confirmed.cookie)
+      assert.equal((await h.form('/portal/confirm', { token })).status, 410)
+      assert.equal((await h.send('/api/balm/state', undefined, confirmed.cookie)).status, 401)
+      return confirmed.cookie
+    }
+
+    const patientCookie = await openLink(patientEmail, 'bm_portal_links')
+    const patientPage = await h.send('/portal/home', undefined, patientCookie)
+    assert.equal(patientPage.status, 200)
+    assert.match(patientPage.text, /Welcome, Avery/)
+    assert.ok(patientPage.text.includes(patientEmail))
+    assert.doesNotMatch(patientPage.text, /Lucia Diaz|Mateo Diaz|Una Other|(?:lucia|mateo|una)@patient\.example/)
+    assert.equal((await h.form('/portal/action', { name: 'guardian.select', id: lucia.id }, patientCookie)).status, 403)
+
+    const guardianCookie = await openLink(guardianEmail, 'bm_guardian_links')
+    const guardianPage = await h.send('/portal/home', undefined, guardianCookie)
+    assert.equal(guardianPage.status, 200)
+    assert.match(guardianPage.text, /Lucia Diaz/)
+    assert.match(guardianPage.text, /Mateo Diaz/)
+    assert.doesNotMatch(guardianPage.text, /Avery Taylor|Una Other/)
+    for (const [child, name, other] of [[lucia, 'Lucia', 'mateo'], [mateo, 'Mateo', 'lucia']]) {
+      assert.equal((await h.form('/portal/action', { name: 'guardian.select', id: child.id }, guardianCookie)).status, 303)
+      const childPage = await h.send('/portal/home', undefined, guardianCookie)
+      assert.equal(childPage.status, 200)
+      assert.ok(childPage.text.includes(`Welcome, ${name}`))
+      assert.ok(childPage.text.includes(`${name.toLowerCase()}@patient.example`))
+      for (const email of [`${other}@patient.example`, patientEmail, 'una@patient.example']) {
+        assert.ok(!childPage.text.includes(email))
+      }
+    }
+    for (const outsider of [patient, unrelated]) {
+      assert.equal((await h.form('/portal/action', { name: 'guardian.select', id: outsider.id }, guardianCookie)).status, 404)
+    }
+
+    await h.cmd('readiness.baa.revoke', { id: baa.id })
+    assert.equal(await requestLink(patientEmail), notice)
+    assert.equal(await requestLink(guardianEmail), notice)
+    assert.equal(h.outboundRequests.length, egressBefore + 2)
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_portal_links').first()).n, 1)
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_guardian_links').first()).n, 1)
+  } finally { await h.close() }
+})
+
+test('PORTAL-001: Managed mail disabled sends no patient or guardian links even with a recorded mail agreement', { timeout: 120_000 }, async () => {
+  const h = await harness({ auth: { ...managedMail, MAIL_PROVIDER: 'none' }, codeSets: false })
+  try {
+    await h.finishSetup()
+    const email = 'patient@patient.example', guardianEmail = 'guardian@family.example'
+    const minor = await h.cmd('client.save', { firstName: 'Lucia', lastName: 'Diaz', dateOfBirth: '2014-03-07', email })
+    await h.cmd('guardian.grant', { clientId: minor.id, email: guardianEmail, name: 'Alex Diaz', relationship: 'parent', verification: 'Verified authority and reviewed confidentiality for this test.', verified: true })
+    const egressBefore = h.outboundRequests.length
+    for (const address of [email, guardianEmail]) {
+      const result = await h.form('/portal', { email: address })
+      assert.equal(result.status, 200)
+      assert.match(result.text, /Check your inbox/)
+    }
+    assert.equal(h.outboundRequests.length, egressBefore)
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_portal_links').first()).n, 0)
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM bm_guardian_links').first()).n, 0)
+  } finally { await h.close() }
+})
 
 // One clinical journey through the actual staff and patient doors. The harness
 // fakes only the external mail provider, never patient authentication or D1.

@@ -19,7 +19,7 @@ const es:Record<string,string>={
  'Your care team':'Su equipo de atención','No messages yet. Write to your clinic below.':'Aún no hay mensajes. Escriba a su clínica abajo.',
  'Download statement PDF':'Descargar estado de cuenta en PDF','balance':'saldo','Pay balance':'Pagar saldo','Manage payment card':'Administrar tarjeta de pago',
  'Your patient portal':'Su portal del paciente','Open your patient portal':'Abrir su portal del paciente','Email address':'Correo electrónico','Email me a sign-in link':'Enviarme un enlace de acceso','Sign in to my portal':'Entrar a mi portal',
- 'Use the email address on your patient file. We’ll email you a private link to sign in.':'Use el correo electrónico de su expediente. Le enviaremos un enlace privado para iniciar sesión.',
+ 'Use the email address on your patient file or the one your clinic verified for guardian access.':'Use el correo electrónico de su expediente o el que su clínica verificó para darle acceso como tutor.',
  'Continue to your private visits, forms, home program, messages and statements.':'Continúe a sus citas, formularios, programa en casa, mensajes y estados de cuenta privados.',
  'Need to change your email? Contact your clinic.':'¿Necesita cambiar su correo electrónico? Comuníquese con su clínica.',
  'Sign in by text message':'Iniciar sesión por mensaje de texto','Mobile number':'Número de móvil','Text me a code':'Enviarme un código','Sign-in code':'Código de acceso','Sign in with code':'Entrar con el código',

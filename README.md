@@ -42,7 +42,7 @@ To remove someone's access at once, set them **Inactive** under **Clinic**. Eras
 
 ## Patient portal and signed intake
 
-Patients open `/portal` and request a sign-in link using the email on their patient file. A link can be used once and expires after 15 minutes; the patient session lasts eight hours. Shared email addresses need the clinic’s help: guardian access is not implemented yet. Local development suppresses email; self-hosted deployments send through the clinic’s configured mail provider. RER Managed portal email sign-in is not available yet.
+Patients open `/portal` and request a sign-in link using the email on their patient file. A guardian uses the separate email the clinic owner verified for each child and can switch between those children’s portals. Links expire after 15 minutes and work once. Portal sessions last eight hours. On RER Managed, Balm sends sign-in links through the assigned mail relay when the clinic has an active mail BAA recorded under Clinic readiness. Self-hosted deployments use the clinic’s configured mail provider and the same BAA check. Local development and demo installations suppress email.
 
 Intake accepts a drawn or typed treatment acknowledgment signature and front/back insurance card photos. The chart keeps the signed PDF with the signer, time, IP and form/policy version. Staff check the insurance fields before verifying them; **Read card with AI** uses the install’s key configured under **Clinic → Scribe**, and keeps its suggestions separate from the submitted fields.
 

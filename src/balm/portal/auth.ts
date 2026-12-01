@@ -1,14 +1,13 @@
 import {consumeGuardianLink,guardianGuard,guardianPatient,requestGuardianLink} from './guardians'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { audit, commit, DomainError, guard, id, insist, now, one, rows, sha256, stmt } from '../domain/model'
-import { send } from '../mail-out'
+import { portalEmailReady, sendPortalSignInLink } from '../mail-out'
 import { managedInstall } from '../payments/stripe-api'
 import { takeEmailRate } from '../public-rates'
 
 const LINK_MS = 15 * 60_000
 const SESSION_MS = 8 * 3600_000
-export const portalNotice = 'If one patient file matches that email, we will send a private sign-in link. Check your inbox.'
-export const portalManagedNotice = 'Patient portal sign-in is not available yet on RER Managed hosting.'
+export const portalNotice = 'If the clinic has authorized this email for portal access and email sign-in is available, we’ll send a private link. Check your inbox.'
 export const patientActor = { email: 'patient-portal', role: 'patient' }
 export const portalToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const validToken = (token: unknown): token is string => typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token)
@@ -22,12 +21,13 @@ function origin(env: Bindings, request: Request) {
 /** Generic response for absent, shared, invalid or rate-limited email; no patient is enrolled here. */
 export async function requestPortalLink(env: Bindings, request: Request, emailInput: unknown) {
   origin(env, request)
-  if (managedInstall(env)) return { notice: portalManagedNotice }
   const email = typeof emailInput === 'string' ? emailInput.trim().toLowerCase().slice(0, 255) : ''
   // portalResponse has already taken the address allowance before reading the body.
   const allowed = await takeEmailRate(env, 'portal', email, 'signin')
   if (!allowed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { notice: portalNotice }
-  if(await requestGuardianLink(env,request,email))return {notice:portalNotice}
+  if (managedInstall(env) && env.MAIL_PROVIDER !== 'rer') return { notice: portalNotice }
+  if (!await portalEmailReady(env)) return { notice: portalNotice }
+  if (await requestGuardianLink(env, email)) return { notice: portalNotice }
   const clients = await rows<{ id: string; version: number }>(env.DB, 'SELECT id,version FROM bm_clients WHERE lower(email)=? AND erased_at IS NULL LIMIT 2', email)
   if (clients.length !== 1) return { notice: portalNotice }
   const client = clients[0], value = portalToken(), linkId = id(), at = now()
@@ -36,11 +36,10 @@ export async function requestPortalLink(env: Bindings, request: Request, emailIn
     await commit(env.DB, null, [
       guard(env.DB, 'EXISTS(SELECT 1 FROM bm_clients WHERE id=? AND version=? AND lower(email)=? AND erased_at IS NULL) AND (SELECT COUNT(*) FROM bm_clients WHERE lower(email)=? AND erased_at IS NULL)=1', client.id, client.version, email, email),
       stmt(env.DB, 'UPDATE bm_portal_links SET revoked_at=? WHERE client_id=? AND used_at IS NULL AND revoked_at IS NULL', at, client.id),
-      stmt(env.DB, 'INSERT INTO bm_portal_links(id,token_hash,client_id,client_version,email,created_at,expires_at) VALUES(?,?,?,?,?,?,?)', linkId, await sha256(value), client.id, client.version, email, at, new Date(Date.now() + LINK_MS).toISOString()),
+      stmt(env.DB, 'INSERT INTO bm_portal_links(id,token_hash,client_id,client_version,email,created_at,expires_at) VALUES(?,?,?,?,?,?,?)', linkId, await sha256(value), client.id, client.version, email, at, new Date(Date.parse(at) + LINK_MS).toISOString()),
     ])
   } catch (error) { if (error instanceof DomainError && error.status === 409) return { notice: portalNotice }; throw error }
-  const delivery = await send(env, email, 'Your private patient portal sign-in link',
-    `Open your private patient portal sign-in link:\n${new URL('/portal/confirm?token=' + value, runtimeBindings(env).AUTH_ORIGIN).href}\n\nThis link expires in 15 minutes and can be used once. If you did not request it, ignore this email.`)
+  const delivery = await sendPortalSignInLink(env, email, value)
   if (delivery !== 'sent') await stmt(env.DB, 'UPDATE bm_portal_links SET revoked_at=? WHERE id=?', now(), linkId).run()
   return { notice: portalNotice }
 }
@@ -68,7 +67,6 @@ export const portalGuard = (db: D1Database, patient: Patient) => patient.guardia
 /** POST only: scanners visiting the emailed GET link do not consume the credential. */
 export async function consumePortalLink(env: Bindings, request: Request, token: unknown) {
   origin(env, request)
-  insist(!managedInstall(env), portalManagedNotice, 409)
   insist(validToken(token), 'portal_link_not_available', 410)
   const guardian=await consumeGuardianLink(env,request,token)
   if(guardian)return guardian

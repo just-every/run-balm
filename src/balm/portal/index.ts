@@ -2,7 +2,7 @@ import {assignLibraryProgram,importExercises} from './library'
 import { insist, type Actor, type Data } from '../domain/model'
 import { archiveExercise, assignExercise } from './programs'
 
-export { consumePortalLink, portalPatient, requestPortalLink, signOutPortal, portalManagedNotice, portalNotice } from './auth'
+export { consumePortalLink, portalPatient, requestPortalLink, signOutPortal, portalNotice } from './auth'
 export type { Patient } from './auth'
 export { portalAction, portalDocument, portalHome, portalStatement, portalPeriodSuperbill } from './data'
 export { portalExercisesFor } from './programs'
