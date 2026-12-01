@@ -1138,3 +1138,71 @@ test('institutional claim originals survive public CLI archive round trip withou
   assert.ok(!h.outboundRequests.some(r=>r.origin.includes('clearinghouse')))
  }finally{if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
+
+test('TELE-001: public CLI archive round trip preserves video visit facts and the original professional claim', { timeout: 600_000 }, async () => {
+  const { prepareVideoClaim } = await import('./video-journey.mjs')
+  const temporary = await mkdtemp(join(tmpdir(), 'balm-video-archive-'))
+  const source = join(temporary, 'source'), restored = join(temporary, 'restored')
+  let h
+  try {
+    await checkout(source)
+    await checkout(restored, { migrate: true })
+    h = await harness({ root: source, migrate: true })
+    const { service, practitioners: [priya, sam] } = await clinic(h, ['Priya', 'Sam'])
+    await h.cmd('staff.save', { id: priya.id, name: 'Priya Shah', email: priya.email, role: 'practitioner', credentials: 'PT', active: true })
+    await h.cmd('pay.npi.save', { staffId: priya.id, npi: '1234567893' })
+    const patient = await h.cmd('client.save', { firstName: 'Video', lastName: 'Patient', dateOfBirth: '1988-04-02', email: 'video@patient.example' })
+    const other = await h.cmd('client.save', { firstName: 'Waiting', lastName: 'Patient', email: 'waiting@patient.example' })
+    const local = new Date(Math.floor(Date.now() / 300_000) * 300_000 + 10 * 3600_000).toISOString()
+    const book = (client, practitioner) => h.cmd('appointment.book', { clientId: client.id, practitionerId: practitioner.id, serviceId: service.id, date: local.slice(0, 10), time: local.slice(11, 16), visitMode: 'video' })
+    const visit = await book(patient, priya), waiting = await book(other, sam)
+    const staffPath = id => '/api/balm/video/' + id
+    const offer = 'v=0\r\ns=Synthetic archive-only offer\r\n'
+    const start = async (id, clinician) => {
+      const response = await h.send(staffPath(id), { action: 'start', sdp: offer }, clinician.cookie)
+      assert.equal(response.status, 200)
+      return response.value.invite
+    }
+    const admission = await h.send(await start(visit.appointmentId, priya), { action: 'join', location: 'away', state: 'OK', consent: true })
+    assert.equal(admission.status, 200)
+    const { token, session } = admission.value
+    assert.equal((await h.send(session, { action: 'answer', token, sdp: 'v=0\r\ns=Synthetic archive-only answer\r\n' })).status, 200)
+    assert.equal((await h.send(staffPath(visit.appointmentId), { action: 'connected' }, priya.cookie)).status, 200)
+    assert.equal((await h.send(session, { action: 'leave', token })).status, 200)
+    const { claim, payerId, url } = await prepareVideoClaim(h, visit.appointmentId, patient, priya)
+    assert.equal(claim.snapshot.placeOfService, '02')
+    const original = await h.send(url, undefined, h.owner)
+    assert.equal(original.status, 200)
+    assert.match(original.text, /CLM\*[^~]+\*\*\*02:B:1\*/)
+    assert.match(original.text, /SV1\*HC:97110:GP:95\*/)
+    const pendingInvite = await start(waiting.appointmentId, sam)
+    const liveRoom = await h.db.prepare('SELECT invite_hash,offer FROM bm_video_rooms WHERE appointment_id=?').bind(waiting.appointmentId).first()
+    assert.ok(liveRoom?.invite_hash && liveRoom.offer === offer)
+    const facts = () => h.db.prepare(`SELECT visit_mode,video_consent_at,video_consent_version,video_location,video_state,video_started_at,video_ended_at
+      FROM bm_appointments WHERE id=?`).bind(visit.appointmentId).first()
+    const before = await facts()
+    assert.ok(before.video_consent_at && before.video_started_at && before.video_ended_at)
+    assert.equal(before.video_location, 'away')
+    assert.equal(before.video_state, 'OK')
+    const identity = { auth: h.auth, owner: h.owner }
+    await h.close()
+    h = null
+    const archive = join(temporary, 'video.rer')
+    await command(source, ['export', '--output', archive, '--no-queue'])
+    const archiveText = await readFile(archive, 'utf8')
+    assert.ok(!archiveText.includes(liveRoom.invite_hash) && !archiveText.includes('Synthetic archive-only offer'))
+    await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
+    h = await harness({ root: restored, ...identity })
+    assert.deepEqual(await facts(), before)
+    assert.equal((await h.db.prepare('SELECT video_modifier FROM bm_payers WHERE id=?').bind(payerId).first()).video_modifier, '95')
+    assert.equal((await h.db.prepare('SELECT COUNT(*) AS count FROM bm_video_rooms').first()).count, 0)
+    assert.equal((await h.send(pendingInvite)).status, 404)
+    const owner = await h.signIn(h.auth.OWNER_EMAIL)
+    const downloaded = await h.send(url, undefined, owner)
+    assert.equal(downloaded.status, 200)
+    assert.equal(downloaded.text, original.text)
+  } finally {
+    await h?.close()
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+  }
+})

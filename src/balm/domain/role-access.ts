@@ -8,6 +8,19 @@ import { type Charge } from '../charting/cpt'
 export const supervised = (who: Actor) => ['assistant','student','fellow'].includes(who.staffKind ?? '')
 export const biller = (who: Actor) => who.role !== 'owner' && who.staffKind === 'biller'
 export const manager = (who: Actor) => who.role !== 'owner' && who.staffKind === 'location_manager'
+
+const videoClinicianJobs = ['practitioner', 'supervisor']
+export const canLeadVideo = (kind: string | undefined) => videoClinicianJobs.includes(kind ?? '')
+export const videoClinicianWhere = `p.active=1 AND p.erased_at IS NULL AND p.role='practitioner'
+  AND COALESCE((SELECT kind FROM bm_staff_access WHERE staff_id=p.id),p.role) IN (${videoClinicianJobs.map(kind => "'" + kind + "'").join(',')})`
+
+export async function videoAssignmentGuard(db: D1Database, mode: string, staffId: string) {
+ if (mode !== 'video') return []
+ const assigned = `EXISTS(SELECT 1 FROM bm_staff p WHERE p.id=? AND ${videoClinicianWhere})`
+ insist(await one(db, 'SELECT 1 WHERE ' + assigned, staffId), 'Choose a practitioner or supervisor who can lead video visits.', 409)
+ return [guard(db, assigned, staffId)]
+}
+
 export const evaluationCodes = new Set(['97161','97162','97163','97164','97165','97166','97167','97168','92521','92522','92523','92524','92610'])
 
 /** Assistants document daily treatment only; a role change cannot revive a prohibited draft. */

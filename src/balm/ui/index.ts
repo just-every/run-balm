@@ -28,6 +28,7 @@ import { desk, h, rows, stamp, zoneOf } from './shared'
 import { style } from './style'
 import { waitlist } from './waitlist'
 import { browserZoneScript, timeZoneStep } from './time-zone'
+import { videoPage, videoScript, type VideoPage } from './video'
 import { intakeSignatureScript } from './intake-patient'
 
 type Notice = { breakGlass?: string; message?: string; error?: string; result?: any; invited?: string | null; ask?: Record<string, string>; builder?: { title: string; rows: any[] } }
@@ -78,4 +79,12 @@ export async function renderPublic(kind: 'book' | 'booking-payment' | 'consent' 
   const body = `<main id="main" class="public"><header class="public-head">${lockup}${clinicName === branding.name ? '' : `<span class="clinic">${h(clinicName)}</span>`}</header>${data.error ? `<div class="notice error" role="alert">${h(data.error)}</div>` : ''}${content}</main>`
   // Payment forms may continue only on Stripe's hosted checkout origin.
   return documentFor(`${kind === 'book' ? 'Book online' : kind === 'consent' ? 'Consent documents' : kind === 'intake' ? 'Intake form' : kind === 'offer' ? 'Waitlist offer' : kind === 'pay' ? 'Your account' : kind === 'plan' ? 'Plan of care' : kind === 'visit' ? 'Your visit' : kind === 'messages' ? 'Secure messages' : kind === 'local-link' ? 'Open this link on this computer' : kind === 'refused' ? 'No access' : 'Link not found'} · ${clinicName}`, body, status, (kind === 'intake' || kind === 'consent') ? intakeSignatureScript : '', kind === 'pay' || kind === 'booking-payment' || kind === 'intake' && data.cardEntry && !data.cardEntry.block ? ' https://checkout.stripe.com' : '', 'public-page', false, kind === 'book' ? data.embedOrigins ?? [] : [])
+}
+
+export async function renderVideo(view: VideoPage, status = 200) {
+  const body = `<main id="main" class="public"><header class="public-head">${lockup}</header>${videoPage(view)}</main>`
+  const response = await documentFor('Video visit · ' + branding.name, body, status, view.path ? videoScript : '', '', 'public-page', !!view.path)
+  response.headers.set('referrer-policy', 'no-referrer')
+  response.headers.set('permissions-policy', 'camera=(self), microphone=(self)')
+  return response
 }

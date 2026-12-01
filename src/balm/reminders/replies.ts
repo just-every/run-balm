@@ -2,10 +2,16 @@ import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, insist, now, one, sha256, stmt, type Data } from '../domain/model'
 import { send } from '../mail-out'
 
-export const liveVisitLink = `SELECT a.* FROM bm_visit_reply_links l JOIN bm_visit_reminders r ON r.id=l.reminder_id JOIN bm_appointments a ON a.id=r.appointment_id
-  WHERE l.token_hash=?1 AND l.revoked_at IS NULL AND r.start_at=a.start_at AND a.status='booked' AND a.start_at>?2
-  UNION ALL SELECT a.* FROM bm_mail_reply_links l JOIN bm_appointments a ON a.id=l.appointment_id
-  WHERE l.token_hash=?1 AND l.start_at=a.start_at AND a.status='booked' AND a.start_at>?2`
+function visitLinks(token: string, timing: string) {
+  return `SELECT a.* FROM bm_visit_reply_links l JOIN bm_visit_reminders r ON r.id=l.reminder_id JOIN bm_appointments a ON a.id=r.appointment_id
+    WHERE l.token_hash=${token} AND l.revoked_at IS NULL AND r.start_at=a.start_at AND a.status='booked' ${timing}
+    UNION ALL SELECT a.* FROM bm_mail_reply_links l JOIN bm_appointments a ON a.id=l.appointment_id
+    WHERE l.token_hash=${token} AND l.start_at=a.start_at AND a.status='booked' ${timing}`
+}
+
+export const liveVisitLink = visitLinks('?1', 'AND a.start_at>?2')
+export const videoReminderLink = visitLinks('?', '')
+
 
 export async function visitReplyView(env: Bindings, token: string) {
   const hash = await sha256(token)

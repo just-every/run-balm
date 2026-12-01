@@ -7,7 +7,7 @@ import { dispatchPatientMail, submissionDelivery } from './dispatch'
 /** One message covers the changed dates. Only clinic, times and private reply links leave Balm. */
 export async function sendVisitChange(env: Bindings, appointmentIds: string[], kind: 'moved' | 'cancelled') {
   if (!appointmentIds.length) return 'no_email' as const
-  const list = (await env.DB.prepare(`SELECT a.id,a.client_id,a.start_at,c.email,c.first_name,s.clinic_name,s.time_zone FROM bm_appointments a
+  const list = (await env.DB.prepare(`SELECT a.id,a.client_id,a.start_at,a.visit_mode,c.email,c.first_name,s.clinic_name,s.time_zone FROM bm_appointments a
     JOIN bm_clients c ON c.id=a.client_id,bm_settings s WHERE a.id IN (SELECT value FROM json_each(?)) AND c.erased_at IS NULL ORDER BY a.start_at`).bind(JSON.stringify(appointmentIds)).all<any>()).results
   if (!list.length) return 'no_email' as const
   const first = list[0], dates = []
@@ -17,6 +17,7 @@ export async function sendVisitChange(env: Bindings, appointmentIds: string[], k
       const token = intakeToken()
       await env.DB.prepare('INSERT INTO bm_mail_reply_links(token_hash,appointment_id,start_at) VALUES(?,?,?)').bind(await sha256(token), visit.id, visit.start_at).run()
       line += '\nConfirm or ask for a new time: ' + new URL('/visit/' + token, env.AUTH_ORIGIN).href
+      if (visit.visit_mode === 'video') line += '\nJoin your video visit: ' + new URL('/portal/video/reminder/' + token, env.AUTH_ORIGIN).href
     }
     dates.push(line)
   }

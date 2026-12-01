@@ -42,9 +42,12 @@ export async function claimFacts(db:D1Database,who:Actor,input:Data):Promise<Cla
   insist(group==='ot'||group==='pt_slp','invalid_therapy_group')
   const diag=codes.filter(c=>c.kind==='icd10').map(c=>c.code as string)
   const modifier=group==='ot'?'GO':/speech|SLP/i.test(visit.profession)?'GN':'GP'
+  const video = visit.visit_mode === 'video'
+  const placeOfService = visit.video_location === 'home' ? '10' : visit.video_location === 'away' ? '02' : undefined
   const lines=billed.filter(l=>l.units>0).map(l=>{
     const saved=codes.find(c=>c.kind==='cpt'&&c.code===l.code),fee=fees.find(f=>f.code===l.code)
     const mods=new Set<string>(String(saved?.modifiers??'').split(/\s+/).filter(Boolean)); mods.add(modifier)
+    if (video && policy.video_modifier) mods.add(policy.video_modifier)
     return {code:l.code,minutes:l.minutes,units:l.units,modifiers:[...mods],amountCents:fee?fee.cents*l.units:0,allowedCents:fee?fee.cents*l.units:0,diagnosisPointers:l.diagnosisCodes?.length?l.diagnosisCodes.map(code=>diag.indexOf(code)+1):diag.length?[1]:[]}
   })
   const total=lines.reduce((sum,l)=>sum+l.amountCents,0)
@@ -78,6 +81,7 @@ export async function claimFacts(db:D1Database,who:Actor,input:Data):Promise<Cla
   const rendering=nameParts(renderingStaff?.name ?? visit.practitioner_name)
   const value:ClaimSnapshot & {estimatedAllowedCents:number;policyCovers:boolean;authorizationExhausted:boolean;basis:Data}={
     ...(reviewed.length ? {supervisionErrors} : {}),
+    ...(video ? { placeOfService, videoIncomplete: !placeOfService || !visit.video_consent_at || !visit.video_started_at || !visit.video_ended_at } : {}),
     patient:{first:visit.first_name,last:visit.last_name,dob:visit.date_of_birth??'',sex:policy.patient_sex},
     subscriber:{first:policy.subscriber_first,last:policy.subscriber_last,dob:policy.subscriber_dob,sex:policy.subscriber_sex,relationship:policy.relationship,memberId:policy.member_id,group:policy.group_number},
     address:{street:policy.address,city:policy.city,state:policy.state,postal:policy.postal_code},

@@ -3,7 +3,7 @@ import { waitlistHoldGuard, waitlistHolds } from '../scheduling/waitlist-holds'
 import type { Bindings } from '../../auth.server'
 import { reserveBooking, bookingHoldGuard } from '../payments/booking-prepayment'
 import { ruleChecker, serviceGuards } from '../scheduling/service-rules'
-import {manager,locationWrite} from './role-access'
+import {manager,locationWrite,videoAssignmentGuard} from './role-access'
 import { bookingCoverage, bookingEstimate } from '../payments/estimate-requests'
 import { checkSelfService, selfServiceSnapshot } from '../scheduling/self-service-policy'
 import { cancellationStatements, feeProposalStatements, getVisitPolicy } from '../scheduling/policy'
@@ -144,9 +144,9 @@ export async function appointmentStatements(db: D1Database, who: Actor | { email
   return [
     // Rechecked in the batch: no other live appointment for this practitioner or room overlaps.
     ...await placementGuards(db, appointment as any),
-    stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,start_at,end_at,status,booked_via,intake_token_hash,created_at,created_by,room_id,series_id,offer_id,equipment_id,coverage_choice)
-      VALUES(?,?,?,?,?,?,'booked',?,?,?,?,?,?,?,?,?)`, appointment.id, appointment.clientId, appointment.practitionerId, appointment.serviceId,
-    appointment.startAt, appointment.endAt, appointment.bookedVia, null, now(), who.email, appointment.roomId ?? null, appointment.seriesId ?? null, appointment.offerId ?? null, appointment.equipmentId ?? null, appointment.coverageChoice ?? 'unknown'),
+    stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,start_at,end_at,status,booked_via,intake_token_hash,created_at,created_by,room_id,series_id,offer_id,equipment_id,coverage_choice,visit_mode)
+      VALUES(?,?,?,?,?,?,'booked',?,?,?,?,?,?,?,?,?,?)`, appointment.id, appointment.clientId, appointment.practitionerId, appointment.serviceId,
+    appointment.startAt, appointment.endAt, appointment.bookedVia, null, now(), who.email, appointment.roomId ?? null, appointment.seriesId ?? null, appointment.offerId ?? null, appointment.equipmentId ?? null, appointment.coverageChoice ?? 'unknown', appointment.visitMode ?? 'in_person'),
     ...bookingEstimate(db, who, appointment),
     ...(appointment.tokenHash ? [allocateIntake(db, appointment.id, appointment.clientId, appointment.startAt, appointment.tokenHash)] : []),
     audit(db, who, 'appointment.booked', appointment.clientId, appointment.id, `${appointment.bookedVia}${appointment.seriesId ? ' series' : ''}${appointment.offerId ? ' waitlist offer' : ''} ${appointment.startAt}`),
@@ -276,8 +276,11 @@ export async function bookOnline(db: D1Database, input: Data, env?: Bindings) {
 export async function bookForClient(db: D1Database, who: Actor, input: Data) {
   need(who, 'owner', 'reception', 'practitioner')
   const clinic = await settings(db)
+  const visitMode = input.visitMode ?? 'in_person'
+  insist(visitMode === 'in_person' || visitMode === 'video', 'invalid_visit_mode')
   const { practitioner, service } = await bookable(db, input.practitionerId, input.serviceId)
   insist(who.role === 'owner' || who.staffRole === 'reception' || practitionerId(who) === practitioner.id, 'practitioners_book_their_own_diary', 403)
+  const videoGuards = await videoAssignmentGuard(db, visitMode, practitioner.id)
   const { client, guards } = await bookingClient(db, who, input.clientId)
   const roomId = await roomFor(db, input.roomId), equipmentId = await equipmentFor(db, input.equipmentId)
   const locationGuards=await locationWrite(db,who,roomId,client.id)
@@ -286,7 +289,7 @@ export async function bookForClient(db: D1Database, who: Actor, input: Data) {
   const token = intakeToken(), appointmentId = id()
   const filing = await episodeChoice(db, who, client.id as string, 'visit', appointmentId, input.episodeId)
   filing.push(...await medicareStatements(db, who, { clientId: client.id as string, practitionerId: practitioner.id as string, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), appointmentId }, input.acknowledgeMedicareOverlap))
-  await commit(db, who, [...guards,...locationGuards,...await appointmentStatements(db, who, { id: appointmentId, clientId: client.id, practitionerId: practitioner.id, serviceId: service.id, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), bookedVia: 'staff', tokenHash: await sha256(token), roomId, equipmentId, ...bookingCoverage(input), timeZone:clinic.time_zone }), ...filing])
+  await commit(db, who, [...guards,...locationGuards,...videoGuards,...await appointmentStatements(db, who, { id: appointmentId, clientId: client.id, practitionerId: practitioner.id, serviceId: service.id, startAt: place.start!.toISOString(), endAt: place.end!.toISOString(), bookedVia: 'staff', tokenHash: await sha256(token), roomId, equipmentId, visitMode, ...bookingCoverage(input), timeZone:clinic.time_zone }), ...filing])
   return { appointmentId, token, startAt: place.start!.toISOString() }
 }
 
@@ -298,6 +301,7 @@ export async function moveAppointment(db: D1Database, who: Actor, input: Data) {
   const clinic = await settings(db)
   const target = input.practitionerId ? text(input.practitionerId, 'practitioner', 100) : row.practitioner_id as string
   insist(who.role === 'owner' || who.staffRole === 'reception' || target === row.practitioner_id, 'practitioners_book_their_own_diary', 403)
+  const videoGuards = await videoAssignmentGuard(db, row.visit_mode, target)
   const roomId = 'roomId' in input ? await roomFor(db, input.roomId) : row.room_id as string | null
   const equipmentId = 'equipmentId' in input ? await equipmentFor(db, input.equipmentId) : row.equipment_id as string | null
   const locationGuards=await locationWrite(db,who,roomId)
@@ -308,7 +312,7 @@ export async function moveAppointment(db: D1Database, who: Actor, input: Data) {
   const version = input.version === undefined ? row.version : integer(input.version, 'version', 1, Number.MAX_SAFE_INTEGER)
   const startAt = place.start!.toISOString(), endAt = place.end!.toISOString()
   await commit(db, who, [
-    ...await locationWrite(db,who,row.room_id),...locationGuards,
+    ...await locationWrite(db,who,row.room_id),...locationGuards,...videoGuards,
     guard(db, "EXISTS(SELECT 1 FROM bm_appointments WHERE id=? AND status='booked' AND version=?)", row.id, version),
     ...await placementGuards(db, { practitionerId: target, serviceId: row.service_id, roomId, equipmentId, startAt, endAt, except: row.id }),
     stmt(db, 'UPDATE bm_appointments SET practitioner_id=?,room_id=?,equipment_id=?,start_at=?,end_at=?,version=version+1 WHERE id=?', target, roomId, equipmentId, startAt, endAt, row.id),

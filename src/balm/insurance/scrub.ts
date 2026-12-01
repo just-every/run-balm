@@ -28,6 +28,7 @@ export function scrubClaim(s:ClaimSnapshot):ScrubError[] {
   if(!s.diagnoses.length)add('diagnosis_missing','diagnoses','Record ICD-10 diagnoses on the visit.')
   try {parseIcd10(s.diagnoses.join(','))}catch{add('diagnosis_invalid','diagnoses','Correct the visit ICD-10 diagnosis format.')}
   if(!s.lines.length)add('signed_cpt_required','lines','Record billable CPT minutes on the signed note.')
+  if(s.videoIncomplete)add('video_visit_incomplete','placeOfService','Record the patient’s consent and location and complete the video visit before exporting a claim.')
   if(s.lines.some(l=>l.amountCents<=0))add('fee_missing','payer.fees',`Add ${s.lines.filter(l=>l.amountCents<=0).map(l=>l.code).join(', ')} to ${s.payer.name}’s fee schedule on the Insurance page.`)
   const total=s.lines.reduce((sum,l)=>sum+l.amountCents,0)
   if(!s.cob&&total!==s.invoiceCents)add('invoice_claim_total_mismatch','lines.amountCents',`The claim charges ${usd(total)} from ${s.payer.name}’s fee schedule, but the approved invoice is ${usd(s.invoiceCents)}. They must match. If the fee schedule is wrong, edit ${s.payer.name} on the Insurance page; if the invoice is wrong, void it and prepare it again (it then uses the fee schedule). Then check the claim again.`)
