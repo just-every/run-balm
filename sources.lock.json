@@ -6702,7 +6702,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "ff15ffe8d3332e77ea41f8bfa007b86a471392d94a12b2a151bc8f3e0347fc27",
+      "sha256": "dbf3e305f6139237ff4dd4661188efff5298bc795f669fa18e271d723e678766",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7058,7 +7058,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "02bd43678a13759ff383adca561d2f7e206f4a7003405b2c735572687d283176",
+      "sha256": "58e0ced90a46810d3780095cdf15103b8104855d5872b32d5248b979ab496055",
       "executable": false
     },
     "tests/inbox-journey.mjs": {
