@@ -870,6 +870,12 @@
       "name": "0143_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0144_balm_patient_mode_chosen_by.sql",
+      "sha256": "c80e3a5eba52f73a760b48b9e90241ab58836a5438f8ca8950349219bd83b6cb",
+      "sql": "-- Who chose the current patient mode: nobody yet (''), the owner, or the installer's\n-- install-time rehearsal (synthetic patients only). Only the owner can change it after.\nALTER TABLE bm_patient_mode ADD COLUMN chosen_by TEXT NOT NULL DEFAULT '' CHECK(chosen_by IN ('','owner','installer'));\nUPDATE bm_patient_mode SET chosen_by='owner' WHERE owner_version>0 OR owner_id<>'';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -884,7 +890,8 @@
     "MAIL_PROVIDER": "",
     "MAIL_FROM": "",
     "MAIL_RELAY_URL": "",
-    "MAIL_ACCOUNT_ID": ""
+    "MAIL_ACCOUNT_ID": "",
+    "BALM_INSTALL_PATIENT_MODE": ""
   },
   "secretNames": [
     "SESSION_SECRET",

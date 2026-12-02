@@ -322,7 +322,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "186a6fe4fccfed7a875a83863298b26433105c54730fc58aff7c736d5dde3a96",
+      "sha256": "76838a600dbeebb62bf8c52f8c02912f1b76d4c2d66e7b21793e225bc7a687ad",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -922,7 +922,7 @@
       "executable": false
     },
     "packaging.json": {
-      "sha256": "c0e5917b4fca4c1c5a9ed67faaef829c1e055b2151ad5be7f35332dfb7e239d2",
+      "sha256": "aff5c7d70228713362942b28ba626137cf4e9616df12b0f55c7a87bfd71786de",
       "executable": false
     },
     "pnpm-lock.yaml": {
@@ -1618,7 +1618,7 @@
       "executable": false
     },
     "scripts/delivery/base/packaging.json": {
-      "sha256": "c0e5917b4fca4c1c5a9ed67faaef829c1e055b2151ad5be7f35332dfb7e239d2",
+      "sha256": "aff5c7d70228713362942b28ba626137cf4e9616df12b0f55c7a87bfd71786de",
       "executable": false
     },
     "scripts/delivery/base/paths.mjs": {
