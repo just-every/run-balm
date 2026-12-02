@@ -1,9 +1,10 @@
+import { archivedValue, clinikoOmission, clinikoState } from '../cliniko.ts'
 import type { Bundle, BundleFile, DateFormat } from '../formats.ts'
 import { columnsFor, headerKey } from './columns.ts'
 import type { CsvRow } from './reader.ts'
 import { calendarDate, timestamp, usdCents } from './values.ts'
 
-export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], format: DateFormat): void {
+export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], format: DateFormat, seenClinikoPatients: Map<string, string>): void {
   const diagnostic = (severity: 'error' | 'warning', code: string, message: string, row?: number, column?: string) => bundle.diagnostics.push({ severity, code, message, file: file.name, ...(row === undefined ? {} : { row }), ...(column ? { column } : {}) })
   const headers = rows[0]?.cells.map(v => v.trim()) ?? [], keys = headers.map(headerKey), columns = columnsFor(bundle.provider, file.kind, headers)
   const at = new Map<string, number>()
@@ -34,6 +35,8 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
   const carryClaims = file.kind === 'claims' && keys.includes('billed')
   const inventoryKind = !carryInvoices && !carryAuthorizations && !carryClaims && (file.kind === 'invoices' || file.kind === 'authorizations' || file.kind === 'claims') ? file.kind as 'invoices' | 'authorizations' | 'claims' : null
   const seen = new Set<string>(carryInvoices ? [...bundle.carriedInvoices.map(r => r.sourceId), ...bundle.inventory.filter(r => r.kind === 'invoices').map(r => r.sourceId)] : carryAuthorizations ? bundle.carriedAuthorizations.map(r => r.sourceId) : file.kind === 'claims' ? [...bundle.carriedClaims.map(r => r.sourceId), ...bundle.inventory.filter(r => r.kind === 'claims').map(r => r.sourceId)] : inventoryKind ? bundle.inventory.filter(r => r.kind === inventoryKind).map(r => r.sourceId) : file.kind === 'patients' ? bundle.patients.map(p => p.sourceId) : file.kind === 'balances' ? bundle.balances.map(p => p.patientId) : bundle[file.kind as 'appointments' | 'notes' | 'insurance'].map(p => p.sourceId))
+  const nativePatients = bundle.provider === 'cliniko' && file.kind === 'patients' && keys.some(key => ['phonemobile', 'archived?', 'archived at'].includes(key))
+  if (nativePatients) clinikoState(bundle).files.push({ file: file.name, kind: file.kind, in: rows.slice(1).filter(r => r.cells.some(c => c.trim())).length })
   let nonempty = 0
   for (const { cells, row } of rows.slice(1)) {
     if (!cells.some(c => c.trim())) continue
@@ -45,6 +48,21 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
     try {
       if (cells.length !== headers.length) { column = ''; throw new Error(`This row has ${cells.length} cells; the header has ${headers.length}.`) }
       if (file.kind === 'patients') {
+        if (nativePatients) {
+          const id = get('sourceId')
+          if (!/^\d{1,30}$/.test(id)) throw new Error('A complete Cliniko patient ID is required. Download Data file (.csv) to preserve long IDs.')
+          const serialized = JSON.stringify([headers, cells])
+          if (seenClinikoPatients.get(id) === serialized) {
+            clinikoOmission(bundle, location, id, 'cliniko_duplicate', 'Identical copy of an earlier source row. Only one record can be carried.')
+            continue
+          }
+          if (seenClinikoPatients.has(id)) throw new Error('Conflicting rows share a Cliniko patient ID.')
+          seenClinikoPatients.set(id, serialized)
+          if (archivedValue(get('archived'), get('archivedAt'))) {
+            clinikoOmission(bundle, location, id, 'cliniko_archived', 'Archived in Cliniko. The original is kept without creating an active patient or portal access.')
+            continue
+          }
+        }
         let firstName = get('firstName'), lastName = get('lastName')
         const fullName = get('fullName'), email = get('email').toLowerCase(), phone = get('phone'), dateOfBirth = get('dateOfBirth') ? date('dateOfBirth') : null
         if ((!firstName || !lastName) && fullName) {

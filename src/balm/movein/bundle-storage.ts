@@ -48,16 +48,21 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
     stmt(db, `INSERT INTO bm_clients(id,first_name,last_name,date_of_birth,email,phone,created_at,created_via)
       SELECT json_extract(value,'$.id'),json_extract(value,'$.firstName'),json_extract(value,'$.lastName'),json_extract(value,'$.dateOfBirth'),json_extract(value,'$.email'),json_extract(value,'$.phone'),?,'import' FROM json_each(?)`, at, JSON.stringify(group)),
   )
-  if (appointments.length) body.push(
-    guard(db, "EXISTS(SELECT 1 FROM bm_staff WHERE id=? AND version=? AND active=1 AND role='practitioner' AND erased_at IS NULL)", plan.practitionerId, plan.practitionerVersion),
-    guard(db, 'EXISTS(SELECT 1 FROM bm_services WHERE id=? AND version=? AND active=1)', plan.serviceId, plan.serviceVersion),
-  )
+  const guardMappings = (kind: 'staff' | 'services' | 'rooms', refs: { id: string; version: number }[]) => {
+    for (const refsChunk of chunks(refs)) body.push(guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) item WHERE NOT EXISTS(
+      SELECT 1 FROM bm_${kind} WHERE id=json_extract(item.value,'$.id') AND version=json_extract(item.value,'$.version') AND active=1
+      ${kind === 'staff' ? "AND role='practitioner' AND erased_at IS NULL" : ''}))`, JSON.stringify(refsChunk)))
+  }
+  const references = (values: { id: string | null; version: number | null }[]) => Array.from(new Map(values.filter(v => v.id !== null).map(v => [v.id, v])).values()) as { id: string; version: number }[]
+  guardMappings('staff', references(appointments.map(a => ({ id: a.practitionerId, version: a.practitionerVersion }))))
+  guardMappings('services', references(appointments.map(a => ({ id: a.serviceId, version: a.serviceVersion }))))
+  guardMappings('rooms', references(appointments.map(a => ({ id: a.roomId, version: a.roomVersion }))))
   for (const group of chunks(appointments)) body.push(
-    stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,start_at,end_at,status,booked_via,created_at,created_by)
-      SELECT json_extract(value,'$.id'),json_extract(value,'$.clientId'),?,?,json_extract(value,'$.startAt'),json_extract(value,'$.endAt'),json_extract(value,'$.status'),'staff',?,? FROM json_each(?)`, plan.practitionerId, plan.serviceId, at, who.id, JSON.stringify(group)),
+    stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,room_id,start_at,end_at,status,booked_via,created_at,created_by)
+      SELECT json_extract(value,'$.id'),json_extract(value,'$.clientId'),json_extract(value,'$.practitionerId'),json_extract(value,'$.serviceId'),json_extract(value,'$.roomId'),json_extract(value,'$.startAt'),json_extract(value,'$.endAt'),json_extract(value,'$.status'),'staff',?,? FROM json_each(?)`, at, who.id, JSON.stringify(group)),
   )
   for (const group of chunks(notes)) body.push(
-    stmt(db, `INSERT INTO bm_movein_notes(id,job_id,client_id,source_id,title,body,source_date) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.clientId'),json_extract(value,'$.sourceId'),json_extract(value,'$.title'),json_extract(value,'$.body'),json_extract(value,'$.date') FROM json_each(?)`, jobId, JSON.stringify(group))
+    stmt(db, `INSERT INTO bm_movein_notes(id,job_id,client_id,source_id,title,body,source_date,source_provenance) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.clientId'),json_extract(value,'$.sourceId'),json_extract(value,'$.title'),json_extract(value,'$.body'),json_extract(value,'$.date'),json_extract(value,'$.provenance') FROM json_each(?)`, jobId, JSON.stringify(group))
   )
   for (const group of chunks(balances)) body.push(
     stmt(db, `INSERT INTO bm_movein_balances(id,job_id,client_id,source_id,amount_cents) SELECT json_extract(value,'$.id'),?,json_extract(value,'$.clientId'),json_extract(value,'$.sourceId'),json_extract(value,'$.cents') FROM json_each(?)`, jobId, JSON.stringify(group))
@@ -74,8 +79,8 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
   const shapes = await schema(db)
   for (let i = 0; i < tables.length; i++) {
     const table = tables[i], shape = shapes.filter(c => c.table_name === table).map(c => c.column_name)
-    for (const group of chunks<unknown>(sets[i])) body.push(stmt(db, `INSERT INTO bm_movein_records(job_id,provider,kind,source_id,target_table,target_id,snapshot)
-      SELECT ?,?,?,json_extract(p.value,'$.sourceId'),?,t.id,${snapshot(shape)} FROM json_each(?) p JOIN ${quote(table)} t ON t.id=json_extract(p.value,'$.id')`, jobId, bundle.provider, kinds[i], table, JSON.stringify(group)))
+    for (const group of chunks<unknown>(sets[i])) body.push(stmt(db, `INSERT INTO bm_movein_records(job_id,provider,kind,source_id,target_table,target_id,snapshot,silent_appointment)
+      SELECT ?,?,?,json_extract(p.value,'$.sourceId'),?,t.id,${snapshot(shape)},CASE WHEN json_type(p.value,'$.cliniko')='object' THEN 1 ELSE 0 END FROM json_each(?) p JOIN ${quote(table)} t ON t.id=json_extract(p.value,'$.id')`, jobId, bundle.provider, kinds[i], table, JSON.stringify(group)))
   }
   body.push(audit(db, who, 'movein.applied', null, jobId, bundle.provider))
   for (const group of chunks(patients)) body.push(stmt(db, `INSERT INTO bm_audit(at,actor_email,actor_role,action,client_id,subject_id,detail)
@@ -109,7 +114,7 @@ export async function undoBundle(db: D1Database, who: Actor, jobId: string) {
     WHERE r.job_id=? AND r.target_table='bm_appointments')`, jobId))
   for (const table of tables) {
     const shape = shapes.filter(c => c.table_name === table).map(c => c.column_name)
-    body.push(guard(db, `NOT EXISTS(SELECT 1 FROM bm_movein_records r LEFT JOIN ${quote(table)} t ON t.id=r.target_id WHERE r.job_id=? AND r.target_table=? AND (t.id IS NULL OR r.snapshot<>${snapshot(shape)}))`, jobId, table))
+    body.push(guard(db, `NOT EXISTS(SELECT 1 FROM bm_movein_records r LEFT JOIN ${quote(table)} t ON t.id=r.target_id WHERE r.job_id=? AND r.target_table=? AND (t.id IS NULL OR r.snapshot<>${table === 'bm_movein_notes' ? `CASE WHEN json_type(r.snapshot,'$.source_provenance') IS NULL AND t.source_provenance IS NULL THEN ${snapshot(shape.filter(c => c !== 'source_provenance'))} ELSE ${snapshot(shape)} END` : snapshot(shape)}))`, jobId, table))
     if (table.startsWith('bm_movein_')) body.push(guard(db, `NOT EXISTS(SELECT 1 FROM ${quote(table)} t WHERE t.job_id=? AND NOT EXISTS(SELECT 1 FROM bm_movein_records r WHERE r.job_id=? AND r.target_table=? AND r.target_id=t.id))`, jobId, jobId, table))
   }
   body.push(stmt(db, "UPDATE bm_movein_jobs SET state='undoing' WHERE id=?", jobId),

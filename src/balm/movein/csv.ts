@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import type { Diagnostic, SourceBundle, SourceRecord } from '../../modules/import-kit/src/types.ts'
+import { archivedValue } from './cliniko.ts'
 import { ImportError, requiredText } from './errors.ts'
 
 export const namespace = 'balm.cliniko.patients.csv.v1'
@@ -13,7 +14,7 @@ export const fields = [
   { key: 'lastName', label: 'Last Name', headers: ['last name', 'last', 'surname'], required: true },
   { key: 'dateOfBirth', label: 'Date of Birth', headers: ['date of birth', 'dob', 'birth date', 'birthday'], required: false },
   { key: 'email', label: 'Email', headers: ['email', 'email address'], required: false },
-  { key: 'mobile', label: 'Mobile', headers: ['mobile', 'mobile phone', 'mobile number', 'phone', 'phone number'], required: false },
+  { key: 'mobile', label: 'Mobile', headers: ['mobile', 'mobile phone', 'mobile number', 'phone', 'phone number', 'phonemobile'], required: false },
 ] as const
 export type DateFormat = 'MDY' | 'DMY' | 'YMD'
 export const dateFormats: [DateFormat, string][] = [['MDY', 'MM/DD/YYYY (US, for example 04/12/1988 is April 12)'], ['DMY', 'DD/MM/YYYY (for example 04/12/1988 is 4 December)'], ['YMD', 'YYYY-MM-DD']]
@@ -87,6 +88,10 @@ export function patientSource(value: unknown, format: DateFormat = 'MDY'): Sourc
   const records: SourceRecord[] = body.map(({ cells, line }) => {
     if (cells.length !== header.length) throw new ImportError('invalid_csv_row', 422, `Line ${line} has ${cells.length} cells but the header has ${header.length}. Upload the file as Cliniko exported it.`)
     const cell = (key: keyof typeof at) => at[key] < 0 ? '' : cells[at[key]].trim()
+    const flag = cells[header.indexOf('archived?')] ?? '', archivedAt = cells[header.indexOf('archived at')] ?? ''
+    let archived: boolean
+    try { archived = archivedValue(flag, archivedAt) } catch { throw new ImportError('invalid_patient_row', 422, `Line ${line}: unrecognized Cliniko archive flag.`) }
+    if (archived) throw new ImportError('archived_patient', 422, `Line ${line}: use the reviewed Move in door to account for archived patients without activating them.`)
     const id = cell('id'), firstName = cell('firstName'), lastName = cell('lastName'), mobile = cell('mobile'), email = cell('email').toLowerCase()
     const bad = (v: string, max: number) => v.length > max || /[\u0000-\u001f\u007f]/.test(v)
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new ImportError('invalid_patient_row', 422, `Line ${line}: the patient ID is missing or not a Cliniko ID.`)

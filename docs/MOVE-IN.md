@@ -1,4 +1,4 @@
-Move-in bundles now accept patients, appointments, historical text, opening balances and insurance with reviewed mapping, reconciled totals and a whole-bundle undo. See [Move-in formats and reconciliation](/docs/move-in-formats) for supported reports, conversion columns and the native formats that remain unsupported.
+Move-in bundles now accept patients, appointments, historical text, opening balances and insurance with reviewed mapping, reconciled totals and a whole-bundle undo. Cliniko’s native Patients, Calendar events, Attendees, treatment notes and Invoices CSVs have their own reconciliation. See [Move-in formats and reconciliation](/docs/move-in-formats) for supported reports, conversion columns and the native formats that remain unsupported.
 
 The **Legacy Cliniko patient-only import** section on Move in keeps the earlier workflow described below.
 
@@ -19,7 +19,7 @@ Keep the file as it is. Balm reads these columns by their headers and leaves eve
 | Last name (required) | `Last Name` |
 | Date of birth | `Date of Birth` |
 | Email | `Email` |
-| Mobile | `Mobile` (or `Mobile Phone`, `Phone`) |
+| Mobile | `PhoneMobile` (or `Mobile`, `Mobile Phone`, `Phone`) |
 
 Up to 1,000 patients and 1 MB per file. For a bigger list, export a smaller date range in Cliniko and import each file in turn.
 

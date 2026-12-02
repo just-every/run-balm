@@ -24,6 +24,7 @@ export async function sendDueReminders(env: Bindings, scheduledTime = Date.now()
       await stmt(db, `INSERT INTO bm_visit_reminders(id,appointment_id,start_at,lead_minutes,channel,due_at)
         SELECT lower(hex(randomblob(16))),a.id,a.start_at,?,?,strftime('%Y-%m-%dT%H:%M:%fZ',a.start_at,?) FROM bm_appointments a
         JOIN bm_clients c ON c.id=a.client_id WHERE a.status='booked' AND a.start_at>? AND a.start_at>? AND c.erased_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM bm_movein_records r WHERE r.silent_appointment=1 AND r.target_id=a.id)
         AND (?='email' OR c.sms_reminder_consent=1) ON CONFLICT(appointment_id,start_at,lead_minutes,channel) DO UPDATE SET state='pending',outcome=NULL WHERE bm_visit_reminders.state='cancelled'`, lead, channel, `-${lead} minutes`, at, unlessShorterDue, channel).run()
     }
   }

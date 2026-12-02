@@ -5,6 +5,8 @@ const field = (key: string, names: string[], required = false): Column => ({ key
 const source = field('sourceId', ['Source ID', 'ID'])
 const patient = field('patientId', ['Patient ID', 'Client ID'], true)
 export const layouts: Record<FileKind, Column[]> = {
+  calendar: [],
+  attendees: [],
   patients: [
     field('sourceId', ['Source ID', 'Patient ID', 'Client ID', 'ID']),
     field('firstName', ['First Name', 'First', 'Name (First)']), field('lastName', ['Last Name', 'Last', 'Surname', 'Name (Last)']),
@@ -45,6 +47,7 @@ export function columnsFor(provider: Provider, kind: FileKind, headers: string[]
   if (kind === 'authorizations' && headers.some(h => headerKey(h) === 'allowance')) return authorizationColumns
   if (kind === 'invoices' && headers.some(h => headerKey(h) === 'billed')) return invoiceColumns
   if (kind === 'claims' && headers.some(h => headerKey(h) === 'billed')) return claimColumns
-  return layouts[kind].map(c => provider === 'webpt' && kind === 'patients' && c.key === 'phone' && headers.some(h => ['Cell Phone', 'Home Phone', 'Phone'].includes(h))
-    ? { ...c, names: [headers.includes('Cell Phone') ? 'Cell Phone' : headers.includes('Home Phone') ? 'Home Phone' : 'Phone'] } : c)
+  return layouts[kind].map(c => provider === 'cliniko' && kind === 'patients' && c.key === 'phone' && headers.some(h => headerKey(h) === 'phonemobile')
+    ? { ...c, names: ['PhoneMobile'] } : provider === 'webpt' && kind === 'patients' && c.key === 'phone' && headers.some(h => ['Cell Phone', 'Home Phone', 'Phone'].includes(h))
+    ? { ...c, names: [headers.includes('Cell Phone') ? 'Cell Phone' : headers.includes('Home Phone') ? 'Home Phone' : 'Phone'] } : c).concat(provider === 'cliniko' && kind === 'patients' ? [field('archived', ['Archived?']), field('archivedAt', ['Archived At'])] : [])
 }

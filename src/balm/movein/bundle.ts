@@ -52,7 +52,7 @@ export async function bundleCommand(db: D1Database, who: Actor, name: string, in
     await commit(db, who, [name === 'movein.prepare' ? audit(db, who, 'movein.mapping_prepared', null, plan.fingerprint, plan.mappingDigest) : audit(db, who, 'movein.previewed', null, null, plan.provider)])
     if (who.role === 'agent') return { fingerprint: plan.fingerprint, mappingDigest: plan.mappingDigest, mappingPrepared: true, canApply: plan.canApply, counts: plan.counts,
       migrationReport: agentMappingReport(plan.migrationReport), diagnostics: plan.diagnostics.map(({ severity, code, row }) => ({ severity, code, row })), ownerReviewRequired: true }
-    const { bundle: _bundle, sourceJson: _sourceJson, sourcePayload: _sourcePayload, practitionerVersion: _practitioner, serviceVersion: _service, preparation: _preparation, ...value } = plan
+    const { bundle: _bundle, sourceJson: _sourceJson, sourcePayload: _sourcePayload, preparation: _preparation, ...value } = plan
     return { ...value, mappingPrepared: name === 'movein.prepare' || plan.mappingPrepared }
   }
   if (requiredText(input.fingerprint, 'fingerprint') !== plan.fingerprint) throw new ImportError('review_fingerprint_mismatch', 409, 'Preview the exact source files and mapping before applying.')

@@ -54,9 +54,22 @@ Sources: [Jane’s patient reports](https://jane.app/guide/patients-reports), [C
 
 ## Cliniko
 
-As a Cliniko administrator, open **Settings → Data & docs → Data exports → Patients**, set both dates to **Any time**, then **Export data**. Download the **Data file** CSV to preserve patient numbers and upload it unchanged.
+As a Cliniko administrator, open **Settings → Data & docs → Data exports**. Select **Data file (.csv)** to preserve long IDs. Select **Include archived records** for a complete inventory, and set both dates to **Any time** or use the same date range for both scheduling files. Upload the files unchanged.
 
-Balm reads the patient number, first and last name, birth date, email and mobile. The patient file does not contain appointments, charts or billing records. [Cliniko’s patient export instructions](https://help.cliniko.com/en/articles/1780957-exporting-patients).
+| Cliniko download | Move in field | What Balm carries |
+| --- | --- | --- |
+| Patients | Patient list | Patient ID, first and last name, birth date, email and `PhoneMobile`. |
+| Calendar events and Attendees | Calendar events and Attendees | One appointment per matching active individual attendee, joined by Appointment ID and Patient ID. Offset-bearing start and end times preserve the exact instant, including clock changes. |
+| All treatment notes | Treatment notes | Final notes as searchable, read-only historical text with the original title, text, named practitioner and creation timestamp. |
+| Invoices | Invoices export, inventory or carry | Historical USD invoice ID, issue date, billed and outstanding amount for open or paid invoices, with independent net-aging controls. |
+
+Set up the destination practitioner, service and room records first. The practitioner, appointment type and business names must each identify one source ID and match exactly one active Balm record in their corresponding list. The business is used as the room label on the schedule and is subject to Balm’s room availability rules. Check those assignments in the preview. A missing match leaves both source rows in the receipt. An **Arrived** visit becomes attended. When **Arrived** is false and cancellation or no-show is unspecified, the visit remains unconfirmed and is flagged for review. The move sends no invitation, notification, intake request or scheduled reminder. Imported contact details are available for the usual user-initiated portal sign-in where the address identifies one patient.
+
+For invoices, supply an independently checked US-dollar net aging file with `Patient ID,Balance` as described below. Include zero for customers whose included invoices are all paid. Unreconciled amounts block cutover. Historical invoices and opening balances stay visible to staff as prior-system records and do not create collectible bills or appear in patient statements.
+
+The receipt lists each source file’s row count and the rows carried and omitted, with the source ID, row number and reason for omissions. Calendar and attendee counts are two views of the same carried visits. Identical duplicate patient rows count separately as omitted copies. Conflicting IDs block review. Archived rows, group appointments, unavailable blocks, missing patients and draft notes stay in the original export. User accounts, historical delivery counts, patient confirmation, intake, attachment ZIPs, secure links and itemized payments are outside this carry. Keep the original patient records and files. Use the older date-range appointment export only with documented reviewed conversion.
+
+Sources: [Cliniko data downloads](https://help.cliniko.com/en/articles/1023831-export-your-data), [patient CSV](https://help.cliniko.com/en/articles/1780957-exporting-patients), [calendar and attendee CSVs](https://help.cliniko.com/en/articles/5167881-export-appointment-calendar-and-attendees-data), [treatment note CSV](https://help.cliniko.com/en/articles/1983989-find-draft-treatment-notes), [archived fields and invoice CSV example](https://help.cliniko.com/en/articles/1983903-view-archived-records).
 
 ## Check before you switch
 
@@ -66,7 +79,7 @@ Balm reads the patient number, first and last name, birth date, email and mobile
 - After importing, open **View reconciliation** in the history. It keeps the totals and your acceptance reason. Open a patient’s file to see the imported records.
 - Keep your original charts, invoices, payments, claims, authorizations and intake forms. These patient reports do not establish a complete clinic migration. Opening balances previously brought into Balm are separate from collectible invoices and do not appear on payment statements.
 
-The documented report fields were checked against these vendor guides on 18 October 2026. Automated checks use fictional records in those documented shapes; no private clinic export was used.
+The documented report fields were checked against these vendor guides. The Cliniko CSV examples were checked on 2 December 2026. Automated checks use fictional records in those documented shapes; no private clinic export was used.
 
 
 ## Reconciliation inventories
@@ -121,7 +134,7 @@ Use the uploaded patient identifier and a configured Balm payer identifier. Sour
 
 The cutover date is in the clinic time zone, within the authorization dates, and cannot be in the future. Original authorization dates stay intact. Imported historical visits before that date do not consume the allowance again. Visits on or after it use Balm's existing attendance, signed-charge and booking-reservation accounting. The prior source usage baseline and its measurement dimension cannot be edited. Native saves refuse a change between visits and CPT units; a source visit is never reinterpreted as a unit. Reports before the baseline do not reconstruct historical authorization usage. Imported authorizations join the patient's legacy unfiled history; an episode is never guessed.
 
-The owner reviews the policy and authorization counts and exact source facts before approving cutover. Patients, policies, authorizations, originals and saved reconciliation commit together. Invalid coverage, conflicting source policy facts, unknown payers or inactive practitioners stop apply. Changed payer or practitioner mappings require a new preview. Repeating the same bundle preserves subsequent usage. Native policy retention custody prevents undo of the bundle; retain originals and use the existing reviewed retention process. A three-column inventory still carries no usable authorization. Native packages and native invoice carry remain incomplete.
+The owner reviews the policy and authorization counts and exact source facts before approving cutover. Patients, policies, authorizations, originals and saved reconciliation commit together. Invalid coverage, conflicting source policy facts, unknown payers or inactive practitioners stop apply. Changed payer or practitioner mappings require a new preview. Repeating the same bundle preserves subsequent usage. Native policy retention custody prevents undo of the bundle; retain originals and use the existing reviewed retention process. A three-column inventory still carries no usable authorization. Other native packages and full billing history remain incomplete.
 
 
 ## Reviewed historical invoice carry
@@ -139,4 +152,4 @@ Upload independent net source aging in the **Source aging balances** field. For 
 
 The owner sees the original invoice facts and source count beside the Balm count before approving the exact mapping and cutover. The same transaction saves patients, historical invoices, opening balances, original files and the reconciliation. The patient's **Moved-in records** section shows historical invoices to the owner and reception, separately from newly issued invoices. Historical invoices do not issue another bill, initiate collection or add a second debt on top of opening balances. Open insurer receivables still use the reviewed claim carry and the existing run-out door.
 
-Historical invoice facts are immutable, repeat imports add nothing, and new work or changed imported records prevents undo. They join archive custody and reviewed retention destruction; recent import extends retention rather than backdating it to the original invoice. Approved destruction removes source identifiers and references and preserves anonymous dated amount facts. This conversion format does not establish support for complete native vendor packages or their native invoice layouts.
+Historical invoice facts are immutable, repeat imports add nothing, and new work or changed imported records prevents undo. They join archive custody and reviewed retention destruction; recent import extends retention rather than backdating it to the original invoice. Approved destruction removes source identifiers and references and preserves anonymous dated amount facts. This conversion format also works for providers without a supported native invoice layout.

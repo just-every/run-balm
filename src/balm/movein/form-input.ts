@@ -1,7 +1,7 @@
 import { fileFromField } from '../forms'
 import { ImportError } from './errors'
 
-const kinds = ['patients', 'appointments', 'notes', 'balances', 'insurance', 'invoices', 'authorizations', 'claims'] as const
+const kinds = ['patients', 'appointments', 'notes', 'balances', 'insurance', 'invoices', 'authorizations', 'claims', 'calendar', 'attendees'] as const
 
 /** Reconstitute the reviewed bytes; submitted reconciliation fields remain editable. */
 export function bundleFormInput(input: Record<string, unknown>) {

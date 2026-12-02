@@ -10,6 +10,8 @@ const label = (s: any) => providers.find(([id]) => id === s)?.[1] ?? s
 function upload(s: any) {
   const body = select('provider', 'Move from', providers, 'cliniko').replace('<option value="jane"', '<option disabled value="jane"')
     + '<label>Patient list (.csv, .xlsx or .xls)<input type="file" name="patients" accept=".csv,.xlsx,.xls,text/csv" required></label>'
+    + '<details><summary>Also bring Cliniko data</summary><p>Upload Calendar events and Attendees for the same dates. Balm matches the source names to one active practitioner, service and room for each appointment. For invoices, also upload independent source aging below.</p>'
+    + [['calendar', 'Calendar events'], ['attendees', 'Attendees'], ['notes', 'Treatment notes']].map(([kind, title]) => `<label>${h(title)} (.csv)<input type="file" name="${kind}" accept=".csv,text/csv"></label>`).join('') + '</details>'
     + '<details><summary>Also bring a WebPT Scheduled Visits report</summary><p>Use the report named in the WebPT instructions below. Balm matches each visit to one patient in the patient list. Two patients with the same name need a report with enough information to distinguish them; Balm will stop and name those rows.</p><label>Scheduled Visits (.csv)<input type="file" name="appointments" accept=".csv,text/csv"></label>'
     + select('practitionerId', 'Assign these visits to', [['', 'Choose a practitioner'], ...practitioners(s).map(p => [p.id, p.name] as [string, string])], '', '')
     + select('serviceId', 'Service for these visits', [['', 'Choose a service'], ...services(s).map(p => [p.id, p.name] as [string, string])], '', '')
@@ -17,7 +19,7 @@ function upload(s: any) {
     + '<details><summary>Reconcile inventories or carry records</summary><p>Reviewed inventories list records still to carry. An inventory retains original references without creating an invoice, usable authorization or claim. Use the documented carry formats for historical invoices, open claims or usable authorizations instead.</p>'
     + '<p>Open claims can instead use the reviewed claim carry format in the guide, with a configured Balm payer identifier and the original aging balances. Carried receivables prevent undo, even before payment, to preserve their custody.</p>'
     + '<label>Source aging balances for carried records (.csv)<input type="file" name="balances" accept=".csv,text/csv"></label>'
-    + ['invoices', 'authorizations', 'claims'].map(kind => `<label>${h(kind === 'claims' ? 'Claims inventory or carry' : kind === 'authorizations' ? 'Authorizations inventory or carry' : 'Invoices inventory or carry')} (.csv)<input type="file" name="${kind}" accept=".csv,text/csv"></label>`).join('') + '</details>'
+    + ['invoices', 'authorizations', 'claims'].map(kind => `<label>${h(kind === 'claims' ? 'Claims inventory or carry' : kind === 'authorizations' ? 'Authorizations inventory or carry' : 'Invoices export, inventory or carry')} (.csv)<input type="file" name="${kind}" accept=".csv,text/csv"></label>`).join('') + '</details>'
     + select('dateFormat', 'Dates in the files', dateFormats, 'MDY')
     + field('expectedPatients', 'Patient count reported by your old system (optional)', '', 'number', 'min="0" step="1"')
     + '<p class="help">Up to 50,000 records and 20 MB per file. Large imports are processed in smaller groups automatically. You review the totals before any record is added.</p><button type="submit">Preview move-in</button>'
@@ -29,7 +31,9 @@ function mappingProposal(data: any) {
   if (!report) return ''
   return '<h3>Proposed field mapping</h3><p>The migration assistant uses the same supported header rules as the importer. Review every omitted field; unusual fields are never assigned a meaning automatically. Examples below are visible only to the owner.</p>'
     + table(['File', 'Source column', 'Proposed destination', 'Examples of omitted values'], report.fields.map((f: any) => [h(f.file), h(f.column), h(f.target ?? 'Omitted — no supported field'), (f.examples ?? []).map((e: any) => `Row ${h(e.row)}: ${h(e.value)}`).join('<br>')]), 'movein-records')
-    + (report.unmappedRecords.length ? '<h3>Records needing a decision</h3><ul>' + report.unmappedRecords.map((r: any) => `<li>${h(r.file)}, row ${h(r.row)}: ${h(r.explanations.join(' '))} ${r.blocking ? '<strong>Cutover is blocked.</strong>' : 'This record is omitted; resolve it or explicitly accept the omission.'}</li>`).join('') + '</ul>' : '')
+    + (report.nativeFiles?.length ? '<h3>Cliniko file counts</h3>' + table(['File', 'Source rows', 'Mapped rows', 'Omitted rows'], report.nativeFiles.map((f: any) => [h(f.file), h(f.in), h(f.planned), h(f.omitted)])) : '')
+    + (report.retainedLinks?.length ? '<h3>Links retained in Cliniko exports</h3><ul>' + report.retainedLinks.map((r: any) => `<li>${h(r.file)}, row ${h(r.row)}: ${h(r.explanation)}</li>`).join('') + '</ul>' : '')
+    + (report.unmappedRecords.length ? '<h3>Records needing a decision</h3><ul>' + report.unmappedRecords.map((r: any) => `<li>${h(r.file)}, row ${h(r.row)}${r.sourceId ? ` (source ID ${h(r.sourceId)})` : ''}: ${h(r.explanations.join(' '))} ${r.blocking ? '<strong>Cutover is blocked.</strong>' : 'This record is omitted; resolve it or explicitly accept the omission.'}</li>`).join('') + '</ul>' : '')
     + (report.balanceDifferences.length ? '<h3>Why balances differ</h3><ul>' + report.balanceDifferences.map((d: any) => `<li>Patient source ID ${h(d.patientId)}: ${h(d.explanation)}${d.records.map((r: any) => ` ${h(r.file)}, row ${h(r.row)}: ${h(money(r.cents))}.`).join('')}</li>`).join('') + '</ul>' : '')
     + (report.countDifferences.length ? '<ul>' + report.countDifferences.map((d: any) => `<li>${h(d.metric)}: ${h(d.explanation)}</li>`).join('') + '</ul>' : '')
 }
@@ -61,7 +65,7 @@ function preview(s: any, notice: any) {
     return `${({ patients: 'Patients', documents: 'Historical documents', insurance: 'Insurance policies', invoices: 'Invoices', authorizations: 'Carried authorizations', claims: 'Carried open claims' } as Record<string, string>)[m.metric] ?? 'Total'}: source ${m.source}, Balm ${m.planned}`
   }
   const differences = data.reconciliation.mismatches ?? []
-  const differenceText = differences.length ? '<div class="notice" role="status"><strong>Totals differ. Apply is blocked until you resolve or explicitly accept the differences.</strong><ul>' + differences.map((m: any) => `<li>${h(typeof m === 'string' ? m : differenceLabel(m))}</li>`).join('') + '</ul></div>' : '<p><strong>All compared totals match.</strong></p>'
+  const differenceText = differences.length ? '<div class="notice" role="status"><strong>Totals differ. Apply is blocked until you resolve or explicitly accept the differences.</strong><ul>' + differences.map((m: any) => `<li>${h(typeof m === 'string' ? m : differenceLabel(m))}</li>`).join('') + '</ul></div>' : '<p><strong>Reconciliation controls match.</strong> Review the file counts and omissions below.</p>'
   const counts = table(['Record', 'Patient / original number', 'File and row', 'Preview'], [
     ...data.patients.map((p: any) => ['Patient', h(p.sourceId.startsWith('derived:') ? 'Name and email or birth date' : p.sourceId), h(`${p.file}, row ${p.row}`), h(`${p.firstName} ${p.lastName} · ${p.dateOfBirth ? usDate(p.dateOfBirth, zoneOf(s)) : 'No birth date'}`)]),
     ...data.appointments.map((a: any) => ['Appointment', h(names.get(a.patientId) ?? a.patientId), h(`${a.file}, row ${a.row}`), `${when(s, a.startAt)} · ${h(a.status)}`]),

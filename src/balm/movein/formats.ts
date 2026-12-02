@@ -1,9 +1,10 @@
 import { normalizeWebptAppointments } from './webpt.ts'
 import { readCsv } from './formats/reader.ts'
 import { normalizeRows } from './formats/rows.ts'
+import { normalizeCliniko, type ClinikoImport, type ClinikoSlot } from './cliniko.ts'
 
 export type Provider = 'cliniko' | 'webpt' | 'simplepractice' | 'jane'
-export type FileKind = 'patients' | 'appointments' | 'notes' | 'balances' | 'insurance' | 'invoices' | 'authorizations' | 'claims'
+export type FileKind = 'patients' | 'appointments' | 'notes' | 'balances' | 'insurance' | 'invoices' | 'authorizations' | 'claims' | 'calendar' | 'attendees'
 export type DateFormat = 'MDY' | 'DMY' | 'YMD'
 export type BundleFile = { kind: FileKind; name: string; csv: string }
 export type BundleInput = { provider: Provider; files: BundleFile[]; dateFormat?: DateFormat; practitionerId?: string; serviceId?: string }
@@ -13,14 +14,15 @@ export type Bundle = {
   provider: Provider
   files: BundleFile[]
   patients: (Location & { sourceId: string; firstName: string; lastName: string; dateOfBirth: string | null; email: string | null; phone: string | null })[]
-  appointments: (Location & { sourceId: string; patientId: string; startAt: string; endAt: string; status: 'booked' | 'attended' | 'cancelled' | 'no_show' })[]
-  notes: (Location & { sourceId: string; patientId: string; title: string; body: string; date: string })[]
+  appointments: (Location & { sourceId: string; patientId: string; startAt: string; endAt: string; status: 'booked' | 'attended' | 'cancelled' | 'no_show'; cliniko?: ClinikoSlot; attendeeId?: string })[]
+  notes: (Location & { sourceId: string; patientId: string; title: string; body: string; date: string; provenance?: { author: string; authoredAt: string } })[]
   balances: (Location & { patientId: string; cents: number })[]
   insurance: (Location & { sourceId: string; patientId: string; payer: string; memberId: string; groupNumber: string })[]
   carriedAuthorizations: (Location & { sourceId: string; patientId: string; policySourceId: string; number: string; startsOn: string; endsOn: string; cutoverOn: string; allowanceKind: 'visits' | 'units'; allowance: number; used: number; unitsPerVisit: number; cptScope: string[]; practitionerId: string; bookingAction: 'warn' | 'block'; policyInput: Record<string, unknown> })[]
   carriedInvoices: (Location & { sourceId: string; patientId: string; reference: string; issuedOn: string; billedCents: number; balanceCents: number })[]
   carriedClaims: (Location & { sourceId: string; patientId: string; payerId: string; patientControl: string; payerControl: string; serviceDate: string; billedCents: number; balanceCents: number; status: 'open' | 'denied' | 'rejected' })[]
   inventory: (Location & { kind: 'invoices' | 'authorizations' | 'claims'; sourceId: string; patientId: string; reference: string })[]
+  cliniko?: ClinikoImport
   diagnostics: BundleDiagnostic[]
   unmappedColumns: { file: string; column: string }[]
   unmappedRows: (Location & { reason: string })[]
@@ -35,18 +37,21 @@ export function normalizeBundle(value: unknown, timeZone = ''): Bundle {
   if (input.dateFormat !== undefined && !['MDY', 'DMY', 'YMD'].includes(String(input.dateFormat))) issue('invalid_date_format', 'Date format must be MDY, DMY or YMD.')
   if (!Array.isArray(input.files) || !input.files.length) { issue('missing_files', 'Upload at least one CSV file.'); return bundle }
   if (input.files.length > 25) { issue('too_many_files', 'Upload at most 25 files per bundle.'); return bundle }
-  const names = new Set<string>()
-  for (const raw of [...input.files].sort((a, b) => Number(b?.kind === 'patients') - Number(a?.kind === 'patients'))) {
+  const names = new Set<string>(), seenClinikoRows = new Set<string>(), seenClinikoPatients = new Map<string, string>()
+  const order = (kind: string) => kind === 'patients' ? 0 : kind === 'calendar' ? 1 : 2
+  for (const raw of [...input.files].sort((a, b) => order(a?.kind) - order(b?.kind))) {
     if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string' || typeof raw.kind !== 'string' || typeof raw.csv !== 'string') { issue('invalid_file', 'Every file must have string kind, name and csv fields.'); continue }
     const file = { kind: raw.kind, name: raw.name, csv: raw.csv } as BundleFile
     bundle.files.push(file)
     if (!file.name || names.has(file.name)) { issue('duplicate_file', 'Every file needs a unique nonempty name.', file.name); continue }
     names.add(file.name)
-    if (!['patients', 'appointments', 'notes', 'balances', 'insurance', 'invoices', 'authorizations', 'claims'].includes(file.kind)) { issue('unsupported_kind', 'This CSV category is unsupported.', file.name); continue }
+    const supported = ['patients', 'appointments', 'notes', 'balances', 'insurance', 'invoices', 'authorizations', 'claims']
+    if (bundle.provider === 'cliniko') supported.push('calendar', 'attendees')
+    if (!supported.includes(file.kind)) { issue('unsupported_kind', 'This CSV category is unsupported.', file.name); continue }
     try {
       const rows = readCsv(file.csv)
       const format = (input.dateFormat ?? 'MDY') as DateFormat
-      if (!normalizeWebptAppointments(bundle, file, rows, format, timeZone)) normalizeRows(bundle, file, rows, format)
+      if (!normalizeCliniko(bundle, file, rows, format, seenClinikoRows) && !normalizeWebptAppointments(bundle, file, rows, format, timeZone)) normalizeRows(bundle, file, rows, format, seenClinikoPatients)
     }
     catch (error) { issue('invalid_csv', error instanceof Error ? error.message : 'The CSV could not be read.', file.name) }
   }

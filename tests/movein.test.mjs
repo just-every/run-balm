@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { clinikoNativeJourney } from './cliniko-native-journey.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { run } from './harness.mjs'
@@ -180,3 +181,5 @@ test('downloaded WebPT reports and SimplePractice spreadsheets move in through t
   assert.equal(nativePreview.patients[0].phone, '+1 202-555-0102')
   assert.equal(nativePreview.insurance[0].memberId, 'MEMBER1001')
 }))
+
+test('MOVE-005 Cliniko Data file exports reconcile through the agent, owner and patient doors', { timeout: 240_000 }, () => run(clinikoNativeJourney))
