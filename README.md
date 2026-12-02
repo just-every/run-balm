@@ -17,12 +17,36 @@ No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every
 To start it again later, run `cd run-balm && rer dev`. `rer dev` installs the pinned dependencies and Node 22.20.0, prepares the local D1 database and a local owner, and starts the app. The first launch can take several minutes; if it is interrupted, run `rer dev` again. When it is ready it prints:
 
 - `RER_READY http://127.0.0.1:<port>`: the app's address (the port is the first free one from 8787, and is kept for this checkout).
-- `RER_OPEN …`: a private link that opens Balm signed in as the owner. Open it on this computer. **Staff security** first asks you to set up an authenticator and enter its code; save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. Balm then asks for your clinic's time zone, filled in from your browser (US zones first); check it and select **Save and open the schedule**. Treat the link like a password.
+- `RER_OPEN …`: a private link that opens Balm signed in as the owner. Open it on this computer. **Staff security** first asks you to set up an authenticator and enter its code; save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. If setup did not provide a clinic time zone, Balm then asks for it, filled in from your browser (US zones first); check it and select **Save and open the schedule**. Treat the link like a password.
 - `RER_SITE http://127.0.0.1:<port>`: Balm's run site, served locally. Its **Run Balm** page is at `http://127.0.0.1:<port>/run`, using the `RER_SITE` port rer printed.
 
 The public run site is at https://run-balm.com, and its **Run Balm** page is at https://run-balm.com/run. The local copy above serves the same pages.
 
 To use your own email as the owner, run `npx -y @runeditrun/rer setup just-every/run-balm --owner-email you@example.com` in place of the one line, then `cd run-balm && rer dev`. Development and demo mail is silently suppressed; no messages are stored or shown. Stop with `rer dev --stop` or Ctrl-C. If the saved port is taken, choose a free one, for example `rer dev --port 8899`. Never expose the development server to the internet.
+
+## Set it up for a clinic
+
+Pass a private answers file inside the checkout to `rer setup --answers FILE --non-interactive`.
+Keep the owner's sign-in email explicit. Supply the clinic's real service lengths, US dollar fees and weekly hours.
+
+```json
+{
+  "OWNER_EMAIL": "owner@clinic.example",
+  "company": {
+    "name": "Example Therapy",
+    "timeZone": "America/Denver",
+    "address": "Bozeman, MT",
+    "currency": "USD",
+    "offers": [{ "name": "Initial evaluation", "minutes": 60, "price": 150, "discipline": "pt" }],
+    "people": [{ "name": "Taylor Reed", "email": "owner@clinic.example", "role": "Physical therapist" }],
+    "hours": { "mon": "08:00-17:00", "wed": ["08:00-12:00", "13:00-17:00"], "fri": "08:00-12:00" }
+  }
+}
+```
+
+Setup pre-fills untouched clinic details and empty practitioner and service lists. Practitioner rows need an email and an explicit PT, OT or speech therapist role. Per-person `hours` replace shared hours for that person. Unlisted days are closed. An offer needs a duration of 5–480 minutes and a USD fee, including zero for an explicitly free visit. Optionally set `discipline` to `pt`, `ot` or `slp` to limit a service to matching practitioners. Leave it out for services any practitioner can provide. Setup reports the inputs it took and any shared defaults. Review the resulting details in **Clinic** before sharing `/book`.
+
+Set `BALM_INSTALL_PATIENT_MODE` to `demo` in the answers file to rehearse booking and intake with synthetic patients on a new installation. For real bookings, the owner chooses **Hosting and patient mode** after recording the required evidence. Staff sign-in uses the existing invitation and authenticator steps.
 
 ## Your first week
 
@@ -102,7 +126,7 @@ It deletes the Worker and D1 database rer created for that environment, confirms
 
 ## Develop
 
-Balm pins `@runeditrun/rer@0.2.161` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).
+Balm pins `@runeditrun/rer@0.2.174` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).
 
 ```sh
 pnpm run test:balm

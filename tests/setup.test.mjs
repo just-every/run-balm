@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { build } from 'esbuild'
 import { run } from './harness.mjs'
 import { bookOnline, clinic, slots } from './clinic.mjs'
 import { hostingProfile, hostingFixture, patientMode, readinessFixture } from './readiness-fixture.mjs'
@@ -277,3 +278,50 @@ test('HIPAA-005: hosting qualification fences patient creation, incomplete R2 co
  await h.cmd('client.save',{...patient,lastName:'Blocked'},renewed,409)
  assert.deepEqual(await before(),now)
 }, {patientMode:false,readiness:false,auth:{BALM_HOSTING_PROFILE:JSON.stringify(hostingProfile)}}))
+
+test('company first run fills empty clinic configuration once and preserves owner edits', () => run(async h => {
+  const { outputFiles } = await build({ entryPoints: ['src/balm/first-run.ts'], bundle: true, write: false, format: 'esm', platform: 'node' })
+  const { applyFirstRun } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+  const content = {
+    name: 'Synthetic Creek Therapy', address: '100 Example Lane', timeZone: zone, currency: 'USD',
+    people: [
+      { name: 'Jordan Clinic', email: h.auth.OWNER_EMAIL, role: 'Physical therapist' },
+      { name: 'Avery Desk', email: 'desk@clinic.example', role: 'Receptionist' },
+      { name: 'Casey Therapist', role: 'Occupational therapist' },
+    ],
+    hours: { mon: ['09:00-12:00', '13:00-17:00'], wed: [] },
+    offers: [
+      { name: 'Evaluation', minutes: 45, price: 125, discipline: 'pt' },
+      { name: 'Unpriced service', minutes: 45 },
+    ],
+  }
+  await Promise.all([applyFirstRun({ DB: h.db }, content), applyFirstRun({ DB: h.db }, content)])
+  await h.finishSetup()
+  const initial = await h.state()
+  assert.equal(initial.settings.address, content.address)
+  assert.equal(initial.settings.time_zone, zone)
+  assert.deepEqual(initial.staff.map(p => [p.name, p.discipline]), [['Jordan Clinic', 'pt']])
+  assert.deepEqual(initial.services.map(s => [s.name, s.price_cents]), [['Evaluation', 12500]])
+  assert.deepEqual(JSON.parse(initial.services[0].practitioner_ids), [initial.staff[0].id])
+  assert.deepEqual(initial.hours.map(w => [w.weekday, w.start_minute, w.end_minute]), [[1, 540, 720], [1, 780, 1020]])
+  assert.match((await h.send('/app/clinic', undefined, h.owner)).text, /Synthetic Creek Therapy/)
+  const page = await h.send('/book')
+  assert.match(page.text, /Evaluation · 45 min · \$125\.00/)
+  assert.match(page.text, /Jordan Clinic \(Physical therapist\)/)
+  assert.equal((await h.db.prepare("SELECT COUNT(*) AS n FROM oa_operators WHERE role<>'owner'").first()).n, 0)
+
+  await h.cmd('settings.save', { clinicName: 'Owner’s Clinic', timeZone: 'America/Denver', address: 'Updated address', bookingOpen: false })
+  await h.cmd('hours.save', { practitionerId: initial.staff[0].id, hours: [] })
+  await h.cmd('service.save', { id: initial.services[0].id, priceCents: 13500 })
+  await applyFirstRun({ DB: h.db }, { ...content, name: 'Changed installation input', offers: [{ name: 'New offer', minutes: 30, price: 50 }] })
+  const edited = await h.state()
+  assert.equal(edited.settings.clinic_name, 'Owner’s Clinic')
+  assert.equal(edited.settings.address, 'Updated address')
+  assert.equal(edited.settings.time_zone, 'America/Denver')
+  assert.equal(edited.settings.booking_open, 0)
+  assert.deepEqual(edited.hours, [])
+  assert.deepEqual(edited.services.map(s => [s.name, s.price_cents]), [['Evaluation', 13500]])
+  const audit = await h.db.prepare("SELECT action, actor_role FROM bm_audit WHERE action LIKE 'first_run.%' ORDER BY sequence").all()
+  assert.deepEqual(audit.results.map(r => [r.action, r.actor_role]), ['settings', 'practitioners', 'hours', 'services'].map(action => ['first_run.' + action, 'installer']))
+  assert.deepEqual(h.outboundRequests, [])
+}, { readiness: false, codeSets: false, auth: { MAIL_PROVIDER: 'development' } }))

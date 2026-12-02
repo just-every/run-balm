@@ -158,6 +158,16 @@ const clock = (value: unknown, field: string) => {
   const [h, m] = v.split(':').map(Number)
   return h * 60 + m
 }
+export function weeklyWindows(windows: unknown) {
+  insist(Array.isArray(windows) && windows.length <= 50, 'invalid_hours')
+  const parsed = windows.map((w: Data) => ({ weekday: integer(w?.weekday, 'weekday', 0, 6), start: clock(w?.start, 'start'), end: clock(w?.end, 'end') }))
+  for (const w of parsed) {
+    insist(w.start < w.end, 'invalid_hours')
+    insist(!parsed.some(o => o !== w && o.weekday === w.weekday && o.start < w.end && o.end > w.start), 'overlapping_hours')
+  }
+  return parsed
+}
+
 /** Replaces one practitioner's weekly hours. Rows: [{weekday 0-6 (Sunday 0), start "09:00", end "17:00"}]. */
 export async function saveHours(db: D1Database, who: Actor, input: Data) {
   need(who, 'owner'); human(who)
@@ -165,15 +175,10 @@ export async function saveHours(db: D1Database, who: Actor, input: Data) {
   insist(practitioner, 'practitioner_not_found', 404)
   let windows = input.hours
   if (typeof windows === 'string') { try { windows = JSON.parse(windows) } catch { insist(false, 'invalid_hours') } }
-  insist(Array.isArray(windows) && windows.length <= 50, 'invalid_hours')
-  const parsed = windows.map((w: Data) => ({ weekday: integer(w?.weekday, 'weekday', 0, 6), start: clock(w?.start, 'start'), end: clock(w?.end, 'end') }))
-  for (const w of parsed) {
-    insist(w.start < w.end, 'invalid_hours')
-    insist(!parsed.some((o: typeof w) => o !== w && o.weekday === w.weekday && o.start < w.end && o.end > w.start), 'overlapping_hours')
-  }
+  const parsed = weeklyWindows(windows)
   await commit(db, who, [
     stmt(db, 'DELETE FROM bm_hours WHERE practitioner_id=?', practitioner.id),
-    ...parsed.map((w: typeof parsed[number]) => stmt(db, 'INSERT INTO bm_hours(practitioner_id,weekday,start_minute,end_minute) VALUES(?,?,?,?)', practitioner.id, w.weekday, w.start, w.end)),
+    ...parsed.map(w => stmt(db, 'INSERT INTO bm_hours(practitioner_id,weekday,start_minute,end_minute) VALUES(?,?,?,?)', practitioner.id, w.weekday, w.start, w.end)),
     audit(db, who, 'hours.saved', null, practitioner.id as string),
   ])
   return { practitionerId: practitioner.id, windows: parsed.length }

@@ -1,0 +1,8 @@
+{
+  "opens": "the clinic's booking page at /book",
+  "takes": {
+    "offers": { "label": "service details" },
+    "people": { "label": "practitioner details" },
+    "hours": { "label": "weekly hours" }
+  }
+}

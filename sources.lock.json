@@ -918,7 +918,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "6a7308d236193a842cae8bb74d8607d58bbb09a79696678f12393fe4779d724a",
+      "sha256": "fe0620c363523d239ec62627fb03b7ef3cd8a88824c9605a1efe6136bd36c7fd",
       "executable": false
     },
     "packaging.json": {
@@ -926,7 +926,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "d02e53c67e7b3cf2cf74e9f76553561b9af4d9be1561ecb1dc84471b72a236cd",
+      "sha256": "1b0328bbbebd0f415e588e79e6c2be7e4e3ba5005229e2583c4b2ad073a60be2",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1482,7 +1482,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "6bdc39c31416391772dd5a6cc2c7294a06dd4aad0e849fa7090593819e7ba646",
+      "sha256": "a9b360459a104365198059b16493d17d9fb420415b9f5c985a940cfcfb17eb67",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2278,7 +2278,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "3357aa8db63dd854c41fc15d42c46139d0591aa9dfd32ffa2ed7256f6e7f2e47",
+      "sha256": "eaa38ed7c318d9d1b140dffc7fd9173d0317a3dce835cc1027737bd4c835fd5c",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -2366,7 +2366,7 @@
       "executable": false
     },
     "src/balm/archive-policy.mjs": {
-      "sha256": "9ae65b3bcfecb8bada6fd8fa84e44e0dd5fa1bd05d2bdf206feeef240743406f",
+      "sha256": "5da8a7b89a1e39dae5181f044bb7d573c4b1a6378be7c76dcacaa4e671972434",
       "executable": false
     },
     "src/balm/availability/date-bounds.ts": {
@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "src/balm/domain/clinic.ts": {
-      "sha256": "5447efc5f2ded95c6eb9cef7da253e87e25f46e718c471d7d83de91eb4fc6364",
+      "sha256": "eb37f4c76b14e9de57872f793d916854ba29004e9de4e1aefa21a81d44409723",
       "executable": false
     },
     "src/balm/domain/disclosures.ts": {
@@ -2753,6 +2753,10 @@
       "sha256": "89b2a524e71026b3d91222c6ad9f654b7bf72942d434092d3a547c9191ef0dc7",
       "executable": false
     },
+    "src/balm/first-run.ts": {
+      "sha256": "f51d20d579593cafb30a173d87f90f0c8d5170b34c254f5e70aabfd11f032ae5",
+      "executable": false
+    },
     "src/balm/followups/goals.ts": {
       "sha256": "64607dfe2bd551e9de3c838386becd2615d9930746760689a6c114eab90a9922",
       "executable": false
@@ -2770,7 +2774,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "373a75090883b93ea663ae6c3c0fe31e4ac12da6965805e62c6c9ab0925fea71",
+      "sha256": "64431d0dc535fe1461932531f2690648a45d162fb11c4e1b6ca3c35f8203574e",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3950,7 +3954,7 @@
       "executable": false
     },
     "src/balm/ui/public.ts": {
-      "sha256": "dfd00323b955f2de268a5d3d7a2d1883a20744b59f732def2046bd0d47fb4b8c",
+      "sha256": "2657db83469db46985caa11c1f265aa642d5ad08c3a64e1cd036754194ed8b48",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -4179,6 +4183,10 @@
     },
     "src/family/clinic/README.md": {
       "sha256": "84abac66e4a87409fe44223296a73279af8284cc6921e072ad751f1b8927e4c8",
+      "executable": false
+    },
+    "src/first-run.json": {
+      "sha256": "1a8f4a55e50ccb7a48eadfc728e4c7fffcb4dae2a96f7de3745d9f30202c54ec",
       "executable": false
     },
     "src/foundation/runtime/icon-head.ts": {
@@ -6446,7 +6454,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "5ce0eb82e59870741e555df80b5ecb720d47c20933ba87c98b56540ab6575ea7",
+      "sha256": "875f52604f595e7ada1e36ac3fe30ae8f3b6817f21820afe9fe79bb7da374f36",
       "executable": false
     },
     "src/site/docs/build/manifest.ts": {
@@ -7202,7 +7210,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "b840ce69bfad8125328668d3c0dc4862176926de38bd31c151493fb167aedc4c",
+      "sha256": "5028bdc08e45cd0f15d38eaac1eedec16f452fabc56626e2ca1445d56817e1ab",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {

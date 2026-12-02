@@ -37,7 +37,7 @@ export function bookPage(d: any) {
     : `<input type="hidden" name="start" value="${h(p.start)}">`
   const heading = retime ? `<p>Booking <strong>${h(d.slots.service.name)}</strong> with <strong>${h(d.slots.practitioner.name)}</strong>.</p>`
     : `<p>Booking <strong>${h(d.slots?.service.name)}</strong> with <strong>${h(d.slots?.practitioner.name)}</strong> on <strong>${h(p.start ? localTime(p.start, zone) : '')}</strong>.</p>`
-  const details = (p.start || retime) && d.slots ? `<section class="panel" id="details"><h2>3. Your details</h2>${heading}
+  const details = d.acceptingBookings && (p.start || retime) && d.slots ? `<section class="panel" id="details"><h2>3. Your details</h2>${heading}
     <form method="post" action="/book#details" target="_top"><input type="hidden" name="roomId" value="${h(p.roomId??'')}"><input type="hidden" name="serviceId" value="${h(p.serviceId)}"><input type="hidden" name="practitionerId" value="${h(p.practitionerId)}">${timeChoice}
     <div class="pair"><label>First name<input name="firstName" required maxlength="80" autocomplete="given-name" value="${value('firstName')}"></label><label>Last name<input name="lastName" required maxlength="80" autocomplete="family-name" value="${value('lastName')}"></label></div>
     <div class="pair"><label>Date of birth<input type="date" name="dateOfBirth" required autocomplete="bday" value="${value('dateOfBirth')}"></label><label>Mobile (optional)<input name="phone" type="tel" placeholder="+1 (312) 555-0100" maxlength="40" autocomplete="tel" value="${value('phone')}"></label></div>
@@ -48,7 +48,10 @@ export function bookPage(d: any) {
     <label class="check"><input type="checkbox" name="privacy" value="on" required${typed.privacy === 'on' ? ' checked' : ''}><span>I agree that ${h(d.clinic.clinic_name)} keeps my details and health information in its own clinic records to provide my care.</span></label>
     <button type="submit">Book this appointment</button></form><p class="help">Next you will get a private link to your intake form.</p></section>` : ''
   const rehearsal = d.rehearsal ? `<p role="note" class="notice">Rehearsal: ${h(d.clinic?.clinic_name || 'This clinic')} is not taking real patients yet. Use made-up details only.</p>` : ''
-  return `${estimateNotice}<h1>Book an appointment</h1>${rehearsal}<p>New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.</p>${chooser}${times}${details}`
+  const availability = d.acceptingBookings
+    ? '<p>New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.</p>'
+    : '<p>Online booking is not accepting appointments yet. Please contact the clinic to make an appointment.</p>'
+  return `${estimateNotice}<h1>Book an appointment</h1>${rehearsal}${availability}${chooser}${times}${details}`
 }
 
 function question(q: any) {

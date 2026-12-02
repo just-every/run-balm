@@ -16,6 +16,9 @@ import { sendDueReminders } from './balm/reminders/scheduler'
 import { runDueBackup } from './balm/backup'
 import { progressWaitlistOffers } from './balm/scheduling/patient-effects'
 import { seedDemo } from './demo'
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
+import { applyFirstRun } from './balm/first-run'
+import firstRun from './first-run.json'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
@@ -29,7 +32,7 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
+const worker: ExportedHandler<Bindings> = {
   async scheduled(controller, env, execution) {
     execution.waitUntil(progressWaitlistOffers(runtimeBindings(env)))
     execution.waitUntil(sendDueReminders(runtimeBindings(env), controller.scheduledTime))
@@ -54,4 +57,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request))))
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+}
+
+const { content } = firstRun as typeof firstRun & { content?: Record<string, unknown> }
+export default withDemo(withFirstRun<Bindings, typeof worker>(worker, { content, apply: applyFirstRun }), { seed: seedDemo })
