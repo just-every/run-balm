@@ -12,6 +12,13 @@ export function chunks<T>(records: T[]): T[][] {
 }
 export function textChunks(value: string) {
   const result: string[] = []
-  for (let i = 0; i < value.length; i += 100_000) result.push(value.slice(i, i + 100_000))
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(start + 100_000, value.length)
+    // D1 encodes each binding separately. Keep both halves of a UTF-16 pair together.
+    const last = value.charCodeAt(end - 1)
+    if (end < value.length && last >= 0xd800 && last <= 0xdbff) end--
+    result.push(value.slice(start, end))
+    start = end
+  }
   return result
 }

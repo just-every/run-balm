@@ -57,6 +57,11 @@ export async function applyBundle(db: D1Database, who: Actor, plan: BundlePlan, 
   guardMappings('staff', references(appointments.map(a => ({ id: a.practitionerId, version: a.practitionerVersion }))))
   guardMappings('services', references(appointments.map(a => ({ id: a.serviceId, version: a.serviceVersion }))))
   guardMappings('rooms', references(appointments.map(a => ({ id: a.roomId, version: a.roomVersion }))))
+  for (const group of chunks(appointments.filter(a => a.roomId && a.endAt > at && ['booked', 'attended'].includes(a.status)))) {
+    const spans = group.map(({ roomId, startAt, endAt }) => ({ roomId, startAt, endAt }))
+    body.push(guard(db, `NOT EXISTS(SELECT 1 FROM json_each(?) p JOIN bm_appointments a ON a.room_id=json_extract(p.value,'$.roomId')
+      WHERE a.status IN ('attended','booked') AND a.start_at<json_extract(p.value,'$.endAt') AND a.end_at>json_extract(p.value,'$.startAt') AND a.end_at>?)`, JSON.stringify(spans), at))
+  }
   for (const group of chunks(appointments)) body.push(
     stmt(db, `INSERT INTO bm_appointments(id,client_id,practitioner_id,service_id,room_id,start_at,end_at,status,booked_via,created_at,created_by)
       SELECT json_extract(value,'$.id'),json_extract(value,'$.clientId'),json_extract(value,'$.practitionerId'),json_extract(value,'$.serviceId'),json_extract(value,'$.roomId'),json_extract(value,'$.startAt'),json_extract(value,'$.endAt'),json_extract(value,'$.status'),'staff',?,? FROM json_each(?)`, at, who.id, JSON.stringify(group)),

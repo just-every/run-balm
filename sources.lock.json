@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/AGENT-COMMANDS.md": {
-      "sha256": "7d6f619569ab835d17bf54791c721f21707b675a9eb9d165b0b4082fe76dadc1",
+      "sha256": "08361ce72775a3080309f8d074e53651a30e203f9a427d1d505317ea4ebe7562",
       "executable": false
     },
     "docs/agents.md": {
@@ -254,7 +254,7 @@
       "executable": false
     },
     "docs/MOVE-IN-FORMATS.md": {
-      "sha256": "b58e70475cf1481eb2b2d2281b0040356934ee118f7e3acb0e0d60909ed3fbdc",
+      "sha256": "2932f466eb3d138cf6a54eb8d7b6bb003aa7feae915d07b751f1e79ea05f42db",
       "executable": false
     },
     "docs/MOVE-IN.md": {
@@ -2362,7 +2362,7 @@
       "executable": false
     },
     "src/balm/agent-openapi.ts": {
-      "sha256": "4f362536c7c920ccfd6aa23cc1322ef903eedc8b406fb50e2a49578c6ea7996b",
+      "sha256": "730d879b421819dbf9750512feb86d166f0e95456fbe9fcf4ec458005bc16c97",
       "executable": false
     },
     "src/balm/archive-policy.d.mts": {
@@ -2774,7 +2774,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "373a75090883b93ea663ae6c3c0fe31e4ac12da6965805e62c6c9ab0925fea71",
+      "sha256": "eca6dcac0540402b78e8f1f6e4635863b02ead977761af8b23dfa2ff249032fd",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3098,19 +3098,19 @@
       "executable": false
     },
     "src/balm/movein/batches.ts": {
-      "sha256": "9e06806b5d11ea4680d280c6168a655b93c6166fd1078e8391b6aec7ca2105f2",
+      "sha256": "e75662325d6ffac7ab56d415419e599aa6e36f397543abcdcd2ad7d58086da29",
       "executable": false
     },
     "src/balm/movein/bundle-plan.ts": {
-      "sha256": "0466f27cb8a30e5eff707fedde3588c790d93ebe48956f42b00cdd741f265cf2",
+      "sha256": "4811a7b487af8eb1652ac698482b60d9d12b9dd9bd65242498ef1210daf865df",
       "executable": false
     },
     "src/balm/movein/bundle-storage.ts": {
-      "sha256": "8e953e17d27765f942be1e3abc524fadbaabf72aea740665e03d7a321cc5b00c",
+      "sha256": "c002830a7d57bc041a17e5f013af237458fa3d87039b0d9033372660e7fd1a0a",
       "executable": false
     },
     "src/balm/movein/bundle.ts": {
-      "sha256": "17eed080c36c9af20923873979f8193b436c0eb7a8feca25d863d198399f568c",
+      "sha256": "18b2c19be5271bd2ca606a33604e2934be67ae8c732108bf90f7d01328581740",
       "executable": false
     },
     "src/balm/movein/claim-carry.ts": {
@@ -3118,7 +3118,7 @@
       "executable": false
     },
     "src/balm/movein/cliniko.ts": {
-      "sha256": "d336cc166ae76cd708de3bc2715e05b0c195472b42460f3c7349052e6962a967",
+      "sha256": "c64632c26165b074c568c6db0950664adf30c9e1a3d917a7eae4f749d8a30b5d",
       "executable": false
     },
     "src/balm/movein/csv.ts": {
@@ -3130,15 +3130,15 @@
       "executable": false
     },
     "src/balm/movein/form-input.ts": {
-      "sha256": "d9b650f9b44c36fb69369b17f4b1accbcd602347ed50bcd5c3aaa2b61e1cb106",
+      "sha256": "fca9a5e49ab0e47f8554bed98660885ca79105b7ba7073d22aa643ee55ac9c67",
       "executable": false
     },
     "src/balm/movein/formats.ts": {
-      "sha256": "d104118a1b16606a2882897a3cc8fa5eedce06b62aed50579a550aa625719217",
+      "sha256": "3dfbeeda7d1b1102132857a639589554993f6400df8bbc5e3490871db49d8e91",
       "executable": false
     },
     "src/balm/movein/formats/columns.ts": {
-      "sha256": "a21a341a1b7122aab774ac652c8c037885c6cbc7c008a1a349200555d4070193",
+      "sha256": "fe9cf0ed973c14fbd465852612075d67b32402ce7d9aeb8f29ac6f5f1c593bf4",
       "executable": false
     },
     "src/balm/movein/formats/reader.ts": {
@@ -3146,7 +3146,7 @@
       "executable": false
     },
     "src/balm/movein/formats/rows.ts": {
-      "sha256": "acb03ca7175fa3cb77838ada683eb6f963c7b92b050fbaf4efba3fd8600ffaac",
+      "sha256": "7fd1235f2e8ab5ee828a7ebef1a1c7a09b1a10ae1cf3bb68b6024040df35debf",
       "executable": false
     },
     "src/balm/movein/formats/values.ts": {
@@ -3158,7 +3158,7 @@
       "executable": false
     },
     "src/balm/movein/mapping-report.ts": {
-      "sha256": "9f2cfa1390ead8c99e9d68b979205f0bc0b312f77070001f60fccdcc86a68f35",
+      "sha256": "be8cd8e1050af9366026575b71c3f3ab9c333c6ba6e4db66e46af2566b8a8710",
       "executable": false
     },
     "src/balm/movein/targets.ts": {
@@ -3870,7 +3870,7 @@
       "executable": false
     },
     "src/balm/ui/movein-bundle.ts": {
-      "sha256": "bd05aae2ee838473ae9e24e4c9d8b8ca7322128bc1d5e71cf971a53342695ba5",
+      "sha256": "64397659d7de89585f87a6840bd52ea4a4e56102037a499cfa1cc5b88f5f376b",
       "executable": false
     },
     "src/balm/ui/movein-guide.ts": {
@@ -6762,7 +6762,11 @@
       "executable": false
     },
     "tests/cliniko-native-journey.mjs": {
-      "sha256": "0b317d3b12ccfea9c05369e6eb48959134edfcbf5d3b220f0566038e72d39fbc",
+      "sha256": "11ca051a43fb0f6bf729c27a091857d41b4ec1d80a1955402f4169120ca5fd3c",
+      "executable": false
+    },
+    "tests/cliniko-review.mjs": {
+      "sha256": "3204e78ca65174faf03bc2345aa8d572e26ec1ea60d61cc14c0c27535052ce75",
       "executable": false
     },
     "tests/cob-browser.mjs": {
@@ -7138,7 +7142,7 @@
       "executable": false
     },
     "tests/movein.test.mjs": {
-      "sha256": "0211ce8594f31d8580162892c24cde8405cdc4ca72c1e5f33ab345b8ac22528b",
+      "sha256": "6b0d40ecda78f226fcbf3353ddb7c324e2079fc5f4199c40161df2e315af3638",
       "executable": false
     },
     "tests/outcome-followthrough-journey.mjs": {

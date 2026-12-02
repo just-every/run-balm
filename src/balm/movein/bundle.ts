@@ -1,7 +1,8 @@
+import type { BundleFile } from './formats.ts'
 import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, one, rows, type Actor } from '../domain/model.ts'
 import { ImportError, requiredText } from './errors.ts'
-import { planBundle, isError } from './bundle-plan.ts'
+import { planBundle, isError, sameReviewedControls } from './bundle-plan.ts'
 import { applyBundle, undoBundle } from './bundle-storage.ts'
 import { agentMappingReport } from './mapping-report.ts'
 import { requireScope } from '../portal/integrations.ts'
@@ -51,11 +52,21 @@ export async function bundleCommand(db: D1Database, who: Actor, name: string, in
   if (name === 'movein.preview' || name === 'movein.prepare') {
     await commit(db, who, [name === 'movein.prepare' ? audit(db, who, 'movein.mapping_prepared', null, plan.fingerprint, plan.mappingDigest) : audit(db, who, 'movein.previewed', null, null, plan.provider)])
     if (who.role === 'agent') return { fingerprint: plan.fingerprint, mappingDigest: plan.mappingDigest, mappingPrepared: true, canApply: plan.canApply, counts: plan.counts,
-      migrationReport: agentMappingReport(plan.migrationReport), diagnostics: plan.diagnostics.map(({ severity, code, row }) => ({ severity, code, row })), ownerReviewRequired: true }
+      migrationReport: agentMappingReport(plan.migrationReport, input.files as BundleFile[]), diagnostics: plan.diagnostics.map(({ severity, code, row }) => ({ severity, code, row })), ownerReviewRequired: true }
     const { bundle: _bundle, sourceJson: _sourceJson, sourcePayload: _sourcePayload, preparation: _preparation, ...value } = plan
     return { ...value, mappingPrepared: name === 'movein.prepare' || plan.mappingPrepared }
   }
-  if (requiredText(input.fingerprint, 'fingerprint') !== plan.fingerprint) throw new ImportError('review_fingerprint_mismatch', 409, 'Preview the exact source files and mapping before applying.')
+  const fingerprint = requiredText(input.fingerprint, 'fingerprint')
+  if (plan.bundle.cliniko && plan.existingJob && name === 'movein.cutover') {
+    const receipt = await journal(db, plan.existingJob.id)
+    const reviewed = receipt.job.report
+    if (fingerprint !== receipt.job.fingerprint || input.cutoverApproval !== fingerprint || input.mappingApproval !== reviewed.mappingDigest ||
+        !sameReviewedControls(plan.bundle, input.expectedTotals, reviewed.timeZone, reviewed.reconciliation.source)) {
+      throw new ImportError('review_fingerprint_mismatch', 409, 'These files already have a receipt. Replay their original approvals and source controls.')
+    }
+    return receipt
+  }
+  if (fingerprint !== plan.fingerprint) throw new ImportError('review_fingerprint_mismatch', 409, 'Preview the exact source files and mapping before applying.')
   const approvedMapping = name === 'movein.cutover' || plan.mappingPrepared
   if (approvedMapping) {
     if (!plan.preparation) throw new ImportError('mapping_preparation_required', 409, 'Prepare this exact source and reconciliation before approving cutover.')

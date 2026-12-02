@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { clinikoReview } from './cliniko-review.mjs'
 import { clinikoNativeJourney } from './cliniko-native-journey.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -183,3 +184,5 @@ test('downloaded WebPT reports and SimplePractice spreadsheets move in through t
 }))
 
 test('MOVE-005 Cliniko Data file exports reconcile through the agent, owner and patient doors', { timeout: 240_000 }, () => run(clinikoNativeJourney))
+
+test('Cliniko cutover review boundaries', t => run(h => clinikoReview(h, t)))

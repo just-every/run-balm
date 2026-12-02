@@ -324,12 +324,16 @@ async function inputBody(request: Request): Promise<Record<string, unknown>> {
   }
   const raw = await request.text()
   const rawSize=new TextEncoder().encode(raw).length
-  const commandJson=new URL(request.url).pathname==='/api/balm/command'&&request.headers.get('content-type')?.includes('application/json')
-  if (rawSize > (commandJson?22_000_000:limit)) fail('request_too_large', 413)
+  const commandJson = ['/api/balm/command', '/api/balm/agent/command'].includes(new URL(request.url).pathname) && request.headers.get('content-type')?.includes('application/json')
+  if (rawSize > (commandJson ? 40_000_000 : limit)) fail('request_too_large', 413)
   if (request.headers.get('content-type')?.includes('application/json')) {
     let input; try { input = JSON.parse(raw) } catch { fail('invalid_json') }
     if (!input || Array.isArray(input) || typeof input !== 'object') fail('expected_an_object')
-    if(commandJson&&rawSize>7_100_000&&input.name!=='codes.cpt.import')fail('request_too_large',413)
+    if (commandJson) {
+      const migration = ['movein.prepare', 'movein.preview', 'movein.cutover', 'movein.apply'].includes(input.name)
+      const bytes = migration ? 40_000_000 : input.name === 'codes.cpt.import' && new URL(request.url).pathname === '/api/balm/command' ? 22_000_000 : 7_100_000
+      if (rawSize > bytes) fail('request_too_large', 413)
+    }
     return input
   }
   if (!request.headers.get('content-type')?.includes('application/x-www-form-urlencoded')) fail('use_json_or_a_form', 415)

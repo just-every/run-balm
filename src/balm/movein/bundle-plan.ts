@@ -2,6 +2,7 @@ import { overflow } from '../scheduling/capacity'
 import { normalizeBundle } from './formats.ts'
 import { ImportError } from './errors.ts'
 import { sha256, rows, one } from '../domain/model.ts'
+import { chunks } from './batches.ts'
 import { identityText } from './targets.ts'
 import { planAuthorizationCarry } from './authorization-carry'
 import { planClaimCarry } from './claim-carry.ts'
@@ -53,6 +54,11 @@ function expectedTotals(input: unknown, actual: Totals): Totals {
   return { ...actual, ...counts, appointmentsByMonth: values.appointmentsByMonth === undefined ? actual.appointmentsByMonth : { ...actual.appointmentsByMonth, ...values.appointmentsByMonth as Record<string, number> }, balancesByPatient: values.balancesByPatient === undefined ? actual.balancesByPatient : { ...actual.balancesByPatient, ...values.balancesByPatient as Record<string, number> } }
 }
 
+export function sameReviewedControls(bundle: ReturnType<typeof normalizeBundle>, input: unknown, timeZone: string, reviewed: Totals) {
+  const supplied = expectedTotals(input, totals(bundle, bundle.appointments, timeZone, true))
+  return compare(supplied, reviewed).length === 0
+}
+
 /** Fingerprint binds exact source records, mapping and the owner's control totals. */
 export async function planBundle(db: D1Database, input: Record<string, unknown>) {
   if (typeof input.provider !== 'string' || !Array.isArray(input.files) || input.files.some(f => !f || typeof f !== 'object' || typeof f.name !== 'string' || typeof f.kind !== 'string' || typeof f.csv !== 'string')) throw new ImportError('invalid_bundle', 400)
@@ -89,16 +95,28 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   const mapped = !!practitioner && !!service
   if (bundle.appointments.some(a => !a.cliniko) && !mapped) diagnostic('appointment_mapping_required', 'Map an active practitioner and service to import appointments. Unmapped appointments will be omitted.')
   const sourceNames = new Map<string, Set<string>>()
+  const sourceLabels = new Map<string, string>()
+  const ambiguousNames = new Set<string>()
   for (const slot of bundle.cliniko?.calendar ?? []) {
     for (const [key, name, id] of [['practitioner', slot.practitioner, slot.practitionerId], ['service', slot.service, slot.serviceId], ['business', slot.business, slot.businessId]]) {
       const sourceKey = JSON.stringify([key, name])
       const ids = sourceNames.get(sourceKey) ?? new Set<string>()
-      if (id) ids.add(id)
+      if (id) {
+        ids.add(id)
+        const sourceId = JSON.stringify([key, id])
+        const earlier = sourceLabels.get(sourceId)
+        if (earlier !== undefined && earlier !== sourceKey) {
+          ambiguousNames.add(earlier)
+          ambiguousNames.add(sourceKey)
+        }
+        sourceLabels.set(sourceId, sourceKey)
+      }
       sourceNames.set(sourceKey, ids)
     }
   }
   const unique = (candidates: typeof staff, kind: string, name: string) => {
-    if (sourceNames.get(JSON.stringify([kind, name]))?.size !== 1) return undefined
+    const sourceKey = JSON.stringify([kind, name])
+    if (ambiguousNames.has(sourceKey) || sourceNames.get(sourceKey)?.size !== 1) return undefined
     const matches = candidates.filter(c => c.name === name)
     return matches.length === 1 ? matches[0] : undefined
   }
@@ -121,13 +139,31 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   }
   const planned = totals(bundle, appointments, timeZone)
   const ordered = appointments.filter(a => a.status === 'booked' || (a.cliniko && a.status === 'attended')).sort((a, b) => a.startAt.localeCompare(b.startAt))
+  const at = new Date().toISOString()
+  const roomVisits = new Map<string, typeof ordered[number]>()
   const visits = new Map<string, { id: string; start_at: string; end_at: string; capacity: number; visit: typeof ordered[number] }[]>()
   for (const a of ordered) {
+    if (a.roomId) {
+      const prior = roomVisits.get(a.roomId)
+      if (prior && prior.endAt > a.startAt) diagnostic('imported_room_overlap', `This visit overlaps the same destination room in ${prior.file}, row ${prior.row}. Review the room assignment for both visits.`, a.endAt > at && prior.endAt > at, { file: a.file, row: a.row })
+      if (!prior || prior.endAt < a.endAt) roomVisits.set(a.roomId, a)
+    }
     const placed = (visits.get(a.practitionerId) ?? []).filter(p => p.end_at > a.startAt)
     const clash = overflow(placed, a.capacity, a.startAt, a.endAt) as (typeof placed)[number] | null
     if (clash) diagnostic('imported_overlap', `Visits in ${clash.visit.file}, row ${clash.visit.row}, and ${a.file}, row ${a.row} overlap beyond the practitioner’s capacity of ${a.capacity}. Both are kept; check the assigned practitioner.`)
     placed.push({ id: a.id, start_at: a.startAt, end_at: a.endAt, capacity: a.capacity, visit: a })
     visits.set(a.practitionerId, placed)
+  }
+  if (!previous.length) {
+    for (const group of chunks(ordered.filter(a => a.roomId))) {
+      const spans = group.map(({ roomId, startAt, endAt, file, row }) => ({ roomId, startAt, endAt, file, row }))
+      const conflicts = await rows(db, `SELECT json_extract(p.value,'$.file') AS file, json_extract(p.value,'$.row') AS row,
+        MAX(a.end_at>?1 AND json_extract(p.value,'$.endAt')>?1) AS upcoming
+        FROM json_each(?2) p JOIN bm_appointments a ON a.room_id=json_extract(p.value,'$.roomId')
+        WHERE a.status IN ('booked','attended') AND a.start_at<json_extract(p.value,'$.endAt') AND a.end_at>json_extract(p.value,'$.startAt')
+        GROUP BY p.key`, at, JSON.stringify(spans))
+      for (const conflict of conflicts) diagnostic('imported_room_overlap', 'This destination room already holds a visit during the source appointment.', !!conflict.upcoming, { file: conflict.file, row: conflict.row })
+    }
   }
   const mismatches = compare(source, planned)
   const claimPatients = new Set(bundle.carriedClaims.map(c => c.patientId)), agingPatients = new Set(bundle.balances.map(b => b.patientId))
@@ -144,7 +180,8 @@ export async function planBundle(db: D1Database, input: Record<string, unknown>)
   }
   const authorizationCarry = await planAuthorizationCarry(db, bundle, patients, diagnostics, timeZone)
   const fingerprint = await sha256(JSON.stringify({ version: 1, bundle, practitionerId, serviceId, expectedTotals: source, timeZone, ...(authorizationCarry.authorizations.length ? { authorizationMappings: authorizationCarry.mappings } : {}), ...(carriedClaims.length ? { claimPayers: carriedClaims.map(c => [c.payerId, c.payerVersion]) } : {}), ...(nativeVisits ? { clinikoAppointments: appointments.filter(a => a.cliniko).map(a => [a.id, a.practitionerId, a.practitionerVersion, a.serviceId, a.serviceVersion, a.roomId, a.roomVersion]) } : {}) }))
-  const migrationReport = mappingReport(bundle, diagnostics, source, planned, mismatches, mapped, nativeOmissions)
+  const migrationReport = mappingReport(bundle, diagnostics, source, planned, mismatches, mapped, nativeOmissions, appointments)
+  if (migrationReport.nativeFiles?.some(f => f.planned + f.omitted !== f.in)) diagnostic('unreconciled_source_rows', 'Every Cliniko source row needs a destination or a recorded omission before cutover.', true)
   const mappingDigest = await sha256(JSON.stringify({ fingerprint, migrationReport }))
   const preparation = await one(db, "SELECT actor_email,actor_role FROM bm_audit WHERE action='movein.mapping_prepared' AND subject_id=? AND detail=? ORDER BY sequence DESC LIMIT 1", fingerprint, mappingDigest)
   const requiresAcceptance = mismatches.length > 0 || diagnostics.some(d => !isError(d)) || bundle.unmappedColumns.length > 0 || bundle.unmappedRows.length > 0 || migrationReport.unmappedRecords.length > 0

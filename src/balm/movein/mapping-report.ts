@@ -1,14 +1,14 @@
 import type { Bundle, BundleDiagnostic } from './formats'
 import type { Totals } from './bundle-plan'
 import { columnsFor, headerKey, layouts } from './formats/columns'
-import { clinikoLayout, type ClinikoImport } from './cliniko'
+import { clinikoLayout, currencyHeaders, type ClinikoImport } from './cliniko'
 import { readCsv } from './formats/reader'
 
 type Difference = { metric: string; source: number; planned: number }
 const amount = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
 
 /** Local, source-grounded mapping assistant. Unknown meanings are never guessed. */
-export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], source: Totals, planned: Totals, mismatches: Difference[], mappedAppointments: boolean, nativeOmissions: ClinikoImport['omissions'] = []) {
+export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], source: Totals, planned: Totals, mismatches: Difference[], mappedAppointments: boolean, nativeOmissions: ClinikoImport['omissions'], appointments: Bundle['appointments']) {
   const webptTargets: Record<string, string> = { 'patient name': 'patientId (unique full-name match)', 'appointment date': 'startAt and endAt (clinic date)', 'start time': 'startAt (clinic time)', 'end time': 'endAt (clinic time)', 'visit status': 'status' }
   const clinikoTargets: Record<string, string> = {
     id: 'source ID', appointmentId: 'calendar link', patientId: 'patient ID', group: 'group omission rule',
@@ -35,7 +35,8 @@ export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], s
       if (nativeWebpt) target = Object.hasOwn(webptTargets, key) ? webptTargets[key] : null
       if (nativeCliniko) {
         const nativeKey = Object.entries(nativeCliniko).find(([, labels]) => labels.includes(key))?.[0]
-        if (nativeKey) target = clinikoTargets[nativeKey] ?? nativeKey
+        target = nativeKey ? (clinikoTargets[nativeKey] ?? nativeKey) : null
+        if (file.kind === 'invoices' && currencyHeaders.includes(key)) target = 'USD currency check'
         else if (['archived?', 'archived at'].includes(key)) target = 'archive omission rule'
         else if (file.kind === 'attendees' && ['cancelled', 'did not arrive'].includes(key)) target = 'attendance status'
       }
@@ -63,9 +64,13 @@ export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], s
   for (const record of bundle.inventory) unmappedRecords.push({ file: record.file, row: record.row, reason: 'inventory_not_carried', explanations: [`${record.kind} record ${record.sourceId} (${record.reference}) is retained in the reviewed source only. No native invoice, claim or usable authorization is created.`], blocking: false })
   for (const d of diagnostics.filter(d => d.code === 'incomplete_insurance' && d.row)) unmappedRecords.push({ file: d.file, row: d.row!, reason: d.code, explanations: [d.message], blocking: false })
   for (const { explanation, ...record } of [...(bundle.cliniko?.omissions ?? []), ...nativeOmissions]) unmappedRecords.push({ ...record, explanations: [explanation], blocking: false })
+  const carriedVisits = new Set(appointments.filter(a => a.cliniko).map(a => a.sourceId))
+  const mappedRows = [...bundle.patients, ...appointments, ...bundle.notes, ...bundle.carriedInvoices,
+    ...(bundle.cliniko?.calendar ?? []).filter(event => carriedVisits.has(event.sourceId))]
   const nativeFiles = bundle.cliniko?.files.map(file => {
-    const omitted = new Set(unmappedRecords.filter(r => r.file === file.file).map(r => r.row)).size
-    return { ...file, planned: file.in - omitted, omitted }
+    const excluded = new Set(unmappedRecords.filter(r => r.file === file.file && r.reason !== 'incomplete_insurance').map(r => r.row))
+    const planned = mappedRows.filter(r => r.file === file.file && !excluded.has(r.row)).length
+    return { ...file, planned, omitted: excluded.size }
   })
   const retainedLinks = bundle.cliniko?.retainedLinks?.map(link => ({ ...link, explanation: 'The external link stays in the original Cliniko file. Balm does not fetch it or publish it on a visit.' }))
   const balances = new Map<string, Bundle['balances']>()
@@ -85,12 +90,13 @@ export function mappingReport(bundle: Bundle, diagnostics: BundleDiagnostic[], s
 }
 
 /** Agent context contains no source values, chart text, personal identifiers or row messages. */
-export function agentMappingReport(report: ReturnType<typeof mappingReport>) {
-  const fileNumber = (file: string) => report.files.findIndex(f => f.file === file) + 1
+export function agentMappingReport(report: ReturnType<typeof mappingReport>, inputFiles: Bundle['files']) {
+  const fileNumber = (file: string) => inputFiles.findIndex(f => f.name === file) + 1
+  const files = [...report.files].sort((a, b) => fileNumber(a.file) - fileNumber(b.file))
   return { method: report.method, fields: report.fields.map(({ file, kind, column, target, explanation }) => ({ sourceFile: fileNumber(file), kind, column, target, omitted: target === null, explanation })),
     ...(report.nativeFiles ? { nativeFiles: report.nativeFiles.map(({file, ...count}) => ({ sourceFile: fileNumber(file), ...count })) } : {}),
     ...(report.retainedLinks ? { retainedLinks: report.retainedLinks.map(({ file, row, column, explanation }) => ({ sourceFile: fileNumber(file), row, column, explanation })) } : {}),
-    files: report.files.map(({ kind, records }) => ({ kind, records })),
+    files: files.map(({ kind, records }) => ({ kind, records })),
     unmappedRecords: report.unmappedRecords.map(({ file, row, reason, blocking, explanations }) => ({ sourceFile: fileNumber(file), row, reason, blocking,
       explanation: (reason.startsWith('cliniko_') ? explanations[0] : undefined) ?? ({ missing_patient_reference: 'This record references a patient absent from the uploaded patient list.', appointment_mapping_required: 'This appointment has no active practitioner and service mapping.', incomplete_insurance: 'This policy has no member identifier and is omitted.', invalid_row: 'This record contains an invalid or missing required value. The owner must review its exact diagnostic.', conversion_required: 'This file lacks the required supported headers.', invalid_headers: 'This file has invalid or ambiguous headers.', existing_patient: 'This patient already exists in Balm; identity review is required.', erased_patient: 'An erasure fence prevents reimporting this identity.', duplicate_patient_identity: 'More than one record has this patient identity.' } as Record<string, string>)[reason] ?? 'The owner must resolve the named record diagnostic before cutover.' })),
     balanceDifferences: report.balanceDifferences.map(({ sourceCents, uploadedCents, plannedCents, differenceCents, explanation }) => ({ sourceCents, uploadedCents, plannedCents, differenceCents, explanation })),

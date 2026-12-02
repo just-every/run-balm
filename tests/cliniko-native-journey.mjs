@@ -50,7 +50,7 @@ export async function clinikoNativeJourney(h) {
   badPatients.csv += badPatients.csv.split('\n')[1].replace('Zoë', 'Conflicting') + '\n'
   const rejected = await h.cmd('movein.preview', bad)
   assert.equal(rejected.canApply, false)
-  assert.ok(rejected.diagnostics.some(d => /Conflicting rows/.test(d.message)))
+  assert.ok(rejected.migrationReport.unmappedRecords.some(r => r.file === badPatients.name && r.blocking))
 
   const previewStart = performance.now()
   const preview = await h.cmd('movein.prepare', input)
@@ -62,7 +62,9 @@ export async function clinikoNativeJourney(h) {
   const report = preview.migrationReport
   assert.equal(report.unmappedRecords.length, 15)
   assert.equal(report.retainedLinks.length, 2)
-  assert.ok(report.retainedLinks.every(r => r.row === 2 && r.explanation.includes('stays in the original Cliniko file')))
+  assert.deepEqual(report.retainedLinks.map(r => [r.file, r.row, r.column, r.sourceId]), [
+    [filesByName.calendar, 2, 'notes', '1938071352550430001'], [filesByName.attendees, 2, 'note', '1938071352550440001'],
+  ])
   assert.ok(report.unmappedRecords.every(r => r.sourceId && r.row > 1 && !r.blocking))
   assert.ok(report.unmappedRecords.some(r => r.reason === 'cliniko_group_visit'))
   assert.ok(report.unmappedRecords.some(r => r.reason === 'cliniko_duplicate'))

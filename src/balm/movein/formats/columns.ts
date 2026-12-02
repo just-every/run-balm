@@ -47,6 +47,7 @@ export function columnsFor(provider: Provider, kind: FileKind, headers: string[]
   if (kind === 'authorizations' && headers.some(h => headerKey(h) === 'allowance')) return authorizationColumns
   if (kind === 'invoices' && headers.some(h => headerKey(h) === 'billed')) return invoiceColumns
   if (kind === 'claims' && headers.some(h => headerKey(h) === 'billed')) return claimColumns
+  if (provider === 'cliniko' && kind === 'balances') return [...layouts.balances, field('currency', ['Currency', 'Currency Code'])]
   return layouts[kind].map(c => provider === 'cliniko' && kind === 'patients' && c.key === 'phone' && headers.some(h => headerKey(h) === 'phonemobile')
     ? { ...c, names: ['PhoneMobile'] } : provider === 'webpt' && kind === 'patients' && c.key === 'phone' && headers.some(h => ['Cell Phone', 'Home Phone', 'Phone'].includes(h))
     ? { ...c, names: [headers.includes('Cell Phone') ? 'Cell Phone' : headers.includes('Home Phone') ? 'Home Phone' : 'Phone'] } : c).concat(provider === 'cliniko' && kind === 'patients' ? [field('archived', ['Archived?']), field('archivedAt', ['Archived At'])] : [])

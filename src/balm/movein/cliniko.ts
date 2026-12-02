@@ -29,6 +29,12 @@ export type ClinikoImport = {
   retainedLinks?: (Location & { sourceId: string; column: string })[]
 }
 
+export const currencyHeaders = ['currency', 'currency code']
+
+export function checkUsd(value: string) {
+  if (value.toUpperCase() !== 'USD') throw new Error('The source currency must be USD to carry this amount without conversion.')
+}
+
 export function clinikoLayout(provider: string, kind: string, headers: string[]) {
   if (provider !== 'cliniko') return null
   if (kind === 'calendar' || kind === 'attendees') return layouts[kind]
@@ -68,7 +74,7 @@ export function normalizeCliniko(bundle: Bundle, file: BundleFile, rows: CsvRow[
   const native = clinikoState(bundle)
   const body = rows.slice(1).filter(r => r.cells.some(c => c.trim()))
   native.files.push({ file: file.name, kind: file.kind, in: body.length })
-  const understood = new Set([...Object.values(layout).flat(), 'archived?', 'archived at', ...(file.kind === 'attendees' ? ['cancelled', 'did not arrive'] : [])])
+  const understood = new Set([...Object.values(layout).flat(), 'archived?', 'archived at', ...(file.kind === 'invoices' ? currencyHeaders : []), ...(file.kind === 'attendees' ? ['cancelled', 'did not arrive'] : [])])
   const covered = new Set<string>()
   headers.forEach((key, index) => {
     if (!understood.has(key)) bundle.unmappedColumns.push({ file: file.name, column: rows[0].cells[index].trim() })
@@ -86,6 +92,11 @@ export function normalizeCliniko(bundle: Bundle, file: BundleFile, rows: CsvRow[
     return true
   }
 
+  if (file.kind === 'invoices') {
+    for (const invoice of [...bundle.carriedInvoices, ...bundle.inventory.filter(r => r.kind === 'invoices')]) seen.add(JSON.stringify(['invoices', invoice.sourceId]))
+  } else if (file.kind === 'notes') {
+    for (const note of bundle.notes) seen.add(JSON.stringify(['notes', note.sourceId]))
+  }
   const visitIds = new Set(bundle.appointments.map(a => a.sourceId))
   const calendars = new Map(native.calendar.map(event => [event.sourceId, event]))
   const patients = new Set(bundle.patients.map(patient => patient.sourceId))
@@ -132,10 +143,11 @@ export function normalizeCliniko(bundle: Bundle, file: BundleFile, rows: CsvRow[
         }
         if (!patients.has(get('patientId'))) { omit('cliniko_patient_missing', 'The patient is missing from the active Patients export.'); continue }
         if (visitIds.has(appointmentId)) throw new Error('Multiple active attendees for an individual appointment. Resolve the source conflict.')
-        const cancelled = get('cancelled'), didNotArrive = get('did not arrive')
+        const cancelled = get('cancelled') && booleanValue(get('cancelled')), didNotArrive = get('did not arrive') && booleanValue(get('did not arrive'))
         const arrived = booleanValue(get('arrived'))
-        const status = cancelled && booleanValue(cancelled) ? 'cancelled' : didNotArrive && booleanValue(didNotArrive) ? 'no_show' : arrived ? 'attended' : 'booked'
-        if (status === 'booked' && !cancelled && !didNotArrive) bundle.diagnostics.push({ ...location, severity: 'warning', code: 'cliniko_not_arrived', message: 'Arrived is false and the export gives no cancellation or no-show flag. Review this unconfirmed booking before use.' })
+        if ([cancelled, didNotArrive, arrived].filter(Boolean).length > 1) throw new Error('Conflicting Cliniko attendance states. Review the original appointment before cutover.')
+        const status = cancelled ? 'cancelled' : didNotArrive ? 'no_show' : arrived ? 'attended' : 'booked'
+        if (status === 'booked' && !get('cancelled') && !get('did not arrive')) bundle.diagnostics.push({ ...location, severity: 'warning', code: 'cliniko_not_arrived', message: 'Arrived is false and the export gives no cancellation or no-show flag. Review this unconfirmed booking before use.' })
         visitIds.add(appointmentId)
         bundle.appointments.push({ ...location, sourceId: appointmentId, patientId: get('patientId'), startAt: slot.startAt, endAt: slot.endAt, status, cliniko: slot, attendeeId: id })
         continue
@@ -152,9 +164,12 @@ export function normalizeCliniko(bundle: Bundle, file: BundleFile, rows: CsvRow[
       }
       const status = get('status').toLowerCase()
       if (!['open', 'paid'].includes(status)) { omit('cliniko_invoice_state', 'Only open and paid Cliniko invoices have a supported historical state.'); continue }
+      for (const key of currencyHeaders) if (covered.has(key)) checkUsd(get(key))
+      const issued = calendarDate(get('issuedOn'), format)
+      if (issued.ambiguous) bundle.diagnostics.push({ ...location, severity: 'warning', code: 'ambiguous_date', column: 'Issue Date', message: `Issue Date was interpreted as ${issued.value} using ${format}. Review the day and month.` })
       const billedCents = usdCents(get('billedCents')), balanceCents = usdCents(get('balanceCents'))
       if (billedCents < 0 || balanceCents < 0 || balanceCents > billedCents || (status === 'paid') !== (balanceCents === 0)) throw new Error('Invoice status and outstanding amount disagree or cannot be reconciled in USD.')
-      bundle.carriedInvoices.push({ ...location, sourceId: id, patientId, reference: id, issuedOn: calendarDate(get('issuedOn'), format).value, billedCents, balanceCents })
+      bundle.carriedInvoices.push({ ...location, sourceId: id, patientId, reference: id, issuedOn: issued.value, billedCents, balanceCents })
     } catch (error) {
       bundle.diagnostics.push({ ...location, severity: 'error', code: 'invalid_cliniko_row', message: error instanceof Error ? error.message : 'Invalid Cliniko row.' })
       bundle.unmappedRows.push({ ...location, reason: 'invalid_cliniko_row' })

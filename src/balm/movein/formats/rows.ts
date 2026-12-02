@@ -1,4 +1,4 @@
-import { archivedValue, clinikoOmission, clinikoState } from '../cliniko.ts'
+import { archivedValue, checkUsd, clinikoOmission, clinikoState } from '../cliniko.ts'
 import type { Bundle, BundleFile, DateFormat } from '../formats.ts'
 import { columnsFor, headerKey } from './columns.ts'
 import type { CsvRow } from './reader.ts'
@@ -7,6 +7,8 @@ import { calendarDate, timestamp, usdCents } from './values.ts'
 export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], format: DateFormat, seenClinikoPatients: Map<string, string>): void {
   const diagnostic = (severity: 'error' | 'warning', code: string, message: string, row?: number, column?: string) => bundle.diagnostics.push({ severity, code, message, file: file.name, ...(row === undefined ? {} : { row }), ...(column ? { column } : {}) })
   const headers = rows[0]?.cells.map(v => v.trim()) ?? [], keys = headers.map(headerKey), columns = columnsFor(bundle.provider, file.kind, headers)
+  const nativePatients = bundle.provider === 'cliniko' && file.kind === 'patients' && keys.some(key => ['phonemobile', 'archived?', 'archived at'].includes(key))
+  if (nativePatients) clinikoState(bundle).files.push({ file: file.name, kind: file.kind, in: rows.slice(1).filter(r => r.cells.some(c => c.trim())).length })
   const at = new Map<string, number>()
   for (const column of columns) {
     const matches = keys.flatMap((key, index) => column.names.some(n => headerKey(n) === key) ? [index] : [])
@@ -34,9 +36,7 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
   const carryInvoices = file.kind === 'invoices' && keys.includes('billed')
   const carryClaims = file.kind === 'claims' && keys.includes('billed')
   const inventoryKind = !carryInvoices && !carryAuthorizations && !carryClaims && (file.kind === 'invoices' || file.kind === 'authorizations' || file.kind === 'claims') ? file.kind as 'invoices' | 'authorizations' | 'claims' : null
-  const seen = new Set<string>(carryInvoices ? [...bundle.carriedInvoices.map(r => r.sourceId), ...bundle.inventory.filter(r => r.kind === 'invoices').map(r => r.sourceId)] : carryAuthorizations ? bundle.carriedAuthorizations.map(r => r.sourceId) : file.kind === 'claims' ? [...bundle.carriedClaims.map(r => r.sourceId), ...bundle.inventory.filter(r => r.kind === 'claims').map(r => r.sourceId)] : inventoryKind ? bundle.inventory.filter(r => r.kind === inventoryKind).map(r => r.sourceId) : file.kind === 'patients' ? bundle.patients.map(p => p.sourceId) : file.kind === 'balances' ? bundle.balances.map(p => p.patientId) : bundle[file.kind as 'appointments' | 'notes' | 'insurance'].map(p => p.sourceId))
-  const nativePatients = bundle.provider === 'cliniko' && file.kind === 'patients' && keys.some(key => ['phonemobile', 'archived?', 'archived at'].includes(key))
-  if (nativePatients) clinikoState(bundle).files.push({ file: file.name, kind: file.kind, in: rows.slice(1).filter(r => r.cells.some(c => c.trim())).length })
+  const seen = new Set<string>(file.kind === 'invoices' ? [...bundle.carriedInvoices.map(r => r.sourceId), ...bundle.inventory.filter(r => r.kind === 'invoices').map(r => r.sourceId)] : carryAuthorizations ? bundle.carriedAuthorizations.map(r => r.sourceId) : file.kind === 'claims' ? [...bundle.carriedClaims.map(r => r.sourceId), ...bundle.inventory.filter(r => r.kind === 'claims').map(r => r.sourceId)] : inventoryKind ? bundle.inventory.filter(r => r.kind === inventoryKind).map(r => r.sourceId) : file.kind === 'patients' ? bundle.patients.map(p => p.sourceId) : file.kind === 'balances' ? bundle.balances.map(p => p.patientId) : bundle[file.kind as 'appointments' | 'notes' | 'insurance'].map(p => p.sourceId))
   let nonempty = 0
   for (const { cells, row } of rows.slice(1)) {
     if (!cells.some(c => c.trim())) continue
@@ -89,6 +89,7 @@ export function normalizeRows(bundle: Bundle, file: BundleFile, rows: CsvRow[], 
         if (payer && memberId) bundle.insurance.push({ ...location, sourceId: `primary:${sourceId}`, patientId: sourceId, payer, memberId, groupNumber: '' })
       } else if (file.kind === 'balances') {
         const patientId = required('patientId', 600); column = 'Balance'
+        if ((at.get('currency') ?? -1) >= 0) checkUsd(get('currency'))
         const cents = usdCents(get('amount'))
         if (seen.has(patientId)) throw new Error('More than one opening balance for this patient; reconcile to one net balance before import.')
         seen.add(patientId)

@@ -15,6 +15,10 @@ export function bundleFormInput(input: Record<string, unknown>) {
   // Approval checkboxes must be present in this submission, never inherited.
   for (const approval of ['mappingApproval', 'cutoverApproval']) if (input[approval] === undefined) delete next[approval]
   if (!Array.isArray(next.files)) next.files = kinds.filter(kind => typeof input[kind] === 'string' && input[kind]).map(kind => ({ kind, name: input[kind + 'Name'] ?? kind + '.csv', csv: input[kind] }))
+  for (const kind of kinds) {
+    delete next[kind]
+    delete next[kind + 'Name']
+  }
   const expected: Record<string, any> = {}
   for (const field of ['patients', 'documents', 'insurance', 'invoices', 'authorizations', 'claims']) {
     const value = input['expected' + field[0].toUpperCase() + field.slice(1)]

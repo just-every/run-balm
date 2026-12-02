@@ -37,9 +37,23 @@ export function normalizeBundle(value: unknown, timeZone = ''): Bundle {
   if (input.dateFormat !== undefined && !['MDY', 'DMY', 'YMD'].includes(String(input.dateFormat))) issue('invalid_date_format', 'Date format must be MDY, DMY or YMD.')
   if (!Array.isArray(input.files) || !input.files.length) { issue('missing_files', 'Upload at least one CSV file.'); return bundle }
   if (input.files.length > 25) { issue('too_many_files', 'Upload at most 25 files per bundle.'); return bundle }
+  let sourceRows = 0
   const names = new Set<string>(), seenClinikoRows = new Set<string>(), seenClinikoPatients = new Map<string, string>()
-  const order = (kind: string) => kind === 'patients' ? 0 : kind === 'calendar' ? 1 : 2
-  for (const raw of [...input.files].sort((a, b) => order(a?.kind) - order(b?.kind))) {
+  const files = [...input.files]
+  const nativeKinds = ['patients', 'calendar', 'attendees', 'notes', 'invoices', 'balances', 'appointments', 'insurance', 'authorizations', 'claims']
+  const native = bundle.provider === 'cliniko' && files.some(f => {
+    if (f?.kind === 'calendar' || f?.kind === 'attendees') return true
+    if (typeof f?.csv !== 'string') return false
+    const end = f.csv.search(/[\r\n]/)
+    const header = end < 0 ? f.csv : f.csv.slice(0, end)
+    return /(?:^|,)\s*"?((?:PhoneMobile|Archived\?|Archived At|Treatment Note ID|Invoice ID))"?\s*(?:,|$)/i.test(header)
+  })
+  if (native) {
+    files.sort((a, b) => nativeKinds.indexOf(a?.kind) - nativeKinds.indexOf(b?.kind) || (a?.name < b?.name ? -1 : a?.name > b?.name ? 1 : 0))
+  } else {
+    files.sort((a, b) => Number(b?.kind === 'patients') - Number(a?.kind === 'patients'))
+  }
+  for (const raw of files) {
     if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string' || typeof raw.kind !== 'string' || typeof raw.csv !== 'string') { issue('invalid_file', 'Every file must have string kind, name and csv fields.'); continue }
     const file = { kind: raw.kind, name: raw.name, csv: raw.csv } as BundleFile
     bundle.files.push(file)
@@ -50,6 +64,11 @@ export function normalizeBundle(value: unknown, timeZone = ''): Bundle {
     if (!supported.includes(file.kind)) { issue('unsupported_kind', 'This CSV category is unsupported.', file.name); continue }
     try {
       const rows = readCsv(file.csv)
+      sourceRows += rows.slice(1).filter(r => r.cells.some(cell => cell.trim())).length
+      if (sourceRows > 50_000) {
+        issue('too_many_records', 'The source files exceed 50,000 rows in total, including excluded records.', file.name)
+        continue
+      }
       const format = (input.dateFormat ?? 'MDY') as DateFormat
       if (!normalizeCliniko(bundle, file, rows, format, seenClinikoRows) && !normalizeWebptAppointments(bundle, file, rows, format, timeZone)) normalizeRows(bundle, file, rows, format, seenClinikoPatients)
     }
