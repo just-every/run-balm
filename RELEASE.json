@@ -1,13 +1,10 @@
 {
-  "version": "0.2.2",
-  "previousVersion": "0.2.1",
+  "version": "0.2.3",
+  "previousVersion": "0.2.2",
   "date": "2026-12-02",
-  "publicReleaseNotes": "Use the setup name across the clinic and patient shells, including browser titles, and wrap longer names in the navigation. Pins rer 0.2.161 and refreshes the company agent door and Business settings: a Business token is refused until the Business's first signed policy binds it, and erasing a person retires them from the Business roster. Migration: 0143_business_retired.sql. An installer may set BALM_INSTALL_PATIENT_MODE=demo for a rehearsal: online booking takes synthetic patients through to intake before the owner arrives, recorded as the installer's choice and shown on every owner page; choosing Hosting and patient mode and setting up his authenticator stay the owner's two first-run steps. Migration: 0144_balm_patient_mode_chosen_by.sql.",
+  "publicReleaseNotes": "A Balm set up for a clinic opens filled and bookable: an installing agent gives rer setup what it knows as \"company\" in the answers file (name, time zone, address, services, practitioners with the email they sign in with, weekly hours), and on its first start Balm takes the clinic's name, zone and address, its services, its practitioners and their hours (an initial evaluation and a follow-up visit, weekdays 08:00-17:00, when none are given) and opens online booking at /book; setup prints what it applied and what it assumed. Every write is the installer's, audited, and never over what the owner already set. Setup's company name and time zone also become a new clinic's name and zone, and the demo's /book names the owner's Hosting and patient mode step it skips. A service with no price shows none on /book. When a single visit moves, its original slot is offered to the waitlist, the offer shows on the calendar, openings match by service and stale portal moves are refused. Pins rer 0.2.178: a restore now holds every restored staff member until the owner invites them again. No database migrations.",
   "extensionPointChanges": [],
-  "migrations": [
-    "migrations/core/0143_business_retired.sql",
-    "migrations/core/0144_balm_patient_mode_chosen_by.sql"
-  ],
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first (OPERATIONS.md). Preserve src/branding.json when updating to the tagged source, then pnpm install --frozen-lockfile and rer setup locally or rer deploy --environment <name> hosted: the two new migrations: 0143_business_retired.sql adds the bs_retired table only and changes no row; 0144_balm_patient_mode_chosen_by.sql adds bm_patient_mode.chosen_by and marks an existing owner-chosen mode as the owner's. @runeditrun/rer moves from 0.2.140 to 0.2.161."
+  "agentUpdateInstructions": "Back up first (OPERATIONS.md). Preserve src/branding.json and src/first-run.json when updating to the tagged source, then pnpm install --frozen-lockfile and rer setup locally or rer deploy --environment <name> hosted. No migrations change. @runeditrun/rer moves from 0.2.161 to 0.2.178; after a restore, re-invite each staff member from Clinic."
 }

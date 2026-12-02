@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 (2 Dec 2026)
+
+- **A clinic set up by an agent opens filled and bookable.** `rer setup --answers FILE` with a `company` object (name, time zone, address, services, practitioners with their sign-in email, weekly hours): on its first start Balm takes the clinic's name, zone and address, its services, its practitioners and their hours, and opens online booking at `/book`. Balm's defaults when none are given: an initial evaluation and a follow-up visit, weekdays 08:00–17:00. Setup prints what it applied and assumed. Every write is the installer's, audited, and never over what the owner set.
+- Setup's company name and time zone become a new clinic's name and zone; the demo's `/book` names the owner's Hosting and patient mode step it skips.
+- A service with no price shows none on `/book`.
+- When a single visit moves, its original slot is offered to the waitlist, the offer shows on the calendar, openings match by service, and stale portal moves are refused.
+- Pin rer 0.2.178 (from 0.2.161): a restore holds every restored staff member until the owner invites them again from **Clinic**.
+
 ## 0.2.2 (2 Dec 2026)
 
 - **A rehearsal booking before the owner arrives.** An installer may set `BALM_INSTALL_PATIENT_MODE=demo` on a new install: online booking then takes synthetic patients through to intake, recorded as the installer's choice and shown on every owner page, while desk entry and imports wait for the owner. Choosing Hosting and patient mode and setting up his own authenticator stay the owner's two first-run steps. Migration `0144_balm_patient_mode_chosen_by.sql`.
