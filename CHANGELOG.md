@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.2.2 (1 Dec 2026)
+## 0.2.2 (2 Dec 2026)
 
+- **A rehearsal booking before the owner arrives.** An installer may set `BALM_INSTALL_PATIENT_MODE=demo` on a new install: online booking then takes synthetic patients through to intake, recorded as the installer's choice and shown on every owner page, while desk entry and imports wait for the owner. Choosing Hosting and patient mode and setting up his own authenticator stay the owner's two first-run steps. Migration `0144_balm_patient_mode_chosen_by.sql`.
 - The clinic and patient shells use the setup name in browser titles. Longer names wrap in the navigation.
 - Pin rer 0.2.161 (from 0.2.140): `rer setup` then `rer deploy` publishes the setup name with no commit step.
 - The company agent door and Business settings move to Base f2a1828c (rer 0.2.158): a Business token is refused until the Business's first signed policy binds it, and erasing a person retires them from the Business roster. Back up first; migration `0143_business_retired.sql` adds the `bs_retired` table only.

@@ -24,6 +24,28 @@ Without `rer` on PATH, install it once with the installer script, which brings i
 `curl -fsSL https://runeditrun.com/install.sh | sh`. With Node 22 or later already installed, `npx -y @runeditrun/rer cli install` does the same.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
 
+## The owner's two first-run steps
+
+Hand these to the owner as his steps; they are not a failed set-up, and an
+agent never does them for him:
+
+1. **Choose Hosting and patient mode** under Clinic settings. Until he does,
+   Balm refuses new patients (online booking answers 409). Real patients are his
+   legal choice: they need his hosting and BAA records.
+2. **Set up his own authenticator at first sign-in.** Every signed-in page sits
+   behind Staff security and Balm has no reset: never press "Set up
+   authenticator" or enter a code as the owner, or his account is bound to your
+   device.
+
+To prove booking and intake before he arrives, set
+`BALM_INSTALL_PATIENT_MODE=demo` at install (the setup answer, or the deploy env
+file) on a new install with no patients. Balm records the rehearsal as chosen by
+the installer and shows it to the owner on every page; it admits patients only
+through online booking, where `/book` asks for made-up details, while adding or
+importing patients in the app waits for the owner. Only he can change it. Use
+synthetic patients only: POST `/book` with an open time then redirects to
+`/intake/<token>`.
+
 ## Run it locally
 
 To install for a real owner instead of a review launch, run the verbs yourself

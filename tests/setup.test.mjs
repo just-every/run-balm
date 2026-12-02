@@ -61,6 +61,11 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   assert.match(clinicPage.text, /value="1234567893"/); assert.match(clinicPage.text, /value="60601-1234"/)
   assert.match(clinicPage.text, /Monday 9:00 AM–12:00 PM, 1:00 PM–5:00 PM/); assert.match(clinicPage.text, /Wednesday 8:00 AM–12:00 PM/)
   assert.doesNotMatch(clinicPage.text, /Weekly hours \(JSON\)/)
+  // The installer chose a rehearsal at install: the owner sees who chose it and is the only one who can change it.
+  assert.match(clinicPage.text, /Patient mode: demo\. Patient creation is permitted/)
+  assert.match(clinicPage.text, /Set by the installer for a rehearsal: synthetic patients only\. Only you can change it/)
+  assert.match((await h.send('/app/clients', undefined, h.owner)).text, /Rehearsal, set by the installer: online booking takes synthetic patients only/)
+  assert.equal((await h.cmd('client.save', { firstName: 'Desk', lastName: 'Entry', dateOfBirth: '1980-01-01' }, h.owner, 409)).code, 'hosting_readiness_required', 'desk entry waits for the owner')
 
   let monday = Date.now() + 3 * 86400_000
   while (new Date(localDate(monday) + 'T00:00:00Z').getUTCDay() !== 1) monday += 86400_000
@@ -73,9 +78,13 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   assert.deepEqual(on(next(1)), [], 'Tuesday is not worked')
   assert.equal(on(next(2))[0], '08:00')
   const one = starts.find(s => localDate(s) === day && localClock(s) === '13:00')
+  assert.match(page.text, /Rehearsal: Lakeside Therapy is not taking real patients yet\. Use made-up details only\./)
   const booked = await bookOnline(h, service.id, sarah.id, one, { email: 'ana@patient.example', firstName: 'Ana' })
   assert.equal(booked.status, 303, booked.text)
   assert.match(booked.location, /^\/intake\//)
+  assert.equal((await h.send(booked.location)).status, 200)
+  const chosenBy = await h.db.prepare("SELECT actor_role,detail FROM bm_audit WHERE action='hosting.mode_changed'").all()
+  assert.deepEqual(chosenBy.results.map(r => r.actor_role), ['installer']); assert.match(chosenBy.results[0].detail, /^demo:/)
   const patient = (await h.state()).clients.find(c => c.first_name === 'Ana')
   const file = await h.send('/api/balm/clients/' + patient.id, undefined, h.owner)
   assert.equal(file.value.client.phone, '+13125550100')
@@ -94,7 +103,13 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   await h.cmd('settings.save', { ...details, taxIdType: 'SSN', taxId: '123-45-6789' })
   assert.equal((await h.state()).settings.tax_id_type, 'SSN')
   assert.equal((await h.send(`/api/balm/invoices/${invoice.id}.html`, undefined, h.owner)).text, download.text, 'issued invoice keeps its original identity')
-}))
+  // The owner's choice ends the installer's rehearsal for good; the install setting never re-applies it.
+  await h.cmd('hosting.mode', patientMode('blocked'))
+  const later = starts.find(s => localDate(s) === day && localClock(s) === '15:00')
+  const refused = await bookOnline(h, service.id, sarah.id, later, { email: 'ben@patient.example', firstName: 'Ben' })
+  assert.equal(refused.status, 409); assert.match(refused.text, /The owner must review Hosting and patient mode/)
+  assert.doesNotMatch((await h.send('/app/clinic', undefined, h.owner)).text, /Set by the installer/)
+}, { patientMode: false, auth: { BALM_INSTALL_PATIENT_MODE: 'demo' } }))
 
 test('US-001: a Cliniko patient export is uploaded as a file, read with US dates, flagged where ambiguous, and imported from a readable preview', () => run(async h => {
   await h.finishSetup()
@@ -198,7 +213,8 @@ test('HIPAA-005: hosting qualification fences patient creation, incomplete R2 co
  const empty=await before(),egress=h.outboundRequests.length
  const refuse=async()=>{
   assert.equal((await h.cmd('client.save',patient,h.owner,409)).code,'hosting_readiness_required')
-  assert.equal((await bookOnline(h,service.id,practitioner.id,slot)).status,409)
+  const booking=await bookOnline(h,service.id,practitioner.id,slot)
+  assert.equal(booking.status,409); assert.match(booking.text,/The owner must review Hosting and patient mode under Clinic settings/)
   assert.deepEqual(await before(),empty)
   assert.equal(h.outboundRequests.length,egress,'refusal has no provider effect')
  }

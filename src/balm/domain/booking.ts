@@ -224,7 +224,7 @@ const unproven = `CASE WHEN EXISTS(SELECT 1 FROM bm_clients WHERE lower(email)=?
 
 /** Public online booking for a new client. Returns the one-time intake link token. */
 export async function bookOnline(db: D1Database, input: Data, env?: Bindings) {
-  const hosting = await patientCreationFence(db,env)
+  const hosting = await patientCreationFence(db,env,true)
   const unchanged = await selfServiceSnapshot(db)
   const clinic = await settings(db)
   insist(clinic.booking_open === 1, 'online_booking_closed', 409)

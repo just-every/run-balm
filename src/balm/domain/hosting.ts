@@ -39,24 +39,43 @@ function qualification(env?: Bindings) {
     params: [deployment ? 1 : 0, env?.AUTH_ORIGIN ?? '', deployment?.provider ?? '', deployment?.account ?? '', deployment?.deployment ?? '', JSON.stringify(deployment?.services ?? []), JSON.stringify(configured)],
   }
 }
-export function patientCreationSql(env?: Bindings) {
+/** The installer's rehearsal admits only public online booking, where the page asks for made-up details: desk entry
+ * and imports carry real patients, so they wait for the owner's own choice. */
+export function patientCreationSql(env?: Bindings, onlineBooking = false) {
   const q = qualification(env)
   return {
-    sql: `(?=1 OR EXISTS(SELECT 1 FROM bm_patient_mode m WHERE m.id=1 AND m.origin=? AND (
+    sql: `${onlineBooking ? '' : "NOT EXISTS(SELECT 1 FROM bm_patient_mode WHERE id=1 AND chosen_by='installer') AND "}(?=1 OR EXISTS(SELECT 1 FROM bm_patient_mode m WHERE m.id=1 AND m.origin=? AND (
       m.mode='demo' OR (m.mode='real' AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=m.owner_id AND o.version=m.owner_version AND o.status='active' AND o.role='owner')
       AND ${q.sql.replace('h.id=?', 'h.id=m.record_id')}))))`,
     params: [env?.RER_DEMO === '1' ? 1 : 0, env?.AUTH_ORIGIN ?? '', ...q.params],
   }
 }
-export async function patientCreationFence(db: D1Database, env?: Bindings) {
-  const p = patientCreationSql(env)
+/** The installer's install-time rehearsal applies once, to a patient-free install nobody has chosen a mode for. */
+const untouched = "SELECT 1 FROM bm_patient_mode WHERE id=1 AND chosen_by='' AND mode='blocked' AND NOT EXISTS(SELECT 1 FROM bm_clients)"
+async function adoptInstallerMode(env?: Bindings) {
+  if (!env?.DB || env.BALM_INSTALL_PATIENT_MODE !== 'demo' || env.RER_DEMO === '1' || !env.AUTH_ORIGIN) return
+  if (!await one(env.DB, untouched)) return
+  await env.DB.batch([
+    stmt(env.DB, `INSERT INTO bm_audit(at,actor_email,actor_role,action,client_id,subject_id,detail) SELECT ?,'installer','installer','hosting.mode_changed',NULL,NULL,? WHERE EXISTS(${untouched})`, now(), 'demo: rehearsal chosen by the installer (BALM_INSTALL_PATIENT_MODE); synthetic patients through online booking only'),
+    stmt(env.DB, `UPDATE bm_patient_mode SET mode='demo',origin=?,record_id=NULL,chosen_by='installer' WHERE EXISTS(${untouched})`, env.AUTH_ORIGIN),
+  ])
+}
+/** True while the installer's rehearsal is the clinic's patient mode, so public pages ask for made-up details. */
+export async function installerRehearsal(env: Bindings) {
+  await adoptInstallerMode(env)
+  return !!await one(env.DB, "SELECT 1 FROM bm_patient_mode WHERE id=1 AND mode='demo' AND chosen_by='installer' AND origin=?", env.AUTH_ORIGIN ?? '')
+}
+export async function patientCreationFence(db: D1Database, env?: Bindings, onlineBooking = false) {
+  await adoptInstallerMode(env)
+  const p = patientCreationSql(env, onlineBooking)
   insist(await one(db, 'SELECT 1 WHERE ' + p.sql, ...p.params), 'hosting_readiness_required', 409)
   return guard(db, p.sql, ...p.params)
 }
 export async function hostingState(env: Bindings) {
+  await adoptInstallerMode(env)
   const mode = await one(env.DB, 'SELECT * FROM bm_patient_mode WHERE id=1')
-  const p = patientCreationSql(env), permitted = !!await one(env.DB, 'SELECT 1 WHERE ' + p.sql, ...p.params)
-  return { mode: env.RER_DEMO === '1' ? 'demo' : mode?.mode ?? 'blocked', permitted,
+  const p = patientCreationSql(env, true), permitted = !!await one(env.DB, 'SELECT 1 WHERE ' + p.sql, ...p.params)
+  return { mode: env.RER_DEMO === '1' ? 'demo' : mode?.mode ?? 'blocked', permitted, chosenBy: env.RER_DEMO === '1' ? '' : mode?.chosen_by ?? '',
     deployment: hostingDeployment(env), records: await rows(env.DB, `SELECT h.*,r.revoked_at,
       EXISTS(SELECT 1 FROM bm_hosting_qualifications q WHERE q.record_id=h.id) AS qualification_present
       FROM bm_hosting_records h LEFT JOIN bm_hosting_revocations r ON r.record_id=h.id ORDER BY h.recorded_at,h.id`),
@@ -98,7 +117,7 @@ export async function hostingCommand(env: Bindings, who: Actor, name: string, in
   if (key) insist(await one(db,'SELECT 1 WHERE '+q.sql,key,...q.params),'hosting_readiness_required',409)
   insist(env.RER_DEMO !== '1' || input.mode !== 'real','demo_cannot_enable_real_patients',409)
   await commit(db,who,[...(key ? [guard(db,q.sql,key,...q.params)] : []),
-    stmt(db, 'UPDATE bm_patient_mode SET mode=?,origin=?,record_id=?,owner_id=?,owner_version=? WHERE id=1', input.mode,env.AUTH_ORIGIN,key,who.id,who.operatorVersion),
+    stmt(db, "UPDATE bm_patient_mode SET mode=?,origin=?,record_id=?,owner_id=?,owner_version=?,chosen_by='owner' WHERE id=1", input.mode,env.AUTH_ORIGIN,key,who.id,who.operatorVersion),
     audit(db,who,'hosting.mode_changed',null,key,input.mode+': '+reason)])
   return { mode: input.mode }
 }

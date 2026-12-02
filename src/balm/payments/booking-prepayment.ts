@@ -42,7 +42,7 @@ export async function reserveBooking(env:Bindings,db:D1Database,service:Data,vis
 
 /** Reserve before the provider write. Retries use the exact frozen payload and key. */
 async function startCheckout(env:Bindings,db:D1Database,b:Data,authority:D1PreparedStatement[]=[]){
- const hosting=await patientCreationFence(db,env)
+ const hosting=await patientCreationFence(db,env,true)
  const p=(await one(db,'SELECT * FROM bm_card_payments WHERE id=?',b.payment_id))!
  if(b.checkout_url){await commit(db,null,[...authority,hosting]);return b.checkout_url as string}
  insist(b.state==='reserved'&&(b.attempted_at||Date.parse(b.expires_at)>Date.now()),'booking_reservation_expired',409)

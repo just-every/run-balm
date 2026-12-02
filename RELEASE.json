@@ -1,12 +1,13 @@
 {
   "version": "0.2.2",
   "previousVersion": "0.2.1",
-  "date": "2026-12-01",
-  "publicReleaseNotes": "Use the setup name across the clinic and patient shells, including browser titles, and wrap longer names in the navigation. Pins rer 0.2.161 and refreshes the company agent door and Business settings: a Business token is refused until the Business's first signed policy binds it, and erasing a person retires them from the Business roster. Migration: 0143_business_retired.sql.",
+  "date": "2026-12-02",
+  "publicReleaseNotes": "Use the setup name across the clinic and patient shells, including browser titles, and wrap longer names in the navigation. Pins rer 0.2.161 and refreshes the company agent door and Business settings: a Business token is refused until the Business's first signed policy binds it, and erasing a person retires them from the Business roster. Migration: 0143_business_retired.sql. An installer may set BALM_INSTALL_PATIENT_MODE=demo for a rehearsal: online booking takes synthetic patients through to intake before the owner arrives, recorded as the installer's choice and shown on every owner page; choosing Hosting and patient mode and setting up his authenticator stay the owner's two first-run steps. Migration: 0144_balm_patient_mode_chosen_by.sql.",
   "extensionPointChanges": [],
   "migrations": [
-    "migrations/core/0143_business_retired.sql"
+    "migrations/core/0143_business_retired.sql",
+    "migrations/core/0144_balm_patient_mode_chosen_by.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first (OPERATIONS.md). Preserve src/branding.json when updating to the tagged source, then pnpm install --frozen-lockfile and rer setup locally or rer deploy --environment <name> hosted: the one new migration, 0143_business_retired.sql, adds the bs_retired table only and changes no row. @runeditrun/rer moves from 0.2.140 to 0.2.161."
+  "agentUpdateInstructions": "Back up first (OPERATIONS.md). Preserve src/branding.json when updating to the tagged source, then pnpm install --frozen-lockfile and rer setup locally or rer deploy --environment <name> hosted: the two new migrations: 0143_business_retired.sql adds the bs_retired table only and changes no row; 0144_balm_patient_mode_chosen_by.sql adds bm_patient_mode.chosen_by and marks an existing owner-chosen mode as the owner's. @runeditrun/rer moves from 0.2.140 to 0.2.161."
 }
