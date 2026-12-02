@@ -46,7 +46,10 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   const first = await h.send('/app/clinic', undefined, h.owner)
   assert.match(first.text, /<h1>Your clinic’s time zone<\/h1>/); assert.doesNotMatch(first.text, /Australia\/Brisbane" selected|Times are in/)
   assert.match(first.text, /<option value="">Choose your clinic’s time zone<\/option><optgroup label="United States"><option value="America\/New_York">/)
-  assert.match((await h.send('/book')).text, /Online booking is not open yet/)
+  // Setup's application name is the clinic's until the owner names it.
+  assert.match(first.text, /name="clinicName" type="text" value="Pend Oreille Hand Therapy"/)
+  const unopened = (await h.send('/book')).text
+  assert.match(unopened, /Online booking is not open yet/); assert.match(unopened, /<title>Book online · Pend Oreille Hand Therapy<\/title>/)
   assert.equal((await h.cmd('appointment.book', { clientId: 'none', practitionerId: 'none', serviceId: 'none', date: '2030-01-07', time: '09:00' }, h.owner, 409)).code, 'clinic_time_zone_not_set')
   const chosen = await h.form('/app/action?name=settings.save&returnTo=%2Fapp', { clinicName: 'Lakeside Therapy', timeZone: zone, taxId: '12-3456789', taxIdType: 'EIN', practiceNpi: '1234567893', streetAddress: '100 Lake Street', city: 'Chicago', state: 'IL', postalCode: '60601-1234', bookingOpen: 'true' }, h.owner)
   assert.equal(chosen.status, 303); assert.equal(chosen.location, '/app')
@@ -109,10 +112,14 @@ test('US-001: US clinic setup, availability, booking and immutable USD invoices'
   const refused = await bookOnline(h, service.id, sarah.id, later, { email: 'ben@patient.example', firstName: 'Ben' })
   assert.equal(refused.status, 409); assert.match(refused.text, /The owner must review Hosting and patient mode/)
   assert.doesNotMatch((await h.send('/app/clinic', undefined, h.owner)).text, /Set by the installer/)
-}, { patientMode: false, auth: { BALM_INSTALL_PATIENT_MODE: 'demo' } }))
+  assert.match((await h.send('/book')).text, /<title>Book online · Lakeside Therapy<\/title>/, "the owner's name wins over setup's")
+}, { patientMode: false, auth: { BALM_INSTALL_PATIENT_MODE: 'demo' }, branding: { name: 'Pend Oreille Hand Therapy' } }))
 
 test('US-001: a Cliniko patient export is uploaded as a file, read with US dates, flagged where ambiguous, and imported from a readable preview', () => run(async h => {
   await h.finishSetup()
+  // The clinic setup named (BUSINESS_NAME, WORKSPACE_TIMEZONE) opens online booking under its name and zone until the owner saves his own.
+  assert.match((await h.send('/book')).text, /<title>Book online · Pend Oreille Hand Therapy<\/title>[\s\S]*Online booking is not set up yet/)
+  assert.deepEqual({ ...await h.db.prepare('SELECT clinic_name,time_zone,time_zone_chosen FROM bm_settings').first() }, { clinic_name: 'Pend Oreille Hand Therapy', time_zone: 'America/Los_Angeles', time_zone_chosen: 1 })
   await h.cmd('settings.save', { clinicName: 'Lakeside Therapy', timeZone: zone })
   const upload = async (name, text, dateFormat) => {
     // The multipart body a browser sends for the page's file field.
@@ -145,7 +152,7 @@ test('US-001: a Cliniko patient export is uploaded as a file, read with US dates
   assert.equal(journal.status, 200); assert.match(journal.text, /Imported: 3 of 3 patients/); assert.match(journal.text, /Download the original file/)
   const original = await h.send(`/api/balm/imports/${job.id}/original.csv`, undefined, h.owner)
   assert.equal(original.status, 200); assert.equal(original.text, file)
-}))
+}, { branding: { name: 'Hand Desk', businessName: 'Pend Oreille Hand Therapy', timeZone: 'America/Los_Angeles' } }))
 
 test('HIPAA-001: owner records readiness facts and BAAs; SMS stays off without an active agreement', () => run(async h => {
   const { readinessFacts, recordTestBaa } = await import('./readiness-fixture.mjs')

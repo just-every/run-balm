@@ -17,7 +17,6 @@ No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every
 To start it again later, run `cd run-balm && rer dev`. `rer dev` installs the pinned dependencies and Node 22.20.0, prepares the local D1 database and a local owner, and starts the app. The first launch can take several minutes; if it is interrupted, run `rer dev` again. When it is ready it prints:
 
 - `RER_READY http://127.0.0.1:<port>`: the app's address (the port is the first free one from 8787, and is kept for this checkout).
-- `RER_OPEN …`: a private link that opens Balm signed in as the owner. Open it on this computer. **Staff security** first asks you to set up an authenticator and enter its code; save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. Unless setup was given the clinic's time zone, Balm then asks for it, filled in from your browser (US zones first); check it and select **Save and open the schedule**. Treat the link like a password.
 - `RER_SITE http://127.0.0.1:<port>`: Balm's run site, served locally. Its **Run Balm** page is at `http://127.0.0.1:<port>/run`, using the `RER_SITE` port rer printed.
 
 The public run site is at https://run-balm.com, and its **Run Balm** page is at https://run-balm.com/run. The local copy above serves the same pages.
@@ -42,7 +41,16 @@ An agent setting Balm up for a clinic gives `rer setup` what it already knows fr
 }
 ```
 
-Setup prints what it applied and each default it assumed (Balm's defaults: an initial evaluation and a follow-up visit, weekdays 08:00 to 17:00); tell the owner those in one line. On its first start Balm takes the clinic's name, time zone and address, its services (a price shows once given), its practitioners with their weekly hours (each needs the email they will sign in with; one without is left out) and opens online booking at `/book`. The owner's own edits under **Clinic** always win. Two things stay the owner's: **Hosting and patient mode** (real patients need his hosting and BAA records; until he chooses, `/book` takes new patients only in the installer's rehearsal, `BALM_INSTALL_PATIENT_MODE=demo`, with made-up details) and setting up his own authenticator.
+Setup prints what it applied and each default it assumed (Balm's defaults: an initial evaluation and a follow-up visit, weekdays 08:00 to 17:00); tell the owner those in one line. On its first start Balm takes the clinic's name, time zone and address, its services (a price shows once given), its practitioners with their weekly hours (each needs the email they will sign in with; one without is left out) and opens online booking at `/book`. The owner's own edits under **Clinic** always win.
+
+Without `company`, two setup answers name the clinic the same way: `BUSINESS_NAME`, its name on `/book`, patient email and invoices (empty uses `APP_NAME`), and `WORKSPACE_TIMEZONE`, the zone it books in, for example `America/Chicago` (empty leaves it to the owner's first sign-in); `company.name` and `company.timeZone` fill them. A new clinic takes them once, while its name and zone are still untouched; the owner's later edit under **Clinic** wins.
+
+Two first-run steps stay the owner's alone; an agent never does them for him:
+
+1. **Hosting and patient mode**, under **Clinic**. Until the owner chooses, Balm takes no new patients (online booking answers 409). **Demo** admits synthetic patients only and is the mode until his hosting and BAA records are entered; **Real** needs those records. An installer may start a rehearsal at install with `BALM_INSTALL_PATIENT_MODE=demo` ([agent guide](AGENTS.md)).
+2. **His own authenticator**, at his first sign-in. Balm has no email-only reset.
+
+`rer demo` lifts the patient fence so the Cedar Grove demo books straight away; its `/book` says so. A deployed Balm still waits for step 1.
 
 ## Your first week
 

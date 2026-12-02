@@ -46,6 +46,14 @@ importing patients in the app waits for the owner. Only he can change it. Use
 synthetic patients only: POST `/book` with an open time then redirects to
 `/intake/<token>`.
 
+`rer demo` (RER_DEMO=1) lifts this fence, and its `/book` says so: proving
+booking on the demo never meets step 1, so still hand it to the owner.
+
+Name the clinic with the setup answers `BUSINESS_NAME` (empty uses `APP_NAME`)
+and `WORKSPACE_TIMEZONE` (for example `America/Chicago`). Setup saves them in
+`src/branding.json` and a new clinic takes them once, while its name and zone
+are untouched (`src/balm/setup-clinic.ts`); the owner's later edit wins.
+
 ## Run it locally
 
 To install for a real owner instead of a review launch, run the verbs yourself

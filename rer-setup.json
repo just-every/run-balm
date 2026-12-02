@@ -26,6 +26,26 @@
       "group": "application"
     },
     {
+      "name": "BUSINESS_NAME",
+      "label": "Clinic name",
+      "help": "The clinic's name on online booking, patient email and invoices. Leave it empty to use the application name. A new clinic takes it once; the owner's later edit in Clinic settings wins.",
+      "kind": "text",
+      "required": false,
+      "default": "",
+      "businessField": "display_name",
+      "group": "application"
+    },
+    {
+      "name": "WORKSPACE_TIMEZONE",
+      "label": "Clinic time zone",
+      "help": "The time zone the clinic books in, for example America/Chicago. Leave it empty and the owner chooses it at first sign-in. A new clinic takes it once; the owner's later edit in Clinic settings wins.",
+      "kind": "timezone",
+      "required": false,
+      "default": "",
+      "businessField": "timezone",
+      "group": "application"
+    },
+    {
       "name": "PRIMARY_COLOR",
       "label": "Brand colour",
       "kind": "colour",

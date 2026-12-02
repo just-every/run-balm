@@ -10,7 +10,7 @@ const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
 const root=process.env.BALM_UI_SCREENSHOTS
 if(root)await mkdir(root,{recursive:true})
 const brandName='Ashgrove Sports Rehabilitation and Movement Clinic'
-const h=await harness({autoMfa:false,browserHttps:true,brandName})
+const h=await harness({autoMfa:false,browserHttps:true,branding:{name:brandName}})
 let browser
 try{
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})

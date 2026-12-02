@@ -14,13 +14,14 @@ import { unstable_splitSqlQuery } from 'wrangler'
 const bundles = new Map()
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
-  const key = JSON.stringify([entry, options.brandName])
-  const plugins = options.brandName ? [{
+  const key = JSON.stringify([entry, options.branding])
+  // options.branding stands in for what rer setup saves in src/branding.json.
+  const plugins = options.branding ? [{
     name: 'setup-branding',
     setup(build) {
       build.onLoad({ filter: /\/src\/branding\.json$/ }, async ({ path }) => {
         const branding = JSON.parse(await readFile(path, 'utf8'))
-        return { contents: JSON.stringify({ ...branding, name: options.brandName }), loader: 'json' }
+        return { contents: JSON.stringify({ ...branding, ...options.branding }), loader: 'json' }
       })
     },
   }] : []

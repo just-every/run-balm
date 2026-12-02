@@ -10,7 +10,7 @@ import { clinic, pastVisit } from './clinic.mjs'
 // fakes only the external mail provider, never patient authentication or D1.
 test('PORTAL-003 CHART-009: a clinician assigns an illustrated home exercise, the signed-in patient opens and completes it, and the chart shows adherence', { timeout: 120_000 }, async () => {
   const capture = Boolean(process.env.BALM_UI_SCREENSHOTS)
-  const h = await harness(capture ? { browserHttps: true, brandName: 'Ashgrove Sports Rehabilitation and Movement Clinic' } : {})
+  const h = await harness(capture ? { browserHttps: true, branding: { name: 'Ashgrove Sports Rehabilitation and Movement Clinic' } } : {})
   try {
     await h.finishSetup()
     const { service, practitioners: [priya, other] } = await clinic(h, ['Priya', 'Evan'])

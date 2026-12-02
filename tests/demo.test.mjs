@@ -21,6 +21,7 @@ test('a demo opens on a lived-in clinic: its drafts are approvable and email sta
     assert.ok(!page.text.includes('href="/app/mail"'))
     const s = await h.state()
     assert.equal(s.settings.clinic_name, 'Cedar Grove Physical Therapy')
+    assert.match((await h.send('/book')).text, /Demo mode: this booking page skips the owner’s Hosting and patient mode step\. A deployed Balm refuses new patients/)
     assert.deepEqual(new Set(s.appointments.map(a => a.status)), new Set(['attended', 'booked', 'cancelled', 'no_show']))
     assert.ok(s.clients.length > 20 && s.invoices.some(i => i.status === 'approved' && i.payments.length))
     // Seeded preparations pass the same fences a person's approval checks.

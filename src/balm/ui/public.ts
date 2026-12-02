@@ -48,7 +48,9 @@ export function bookPage(d: any) {
     <label class="check"><input type="checkbox" name="privacy" value="on" required${typed.privacy === 'on' ? ' checked' : ''}><span>I agree that ${h(d.clinic.clinic_name)} keeps my details and health information in its own clinic records to provide my care.</span></label>
     <button type="submit">Book this appointment</button></form><p class="help">Next you will get a private link to your intake form.</p></section>` : ''
   const rehearsal = d.rehearsal ? `<p role="note" class="notice">Rehearsal: ${h(d.clinic?.clinic_name || 'This clinic')} is not taking real patients yet. Use made-up details only.</p>` : ''
-  return `${estimateNotice}<h1>Book an appointment</h1>${rehearsal}<p>New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.</p>${chooser}${times}${details}`
+  // `rer demo` lifts the patient fence, so an agent proving booking here never meets the owner's step a deployed Balm needs.
+  const demo = d.demo ? '<p role="note" class="notice">Demo mode: this booking page skips the owner’s Hosting and patient mode step. A deployed Balm refuses new patients until the owner chooses Hosting and patient mode under Clinic settings.</p>' : ''
+  return `${estimateNotice}<h1>Book an appointment</h1>${demo}${rehearsal}<p>New and returning clients can book online. Use the same name, date of birth and email to continue your existing patient file. New clients complete intake before their first visit.</p>${chooser}${times}${details}`
 }
 
 function question(q: any) {
