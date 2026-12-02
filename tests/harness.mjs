@@ -101,10 +101,10 @@ export async function harness(options = {}) {
     const signIn = async email => { const response = await send('/auth/magic-link', {email}); assert.equal(response.status,202,response.text); return confirmMail(email) }
     // A restore holds every restored staff member for a new invite (Base operator-auth): the owner re-invites
     // them through Clinic, and they sign in by accepting it.
-    const reinvite = async email => {
+    const reinvite = async (email, ownerCookie) => {
       const row = await db.prepare('SELECT id FROM bm_staff WHERE lower(email)=lower(?) AND erased_at IS NULL').bind(email).first()
       assert.ok(row, `${email} is restored staff`)
-      await cmd('staff.invite', { id: row.id }, await signIn(auth.OWNER_EMAIL))
+      await cmd('staff.invite', { id: row.id }, ownerCookie ?? await signIn(auth.OWNER_EMAIL))
       return confirmMail(email)
     }
     const h = { db, mf, origin, owner, auth, mail, outboundRequests, send, cmd, state, staff, finishSetup, form, confirmMail, signIn, reinvite, codeSets, codeSetsInstalled: false, provisioningRequests: [], close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }

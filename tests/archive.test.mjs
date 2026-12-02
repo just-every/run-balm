@@ -196,14 +196,14 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     }
     const restoredClinic=await harness({root:restored,...identity})
     try {
-      await assertSignedTie(restoredClinic, tie)
-      const retailCookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
+      // One owner sign-in for the whole restored clinic: the magic-link limit counts each one.
+      const cookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL),retailCookie=cookie
+      await assertSignedTie(restoredClinic, tie, cookie)
       assert.equal((await restoredClinic.send('/api/balm/insurance/999/'+syntaxReceipt.id,undefined,retailCookie)).text,syntaxReceipt.body,'public CLI archive restores unchanged 999 bytes')
       assert.equal((await restoredClinic.cmd('insurance.functional_acknowledgment.import',{batchId:syntaxReceipt.batchId,x12:syntaxReceipt.body},retailCookie)).duplicate,true,'restored original retains replay identity')
       assert.equal((await restoredClinic.send(retail.receiptUrl,undefined,retailCookie)).text,retailOriginal)
       const finance=await restoredClinic.cmd('finance.reconcile.prepare',{month:'2026-09'},retailCookie)
       assert.equal(finance.findings.length,1);assert.equal(finance.findings[0].kind,'missing_era')
-      const cookie=await restoredClinic.signIn(restoredClinic.auth.OWNER_EMAIL)
       const inventoryJournal=await restoredClinic.cmd('movein.journal',{jobId:moveinInventory.job.id},cookie)
       assert.deepEqual(inventoryJournal.job.report,moveinInventory.job.report,'reviewed inventory counts, omissions, identifiers and references survive CLI restore')
       const restoredInvoices=(await restoredClinic.send('/api/balm/clients/'+moveinInventory.records.find(r=>r.kind==='patient').target_id,undefined,cookie)).value.imported.invoices
@@ -230,7 +230,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal(runout.claims[0].source_claim,'synthetic-balm-221')
       assert.equal(runout.totals.importedCents,1000);assert.equal(runout.totals.remainingCents,0)
       assert.equal(runout.posted.paidCents,500);assert.equal(runout.deposits[0].depositCents,500)
-      const clinicianCookie=await restoredClinic.reinvite('priya@clinic.example')
+      const clinicianCookie=await restoredClinic.reinvite('priya@clinic.example',cookie)
       await restoredClinic.cmd('note.amend',{id:checkedNote.id,revision:1,body:'Synthetic treatment after restore.',charges:[{code:'97110',minutes:30},{code:'97140',minutes:8}]},clinicianCookie)
       const restoredPreview=(await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,clinicianCookie)).value.notes.find(n=>n.id===checkedNote.id).billing
       assert.deepEqual(restoredPreview.lines.map(l=>l.units),[2,0],'CHART-006 / INS-001 restored payer threshold controls newly saved clinical minutes')
@@ -351,14 +351,14 @@ async function prepareSignedTie(h) {
   return { patient, note, invoice, original }
 }
 
-async function assertSignedTie(h, { patient, note, invoice, original }) {
-  const clinician=await h.reinvite('tieclinician@clinic.example')
+async function assertSignedTie(h, { patient, note, invoice, original }, ownerCookie) {
+  const clinician=await h.reinvite('tieclinician@clinic.example',ownerCookie)
   const restoredNote=(await h.send('/api/balm/clients/'+patient.id,undefined,clinician)).value.notes.find(n=>n.id===note.id)
   assert.equal(restoredNote.status,'signed')
   assert.deepEqual(restoredNote.billing.lines.map(l=>l.units),[0,1])
   assert.deepEqual(restoredNote.billing.cmsTie.selected,['97140'])
   assert.deepEqual(restoredNote.revisions[0].charges.map(c=>c.diagnosisCodes),[['M25.561'],['M54.50']])
-  const restoredInvoice=(await h.send('/api/balm/clients/'+patient.id,undefined,await h.signIn(h.auth.OWNER_EMAIL))).value.invoices.find(i=>i.id===invoice.id)
+  const restoredInvoice=(await h.send('/api/balm/clients/'+patient.id,undefined,ownerCookie)).value.invoices.find(i=>i.id===invoice.id)
   assert.deepEqual(restoredInvoice.snapshot.procedures.map(p=>p.diagnosisCodes),[['M25.561'],['M54.50']])
   await h.cmd('note.amend',{id:note.id,revision:1,body:'Attempted changed allocation',charges:[{code:'97110',minutes:8,cmsTieChosen:true},{code:'97140',minutes:8}]},clinician,409)
   const owner=await h.signIn(h.auth.OWNER_EMAIL)
