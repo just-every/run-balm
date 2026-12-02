@@ -231,6 +231,43 @@ sys.exit(result if result is not None and result >= 0 else 1)
         if(shots)await page.screenshot({path:join(shots,'OWN-001-'+name+'-'+width+'.png')})
       }
     }
+    // An invited clinician uses the actual scoped link printed by the pinned
+    // CLI. Its browser session still needs Balm's independently verified MFA.
+    const clinicianEmail = 'clinician@clinic.example'
+    const clinician = await cmd('staff.save', {
+      name: 'Scoped Clinician', email: clinicianEmail, role: 'practitioner',
+      profession: 'Physical Therapist', discipline: 'pt', active: true,
+    })
+    await cmd('staff.invite', { id: clinician.id })
+    const staffEntry = traced(['dev', '--detach', '--as', clinicianEmail])
+    const staffOutput = capture(staffEntry)
+    const staffTimeout = setTimeout(() => staffEntry.kill('SIGTERM'), 120_000)
+    const [staffExit] = await once(staffEntry, 'exit')
+    clearTimeout(staffTimeout)
+    assert.equal(staffExit, 0, 'rer dev --as must verify the invited clinician entry')
+    const staffLink = staffOutput().match(/^RER_OPEN (https?:\/\/\S+)$/m)?.[1]
+    assert.ok(staffLink, 'rer dev --as must announce a fresh link')
+    const staffContext = await browser.newContext()
+    try {
+      await staffContext.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+      const staffPage = await staffContext.newPage()
+      await staffPage.goto(staffLink).catch(() => { throw new Error('The scoped link did not open') })
+      await staffPage.waitForURL(url => url.pathname === '/auth/security')
+      const api = origin + '/api/balm/state'
+      assert.equal((await staffContext.request.get(api)).status(), 401)
+      await staffPage.getByRole('button', { name: 'Set up authenticator', exact: true }).click()
+      const staffFactor = await staffPage.locator('[data-mfa-secret] code').textContent()
+      await staffPage.locator('[name=code]').fill(authenticatorCode(staffFactor))
+      await staffPage.getByRole('button', { name: 'Verify second step', exact: true }).click()
+      await staffPage.locator('main a[href="/app"]').click()
+      const staffState = await staffContext.request.get(api)
+      assert.equal(staffState.status(), 200)
+      assert.equal((await staffState.json()).actor.email, clinicianEmail)
+      assert.equal((await staffContext.request.get(origin + '/auth/dev/enter?as=owner', { maxRedirects: 0 })).status(), 404)
+    } finally {
+      await staffContext.close()
+    }
+    console.log('Scoped invited clinician sign-in passed with MFA and owner-entry isolation')
     assert.ok(browserRequests.length>0)
     assert.deepEqual([...new Set(browserRequests)],[origin],'all browser requests stay within this install')
     await browser.close();browser=undefined
