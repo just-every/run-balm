@@ -1482,7 +1482,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "331fbde2fe948a322bdcbb8cd0ac15aa5f1533a4cc27aa2ac1c6066540f54f0a",
+      "sha256": "58b70f7ac4ae5ce763ba15847ba68491e36bc3c79210c7c8006e1542706bbc33",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2278,7 +2278,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "eaa38ed7c318d9d1b140dffc7fd9173d0317a3dce835cc1027737bd4c835fd5c",
+      "sha256": "98a38740f607f41fdef5f3259100d65f085fc15ad1f31b5bfe17bc6a53d4fb13",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -2754,7 +2754,7 @@
       "executable": false
     },
     "src/balm/first-run.ts": {
-      "sha256": "f51d20d579593cafb30a173d87f90f0c8d5170b34c254f5e70aabfd11f032ae5",
+      "sha256": "adccf9a527d3e50137d87c47dfb640a87a30c97b386a2d30250c671fc5b5843f",
       "executable": false
     },
     "src/balm/followups/goals.ts": {
@@ -6702,7 +6702,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "ff15ffe8d3332e77ea41f8bfa007b86a471392d94a12b2a151bc8f3e0347fc27",
+      "sha256": "7c0ac06709ff34c46c91d81c089a624b2bb465a1280d5f341c31ddfadb638494",
       "executable": false
     },
     "tests/authorization-clinic.mjs": {
@@ -7058,7 +7058,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "02bd43678a13759ff383adca561d2f7e206f4a7003405b2c735572687d283176",
+      "sha256": "6a914eb13313f8ddbee623f9d8de928408c1215fe5621ca2c0339e7e98e8b42a",
       "executable": false
     },
     "tests/inbox-journey.mjs": {
@@ -7210,7 +7210,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "5028bdc08e45cd0f15d38eaac1eedec16f452fabc56626e2ca1445d56817e1ab",
+      "sha256": "782a5dffc4b0e1f68b0ea5775b0410a038b8b01479f45bcfede3ec8c675af526",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {

@@ -19,6 +19,20 @@ export { selectLocalState };
 const lifecycle = operatorInstaller({
  database: 'foundation', features: model.features,
  async prepare({ root, input, store }) {
+  // rer retains arbitrary offer and person properties that other seeds may use.
+  // Keep only Balm's inputs in the source that setup commits and bundles.
+  const firstRunPath = join(root, 'src/first-run.json');
+  const firstRun = JSON.parse(await readFile(firstRunPath, 'utf8'));
+  if (firstRun.content) {
+   const { offers, people } = firstRun.content;
+   if (offers) firstRun.content.offers = offers.map(({ name, minutes, price, discipline }) => {
+    if (discipline != null && typeof discipline !== 'string') throw Error('Company offer discipline must be pt, ot or slp.');
+    return { name, minutes, price, discipline };
+   });
+   if (people) firstRun.content.people = people.map(({ name, email, role, hours }) =>
+    ({ name, email, role: typeof role === 'string' ? role : undefined, hours }));
+   await writeFile(firstRunPath, JSON.stringify(firstRun, null, 2) + '\n');
+  }
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');

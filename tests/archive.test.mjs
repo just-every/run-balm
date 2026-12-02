@@ -163,6 +163,20 @@ async function archiveFixture({ signedTie = false, erasureOnly = false } = {}){
   }catch(error){if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100});throw error}
 }
 const archiveRows=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part')
+async function reinviteRestoredStaff(h, owner, email) {
+ const staff=await h.db.prepare('SELECT id FROM bm_staff WHERE email=?').bind(email).first()
+ const operator=()=>h.db.prepare('SELECT id,role,status FROM oa_operators WHERE email=?').bind(email).first()
+ const held=await operator()
+ assert.equal(held.status,'inactive')
+ const mailCount=h.mail.length
+ assert.equal((await h.send('/auth/magic-link',{email})).status,202)
+ assert.equal(h.mail.length,mailCount,'a restored staff identity cannot sign in before reinvitation')
+ await h.cmd('staff.invite',{id:staff.id},owner)
+ const cookie=await h.confirmMail(email)
+ assert.deepEqual(await operator(),{...held,status:'active'},'new invitation preserves the original operator identity and role')
+ return cookie
+}
+
 test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003 CHART-010 CHART-009: public CLI archive round trip refuses damaged or populated stores', {timeout:600_000},async()=>{
   const {syntaxReceipt,archivedCalls,moveinInventory,retail,retailOriginal,temporary,source,restored,erased,refused,p,service,priya,maya,checkedNote,noteCheck,external,externalReceipt,chartDocument,feedToken,retentionPatient,recordRequest,recordPackage,recordOriginal,identity,tie}=await archiveFixture({ signedTie: true })
   try{
@@ -182,7 +196,15 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
     // before checking either store, retaining at most two CLI children.
     await command(restored,['import','--input',old,'--yes','--no-queue'])
     await Promise.all([command(restored,['export','--output',again,'--no-queue']), refusals])
-    assert.deepEqual(archiveRows(await readFile(again,'utf8')),archiveRows(bytes))
+    const before=rows(bytes).flatMap(part=>part.items)
+    const after=rows(await readFile(again,'utf8')).flatMap(part=>part.items)
+    const cancellations=item=>item.table==='oa_invitation_cancellations'
+    const held=item=>item.table==='oa_operators'&&item.row.role!=='owner'
+    assert.deepEqual(before.filter(cancellations),[])
+    const expected=before.map(item=>held(item)?{...item,row:{...item.row,status:'inactive',version:item.row.version+1}}:item)
+    assert.deepEqual(after.filter(item=>!cancellations(item)),expected,'archive preserves every item except the required staff sign-in hold')
+    assert.deepEqual(after.filter(cancellations).map(item=>item.row).sort((a,b)=>a.operator_id.localeCompare(b.operator_id)),
+      expected.filter(held).map(({row})=>({operator_id:row.id,operator_version:row.version})).sort((a,b)=>a.operator_id.localeCompare(b.operator_id)))
     const restoredClinic=await harness({root:restored,...identity})
     try {
       await assertSignedTie(restoredClinic, tie)
@@ -219,7 +241,7 @@ test('CHART-006 INS-001 AGENT-003 PAY-004 COMM-001 SCHED-003 SCHED-009 HIPAA-003
       assert.equal(runout.claims[0].source_claim,'synthetic-balm-221')
       assert.equal(runout.totals.importedCents,1000);assert.equal(runout.totals.remainingCents,0)
       assert.equal(runout.posted.paidCents,500);assert.equal(runout.deposits[0].depositCents,500)
-      const clinicianCookie=await restoredClinic.signIn('priya@clinic.example')
+      const clinicianCookie=await reinviteRestoredStaff(restoredClinic,cookie,'priya@clinic.example')
       await restoredClinic.cmd('note.amend',{id:checkedNote.id,revision:1,body:'Synthetic treatment after restore.',charges:[{code:'97110',minutes:30},{code:'97140',minutes:8}]},clinicianCookie)
       const restoredPreview=(await restoredClinic.send('/api/balm/clients/'+maya.id,undefined,clinicianCookie)).value.notes.find(n=>n.id===checkedNote.id).billing
       assert.deepEqual(restoredPreview.lines.map(l=>l.units),[2,0],'CHART-006 / INS-001 restored payer threshold controls newly saved clinical minutes')
@@ -341,16 +363,16 @@ async function prepareSignedTie(h) {
 }
 
 async function assertSignedTie(h, { patient, note, invoice, original }) {
-  const clinician=await h.signIn('tieclinician@clinic.example')
+  const owner=await h.signIn(h.auth.OWNER_EMAIL)
+  const clinician=await reinviteRestoredStaff(h,owner,'tieclinician@clinic.example')
   const restoredNote=(await h.send('/api/balm/clients/'+patient.id,undefined,clinician)).value.notes.find(n=>n.id===note.id)
   assert.equal(restoredNote.status,'signed')
   assert.deepEqual(restoredNote.billing.lines.map(l=>l.units),[0,1])
   assert.deepEqual(restoredNote.billing.cmsTie.selected,['97140'])
   assert.deepEqual(restoredNote.revisions[0].charges.map(c=>c.diagnosisCodes),[['M25.561'],['M54.50']])
-  const restoredInvoice=(await h.send('/api/balm/clients/'+patient.id,undefined,await h.signIn(h.auth.OWNER_EMAIL))).value.invoices.find(i=>i.id===invoice.id)
+  const restoredInvoice=(await h.send('/api/balm/clients/'+patient.id,undefined,owner)).value.invoices.find(i=>i.id===invoice.id)
   assert.deepEqual(restoredInvoice.snapshot.procedures.map(p=>p.diagnosisCodes),[['M25.561'],['M54.50']])
   await h.cmd('note.amend',{id:note.id,revision:1,body:'Attempted changed allocation',charges:[{code:'97110',minutes:8,cmsTieChosen:true},{code:'97140',minutes:8}]},clinician,409)
-  const owner=await h.signIn(h.auth.OWNER_EMAIL)
   assert.equal((await h.send('/api/balm/invoices/'+invoice.id+'.html',undefined,owner)).text,original)
 }
 
@@ -580,11 +602,13 @@ test('ROLE-002 CHART-008 PAY-007 INTAKE-002: CLI archive preserves jobs, both si
   await command(restored,['import','--input',archive,'--yes','--no-queue'])
   h=await harness({root:restored,auth,owner:ownerSession,autoMfa:false})
   for(const table of ['bm_staff_factors','bm_staff_factor_pending','bm_staff_recovery','bm_staff_session_proofs'])assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM '+table).first()).n,0,'SEC-001 credentials and proofs never travel in an archive')
-  const owner=await h.signIn(auth.OWNER_EMAIL),cookie=await h.signIn('archivestudent@clinic.example')
-  await h.state(owner,401);await h.state(cookie,401)
+  const owner=await h.signIn(auth.OWNER_EMAIL)
+  await h.state(owner,401)
   assert.match((await h.send('/auth/security',undefined,owner)).text,/Set up an authenticator before opening clinic records/)
   const {authorizeTestSession}=await import('./staff-second-step.mjs')
   await authorizeTestSession(h.send,owner,auth.OWNER_EMAIL,auth.SESSION_SECRET+':'+restored)
+  const cookie=await reinviteRestoredStaff(h,owner,'archivestudent@clinic.example')
+  await h.state(cookie,401)
   await authorizeTestSession(h.send,cookie,'archivestudent@clinic.example',auth.SESSION_SECRET+':'+restored)
   const restoredScheduling=await h.state(owner),restoredService=restoredScheduling.services.find(s=>s.id===scheduleService.id),restoredLocation=restoredScheduling.locations.find(l=>l.id===scheduleLocation.id)
   assert.deepEqual([restoredService.duration_minutes,restoredService.price_cents,JSON.parse(restoredService.practitioner_ids),JSON.parse(restoredService.location_ids),JSON.parse(restoredService.cpt_defaults),restoredService.before_buffer,restoredService.after_buffer],[60,15000,[priya.id],[scheduleLocation.id],['97161'],10,15],'SCHED-007 service defaults and padded restrictions survive the public CLI archive')
@@ -721,7 +745,7 @@ test('retail and finance originals, paused entitlements and preparation authorit
     h=await harness({root:restored,...identity})
     const owner=await h.signIn(h.auth.OWNER_EMAIL)
     assert.equal((await h.db.prepare('SELECT id FROM bm_retail_staff_approvals WHERE id=?').bind(saleAuthority.approvalId).first()).id,saleAuthority.approvalId,'historical approval stays evidence without restored execution authority')
-    const seller=await h.signIn((await h.db.prepare('SELECT email FROM bm_staff WHERE id=?').bind(retailSeller.id).first()).email)
+    const seller=await reinviteRestoredStaff(h,owner,(await h.db.prepare('SELECT email FROM bm_staff WHERE id=?').bind(retailSeller.id).first()).email)
     await h.cmd('pay.retail.sell',{clientId:patient.id,kind:'gift_card',amountCents:1000,label:'synthetic-balm-refused-restored-sale',reference:'synthetic-balm-refused-restored-sale',confirm:true},seller,403)
     assert.equal((await h.db.prepare('SELECT COUNT(*) n FROM bm_retail_staff_grants').first()).n,0,'a historical archive cannot restore sale authority')
     assert.equal((await h.send('/api/balm/clients/'+patient.id,undefined,seller)).value.billing.retailSalesAllowed,false)
@@ -967,7 +991,7 @@ test('COMM-003 SCHED-005: public CLI archive round trip preserves exact calls, w
    assert.equal((await h.send(stale)).status,404,'archive does not revive an offer bearer')
    assert.equal((await h.form(stale,{})).status,404,'an archived offer cannot place a booking')
   }
-  const clinicianCookie=await h.signIn(continuity.priya.email)
+  const clinicianCookie=await reinviteRestoredStaff(h,await h.signIn(h.auth.OWNER_EMAIL),continuity.priya.email)
   const restoredProposals=await h.cmd('continuity.read',{clientId:continuity.patient.id},clinicianCookie)
   assert.equal(restoredProposals.proposals.length,3)
   assert.deepEqual((await h.db.prepare('SELECT id,payload,digest,prepared_at,prepared_by,approved_at,approved_by FROM bm_continuity_proposals ORDER BY id').all()).results,originals,'continuity dates, cited sources and review originals survive exactly')
@@ -1081,7 +1105,7 @@ test('denial appeal originals and complete adjudications survive public CLI arch
   assert.deepEqual(originals,c.originals,'every original adjudication field survives CLI restore')
   assert.deepEqual((await h.db.prepare('SELECT * FROM bm_cob_adjudications WHERE claim_id=? ORDER BY recorded_at,id').bind(c.claim.id).all()).results,adjudications,'all immutable coordination adjudication payloads survive CLI restore')
   assert.equal((await h.send('/api/balm/note-releases/'+c.packet.releaseId+'.pdf',undefined,owner)).text,pdf)
-  const biller=await h.signIn('appealbiller@clinic.example')
+  const biller=await reinviteRestoredStaff(h,owner,'appealbiller@clinic.example')
   assert.equal((await h.send('/api/balm/note-releases/'+c.packet.releaseId+'.pdf',undefined,biller)).status,403,'revocation survives restore')
  }finally{if(h)await h.close();await rm(temporary,{recursive:true,force:true,maxRetries:3,retryDelay:100})}
 })
