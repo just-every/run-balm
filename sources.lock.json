@@ -1482,7 +1482,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "a9b360459a104365198059b16493d17d9fb420415b9f5c985a940cfcfb17eb67",
+      "sha256": "331fbde2fe948a322bdcbb8cd0ac15aa5f1533a4cc27aa2ac1c6066540f54f0a",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1538,7 +1538,7 @@
       "executable": false
     },
     "scripts/backups/drill.mjs": {
-      "sha256": "70dc4bea050bfc83d74c0628df23906eaa09cba156b8c316d39fca13add886e0",
+      "sha256": "93bb7af50d1fbe456ec0d64aa4b86ff091af113551e212cd4ab834099d30f11c",
       "executable": false
     },
     "scripts/backups/keygen.mjs": {
