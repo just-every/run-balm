@@ -99,7 +99,15 @@ export async function harness(options = {}) {
       return { status: response.status, text: await response.text(), location: response.headers.get('location') }
     }
     const signIn = async email => { const response = await send('/auth/magic-link', {email}); assert.equal(response.status,202,response.text); return confirmMail(email) }
-    const h = { db, mf, origin, owner, auth, mail, outboundRequests, send, cmd, state, staff, finishSetup, form, confirmMail, signIn, codeSets, codeSetsInstalled: false, provisioningRequests: [], close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }
+    // A restore holds every restored staff member for a new invite (Base operator-auth): the owner re-invites
+    // them through Clinic, and they sign in by accepting it.
+    const reinvite = async email => {
+      const row = await db.prepare('SELECT id FROM bm_staff WHERE lower(email)=lower(?) AND erased_at IS NULL').bind(email).first()
+      assert.ok(row, `${email} is restored staff`)
+      await cmd('staff.invite', { id: row.id }, await signIn(auth.OWNER_EMAIL))
+      return confirmMail(email)
+    }
+    const h = { db, mf, origin, owner, auth, mail, outboundRequests, send, cmd, state, staff, finishSetup, form, confirmMail, signIn, reinvite, codeSets, codeSetsInstalled: false, provisioningRequests: [], close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }
     if (bootstrap && options.autoMfa !== false && options.patientMode !== false) await cmd('hosting.mode',{mode:'demo',reason:'Synthetic test data only',attest:true})
     if (bootstrap && options.autoMfa !== false && options.readiness !== false) await readinessFixture(h)
     if (bootstrap && options.autoMfa !== false && options.codeSets !== false) {
