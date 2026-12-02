@@ -17,12 +17,32 @@ No Node? `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every
 To start it again later, run `cd run-balm && rer dev`. `rer dev` installs the pinned dependencies and Node 22.20.0, prepares the local D1 database and a local owner, and starts the app. The first launch can take several minutes; if it is interrupted, run `rer dev` again. When it is ready it prints:
 
 - `RER_READY http://127.0.0.1:<port>`: the app's address (the port is the first free one from 8787, and is kept for this checkout).
-- `RER_OPEN …`: a private link that opens Balm signed in as the owner. Open it on this computer. **Staff security** first asks you to set up an authenticator and enter its code; save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. Balm then asks for your clinic's time zone, filled in from your browser (US zones first); check it and select **Save and open the schedule**. Treat the link like a password.
+- `RER_OPEN …`: a private link that opens Balm signed in as the owner. Open it on this computer. **Staff security** first asks you to set up an authenticator and enter its code; save the one-use recovery codes privately, then select **Open Balm** and **Finish setup**. Unless setup was given the clinic's time zone, Balm then asks for it, filled in from your browser (US zones first); check it and select **Save and open the schedule**. Treat the link like a password.
 - `RER_SITE http://127.0.0.1:<port>`: Balm's run site, served locally. Its **Run Balm** page is at `http://127.0.0.1:<port>/run`, using the `RER_SITE` port rer printed.
 
 The public run site is at https://run-balm.com, and its **Run Balm** page is at https://run-balm.com/run. The local copy above serves the same pages.
 
 To use your own email as the owner, run `npx -y @runeditrun/rer setup just-every/run-balm --owner-email you@example.com` in place of the one line, then `cd run-balm && rer dev`. Development and demo mail is silently suppressed; no messages are stored or shown. Stop with `rer dev --stop` or Ctrl-C. If the saved port is taken, choose a free one, for example `rer dev --port 8899`. Never expose the development server to the internet.
+
+## Set it up for a clinic
+
+An agent setting Balm up for a clinic gives `rer setup` what it already knows from the clinic's website and the proposal, as `company` in the private answers file, and runs `rer setup --answers FILE --non-interactive` (then `rer deploy` to host it):
+
+```json
+{
+  "OWNER_EMAIL": "owner@clinic.example",
+  "BALM_INSTALL_PATIENT_MODE": "demo",
+  "company": {
+    "name": "Thistlewood Physical Therapy", "timeZone": "America/Denver", "address": "Bozeman, Montana",
+    "website": "https://thistlewood.example",
+    "offers": [{ "name": "Initial evaluation", "minutes": 60, "price": 150 }],
+    "people": [{ "name": "Marit Halvorsrud", "email": "owner@clinic.example", "role": "Physical therapist" }],
+    "hours": { "mon": "08:00-17:00", "tue": "08:00-17:00", "wed": "closed", "thu": "08:00-17:00", "fri": "08:00-12:00" }
+  }
+}
+```
+
+Setup prints what it applied and each default it assumed (Balm's defaults: an initial evaluation and a follow-up visit, weekdays 08:00 to 17:00); tell the owner those in one line. On its first start Balm takes the clinic's name, time zone and address, its services (a price shows once given), its practitioners with their weekly hours (each needs the email they will sign in with; one without is left out) and opens online booking at `/book`. The owner's own edits under **Clinic** always win. Two things stay the owner's: **Hosting and patient mode** (real patients need his hosting and BAA records; until he chooses, `/book` takes new patients only in the installer's rehearsal, `BALM_INSTALL_PATIENT_MODE=demo`, with made-up details) and setting up his own authenticator.
 
 ## Your first week
 

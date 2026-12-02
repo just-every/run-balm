@@ -16,7 +16,7 @@ export function bookPage(d: any) {
   const p = d.params ?? {}, zone = d.slots?.timeZone ?? d.clinic.time_zone
   if (p.booked === '1') return `<h1>You're booked.</h1><p>${p.intake === 'link_open' ? 'Please use your existing private intake link before your visit.' : 'Your current intake form is already on file. No new intake form is needed.'}</p><p><a href="/book">Book another appointment</a></p>`
   const chooser = `<section class="panel"><h2>1. Choose a service and practitioner</h2><form method="get" action="/book">
-    <label>Service<select name="serviceId" required><option value="">Choose a service</option>${d.services.map((s: any) => option(s.id, `${s.name} · ${s.duration_minutes} min · ${money(s.price_cents)}`, p.serviceId)).join('')}</select></label>
+    <label>Service<select name="serviceId" required><option value="">Choose a service</option>${d.services.map((s: any) => option(s.id, `${s.name} · ${s.duration_minutes} min${Number(s.price_cents) ? ` · ${money(s.price_cents)}` : ''}`, p.serviceId)).join('')}</select></label>
     <label>Practitioner<select name="practitionerId" required><option value="">Choose a practitioner</option>${d.practitioners.map((s: any) => option(s.id, s.profession ? `${s.name} (${s.profession})` : s.name, p.practitionerId)).join('')}</select></label>
     ${d.rooms?.length?`<label>Location / room<select name="roomId"><option value="">No location selected</option>${d.rooms.map((r:any)=>option(r.id,r.location+' · '+r.name,p.roomId)).join('')}</select></label>`:''}
     <label>From date<input type="date" name="from" value="${h(p.from ?? '')}"></label><button type="submit">Show available times</button></form></section>`
