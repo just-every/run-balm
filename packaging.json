@@ -40,6 +40,7 @@
         "MAIL_FROM",
         "MAIL_RELAY_URL",
         "MAIL_ACCOUNT_ID",
+        "BALM_INSTALL_PATIENT_MODE",
         "IDENTITY_PROVIDER",
         "OWNER_EMAIL"
       ],
