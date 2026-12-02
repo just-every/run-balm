@@ -3869,7 +3869,8 @@
         "src/modules/operator-auth/routes.mjs": "1ac360d158cf1621ab75b9042c84b88f9aa53abb",
         "src/modules/operator-auth/service.mjs": "1ac360d158cf1621ab75b9042c84b88f9aa53abb",
         "src/modules/operator-auth/signin/index.d.mts": "1ac360d158cf1621ab75b9042c84b88f9aa53abb",
-        "src/modules/operator-auth/signin/index.mjs": "1ac360d158cf1621ab75b9042c84b88f9aa53abb"
+        "src/modules/operator-auth/signin/index.mjs": "1ac360d158cf1621ab75b9042c84b88f9aa53abb",
+        "src/modules/operator-auth/dev/index.mjs": "1ac360d158cf1621ab75b9042c84b88f9aa53abb"
       },
       "acknowledged": {
         "src/modules/operator-auth/accounts/admin.mjs": {
@@ -3926,6 +3927,10 @@
         },
         "src/modules/operator-auth/signin/index.mjs": {
           "sha256": "edb64847c2c6a15fd78893eb1cd2e5990bf43e7e89510d925a1f21dd7a66af13",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/dev/index.mjs": {
+          "sha256": "dbc0ea537ff2599e9d9d1020b24525e597b25ea573313f76c9b81c3b43f75c87",
           "mode": "100644"
         }
       }

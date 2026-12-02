@@ -160,7 +160,7 @@ async function enter(request, gate, { config, store, hash, current, everyone, ow
     reply.set('location', location);
     return new Response(null, { status: 303, headers: reply });
   };
-  const existing = await current(request);
+  const existing = scope ? await auth.getSession(request) : await current(request);
   if (as === 'signed-out') {
     const token = readCookie(request, config);
     if (token) await store.run('UPDATE oa_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE token_hash=?', [Date.now(), await hash(token)]);
@@ -176,14 +176,18 @@ async function enter(request, gate, { config, store, hash, current, everyone, ow
     return complete(value.returnTo, value.session.id);
   };
   const persona = (await everyone()).find(p => p.as === as);
-  if (scope && scope.grant.email !== (persona ? persona.email : as)) return devNotFound();
-  if (!persona) return oneClick(as);
-  if (!persona.email) return text(409, 'No active owner remains in this app. Sign in another way, or run ~/.local/bin/rer reset --yes and ~/.local/bin/rer setup for a new owner.' + ' ' + terminalHelp);
-  let operator = await store.byEmail(persona.email);
+  const email = persona ? persona.email : as;
+  if (scope && scope.grant.email !== email) return devNotFound();
+  // Reopening a scoped staff link in its signed-in browser keeps the session
+  // and its second-step proof. Fresh browsers still use one-click admission.
+  const reuseStaff = scope && !persona && existing?.kind === 'dev' && existing.operator.email === email;
+  if (!persona && !reuseStaff) return oneClick(as);
+  if (!email) return text(409, 'No active owner remains in this app. Sign in another way, or run ~/.local/bin/rer reset --yes and ~/.local/bin/rer setup for a new owner.' + ' ' + terminalHelp);
+  let operator = reuseStaff ? existing.operator : await store.byEmail(email);
   // Someone invited at a persona's address is that person, with the role they were invited to; accepting the invite signs them in.
   if (operator?.status === 'invited') return oneClick(operator.email);
   // Personas are real operators, created only here, in local dev.
-  if (!operator && persona.role) {
+  if (!operator && persona?.role) {
     if (persona.role === 'owner') {
       const actor = await ownerProof(request), now = Date.now(), id = crypto.randomUUID();
       const fence = store.actorFence(actor, now);

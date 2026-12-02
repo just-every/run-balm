@@ -142,7 +142,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "bdb6043bc640ac05c2d12e2d33cc03e76188e409f456d6cf2a2fc021749c53d1",
+      "sha256": "0cc56e6daed17df7ed5c12e13d71f9d14a1504f4855ff28c901ae7d00749a8fe",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -6146,7 +6146,7 @@
       "executable": false
     },
     "src/modules/operator-auth/dev/index.mjs": {
-      "sha256": "4a7e47e3e649bb6ca91cf0edf3167151c478a341464f665a8fe5592734f45dfe",
+      "sha256": "dbc0ea537ff2599e9d9d1020b24525e597b25ea573313f76c9b81c3b43f75c87",
       "executable": false
     },
     "src/modules/operator-auth/dev/invited.mjs": {
@@ -7194,7 +7194,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "80f327abf3dcc2012eb5c1245fce9792b5be1be770cb6ac6d85b4c478f9cfbda",
+      "sha256": "30a34ee6d6c2129d7cd05d4292503d49a65024f4cc94c220a01b6d0c9d60797b",
       "executable": false
     },
     "tests/schedule.test.mjs": {

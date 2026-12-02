@@ -264,6 +264,12 @@ sys.exit(result if result is not None and result >= 0 else 1)
       assert.equal(staffState.status(), 200)
       assert.equal((await staffState.json()).actor.email, clinicianEmail)
       assert.equal((await staffContext.request.get(origin + '/auth/dev/enter?as=owner', { maxRedirects: 0 })).status(), 404)
+
+      await staffPage.goto(staffLink).catch(() => { throw new Error('The scoped link did not reopen') })
+      await staffPage.waitForURL(url => ['/app', '/auth/security'].includes(url.pathname))
+      const reopenedState = await staffContext.request.get(api)
+      assert.equal(reopenedState.status(), 200, 'reopening the scoped link preserves the verified staff session')
+      assert.equal((await reopenedState.json()).actor.email, clinicianEmail)
     } finally {
       await staffContext.close()
     }
