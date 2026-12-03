@@ -2,7 +2,7 @@ import { cardPaymentsJourney } from './card-payments-journey.mjs'
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { harness, run } from './harness.mjs'
-import { clinic, pastVisit, visitDate } from './clinic.mjs'
+import { bookOnline, clinic, pastVisit, slots, visitDate } from './clinic.mjs'
 import { fakeProviders } from './fakes/stripe.mjs'
 import { portalBilling, portalLogin } from './portal-billing.mjs'
 import { installmentTick, paymentPlanEdge, recordedAuthorization } from './payment-plan-fixtures.mjs'
@@ -704,6 +704,32 @@ test('PAY-003: deposit and full booking payments reserve slots, confirm exact ce
  const stripe=fakeProviders(),h=await harness({outbound:stripe.handler,browserHttps:!!process.env.BALM_UI_SCREENSHOTS})
  try{const {bookingPrepaymentJourney}=await import('./booking-prepayment-journey.mjs');const {viewportProof}=await import('./viewport-proof.mjs');await bookingPrepaymentJourney(h,stripe,{screen:async(name,path,selector,cookie)=>viewportProof(h,[{name,path,selector,cookie,openSelector:name==='booking-settings'?'details:has([name=prepayMode]) > summary:text-is("Edit service")':undefined,interact:async({page,width})=>{if(width===1440&&name==='booking-amount')assert.equal(await page.locator('[name=confirmedAmountCents]').inputValue(),'3000')}}])})}finally{await h.close()}
 })
+
+test('an AUD clinic can book visits but cannot enable or collect USD prepayment', () => run(async h => {
+  await h.finishSetup()
+  const { service, practitioners: [practitioner] } = await clinic(h)
+  const [first, second] = await slots(h, service.id, practitioner.id)
+  assert.ok(first && second)
+  await h.cmd('pay.stripe.connect', { secretKey: 'synthetic-stripe-test-key' }, h.owner, 409)
+  await h.cmd('service.save', { id: service.id, prepayMode: 'full' }, h.owner, 409)
+  const booked = await bookOnline(h, service.id, practitioner.id, first)
+  assert.equal(booked.status, 303)
+  assert.match(booked.location, /^\/intake\//)
+
+  // An existing installation may already require prepayment from before it supplied its currency.
+  await h.db.prepare("UPDATE bm_services SET prepay_mode='full' WHERE id=?").bind(service.id).run()
+  const selected = new URLSearchParams({ serviceId: service.id, practitionerId: practitioner.id, start: second })
+  const page = await h.send('/book?' + selected)
+  assert.match(page.text, /AUD/)
+  assert.doesNotMatch(page.text, /name="confirmPayment"/)
+  const refused = await bookOnline(h, service.id, practitioner.id, second, {
+    email: 'different-patient@client.example', coverageChoice: 'self_pay',
+  })
+  assert.equal(refused.status, 409)
+  assert.equal(await h.db.prepare("SELECT 1 FROM bm_clients WHERE email='different-patient@client.example'").first(), null)
+  assert.equal(await h.db.prepare('SELECT 1 FROM bm_booking_payments').first(), null)
+  assert.ok(!h.outboundRequests.some(request => request.origin === 'https://api.stripe.com'))
+}, { branding: { currency: 'AUD' } }))
 
 test('PAY-008: named staff sales require finite owner grants, revoke immediately and preserve lifecycle authority',()=>run(async h=>{
  const {retailStaffJourney}=await import('./retail-staff-journey.mjs')

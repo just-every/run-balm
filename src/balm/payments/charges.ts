@@ -9,7 +9,7 @@ import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, id, insist, now, one, stmt, type Actor, type Data } from '../domain/model'
 import { liveCard, customerFor } from './cards'
 import { availableBalanceSql, availablePlanBalance } from './plan-balance'
-import { stripeReady } from './connect'
+import { stripeForCollection, stripeReady } from './connect'
 import { openInvoices, postStatements } from './ledger'
 import { sendReceipt } from './notify'
 import { StripeRefusal, stripeCall } from './stripe-api'
@@ -26,7 +26,7 @@ export async function chargeCardOnFile(env: Bindings, db: D1Database, who: Actor
   // A scheduler supplies a durable ID. An existing reservation is never sent
   // again, including after a lost Stripe response or a process crash.
   if (c.paymentId) { const known = await payment(db, c.paymentId); if (known) { matchesCharge(known,c); return known } }
-  const { settings, key } = await stripeReady(env, db)
+  const { settings, key, currency } = await stripeForCollection(env, db)
   const card = await liveCard(db, c.clientId)
   insist(card, 'no_card_on_file', 409)
   insist(card.account_id === settings.account_id, 'the_card_was_saved_in_another_stripe_account_ask_the_patient_to_save_it_again', 409)
@@ -49,7 +49,7 @@ export async function chargeCardOnFile(env: Bindings, db: D1Database, who: Actor
   let intent: Data
   try {
     intent = await stripeCall(key, 'POST', '/payment_intents', {
-      amount: c.amountCents, currency: 'usd', allowed_payment_method_types: ['card'], customer, payment_method: card.id,
+      amount: c.amountCents, currency, allowed_payment_method_types: ['card'], customer, payment_method: card.id,
       off_session: true, confirm: true, description: c.description, metadata: { balm_payment: paymentId, balm_client: c.clientId, balm_kind: c.kind },
     }, `balm-payment-${paymentId}`)
   } catch (error) {
@@ -70,12 +70,12 @@ export async function chargeCardOnFile(env: Bindings, db: D1Database, who: Actor
 /** The patient pays from their link: a Stripe Checkout address for `amount`. */
 export async function startLinkPayment(env: Bindings, db: D1Database, link: Data, linkUrl: string, amountCents: number) {
   insist(amountCents<=await availablePlanBalance(db,link.client_id),'amount_exceeds_current_patient_responsibility',409)
-  const { settings, key } = await stripeReady(env, db)
+  const { settings, key, currency } = await stripeForCollection(env, db)
   const customer = await customerFor(db, key, settings.account_id as string, link.client_id)
   const clinic = (await one(db, 'SELECT clinic_name FROM bm_settings WHERE id=1'))!.clinic_name as string, paymentId = id()
   const session = await stripeCall(key, 'POST', '/checkout/sessions', {
     mode: 'payment', customer, allowed_payment_method_types: ['card'], client_reference_id: paymentId,
-    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: amountCents, product_data: { name: `Payment to ${clinic}` } } }],
+    line_items: [{ quantity: 1, price_data: { currency, unit_amount: amountCents, product_data: { name: `Payment to ${clinic}` } } }],
     metadata: { balm_payment: paymentId, balm_client: link.client_id }, payment_intent_data: { description: `Payment to ${clinic}`, metadata: { balm_payment: paymentId, balm_client: link.client_id, balm_kind: 'link' } },
     success_url: `${linkUrl}?paid={CHECKOUT_SESSION_ID}`, cancel_url: linkUrl,
   })

@@ -1,7 +1,7 @@
 {
   "id": "balm",
   "name": "Balm",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "maturity": "first-release-local",
   "category": "clinic",
   "spine": {
@@ -202,7 +202,7 @@
       "/portal",
       "/portal/*"
     ],
-    "notes": "Native sessions guard clinic pages and commands. Patient intake, visit-reply, secure-message, waitlist, physician and pay links authenticate through expiring private tokens. The patient portal uses one-use emailed links and a separate expiring patient session."
+    "notes": "Native sessions guard clinic pages and commands. Patient intake, visit-reply, secure-message, waitlist, physician and pay links authenticate through expiring private tokens. The patient portal uses one-use emailed links and a separate expiring patient session. Card collection is available only for company.currency USD. Booking and intake can open when another company currency is supplied."
   },
   "extensionPoints": {
     "contributions": [],
@@ -243,5 +243,16 @@
       "operator-auth",
       "owner-claim"
     ]
+  },
+  "regionalSetup": {
+    "path": "/app/clinic",
+    "countries": [
+      "US"
+    ],
+    "currencies": [
+      "USD"
+    ],
+    "taxProfiles": {},
+    "notes": "Booking and intake can use the clinic’s name, address and IANA time zone from rer setup or deploy --answers. Card collection, deposits, pay links, invoices and the ledger support USD only. Balm disables new card collection for other company currencies."
   }
 }

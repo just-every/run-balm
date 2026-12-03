@@ -1,6 +1,7 @@
 // The clinic connects its own Stripe account from Clinic: the owner pastes a
 // secret key, Balm checks it with Stripe, seals it, and on a public https
 // install creates the webhook that tells Balm about payments and saved cards.
+import { collectionCurrency, paymentCurrencyBlock } from '../clinic-currency'
 import { runtimeBindings, type Bindings } from '../../auth.server'
 import { audit, commit, human, insist, need, now, one, text, type Actor, type Data } from '../domain/model'
 import { managedInstall, MANAGED_LINE, seal, STRIPE_VERSION, stripeCall, unseal } from './stripe-api'
@@ -17,6 +18,7 @@ export const stripeSettings = (db: D1Database) => one(db, 'SELECT * FROM bm_stri
 
 /** Why patients cannot pay online here, or null when they can. */
 export async function paymentBlock(env: Bindings, db: D1Database) {
+  if (paymentCurrencyBlock) return paymentCurrencyBlock
   if (managedInstall(env)) return MANAGED_LINE
   if (!await stripeSettings(db)) return 'This clinic has not connected Stripe yet, so cards cannot be saved or charged online.'
   return null
@@ -24,14 +26,20 @@ export async function paymentBlock(env: Bindings, db: D1Database) {
 
 /** The connected account and its unsealed key, refusing when payment is unavailable. */
 export async function stripeReady(env: Bindings, db: D1Database) {
-  const block = await paymentBlock(env, db)
-  insist(!block, block ?? '', 409)
-  const settings = (await stripeSettings(db))!
+  insist(!managedInstall(env), MANAGED_LINE, 409)
+  const settings = await stripeSettings(db)
+  insist(settings, 'This clinic has not connected Stripe yet, so cards cannot be saved or charged online.', 409)
   return { settings, key: await unseal(env, settings.key_sealed as string) }
+}
+
+export async function stripeForCollection(env: Bindings, db: D1Database) {
+  const currency = collectionCurrency()
+  return { ...await stripeReady(env, db), currency }
 }
 
 export async function connectStripe(env: Bindings, db: D1Database, who: Actor, input: Data) {
   need(who, 'owner'); human(who)
+  collectionCurrency()
   insist(!managedInstall(env), MANAGED_LINE, 409)
   const key = text(input.secretKey, 'stripe_key', 300)
   insist(key.length >= 16 && !/\s/.test(key), 'That Stripe key is incomplete or mistyped. In the Stripe Dashboard, open Developers → API keys and copy the whole key with its copy button.')
@@ -64,7 +72,7 @@ export async function disconnectStripe(env: Bindings, db: D1Database, who: Actor
 export async function stripeView(env: Bindings, db: D1Database) {
   const s = await stripeSettings(db)
   return {
-    managed: managedInstall(env), block: await paymentBlock(env, db), publicOrigin: publicStripeOrigin(runtimeBindings(env).AUTH_ORIGIN),
+    managed: managedInstall(env), currencyBlock: paymentCurrencyBlock, block: await paymentBlock(env, db), publicOrigin: publicStripeOrigin(runtimeBindings(env).AUTH_ORIGIN),
     connected: s ? { keyHint: s.key_hint, livemode: !!s.livemode, account: s.account_name, accountId: s.account_id, country: s.country, webhook: !!s.webhook_id, connectedBy: s.connected_by, connectedAt: s.connected_at } : null,
   }
 }

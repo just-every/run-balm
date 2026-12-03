@@ -5,7 +5,7 @@ import { visibleAppointment } from '../domain/booking'
 import { audit, commit, guard, human, insist, need, now, one, rows, sha256, stmt, text, type Actor, type Data } from '../domain/model'
 import { customerFor } from './cards'
 import { recordSucceeded } from './charges'
-import { stripeReady } from './connect'
+import { stripeForCollection, stripeReady } from './connect'
 import { parseDollars, reserveCheckInCollection } from './ledger'
 import { stripeCall } from './stripe-api'
 
@@ -31,7 +31,7 @@ function checkReader(reader: Data, livemode: boolean) {
 /** Owner selects an existing reader or registers hardware at an existing Stripe location. */
 async function configure(env: Bindings, db: D1Database, who: Actor, input: Data) {
   human(who); need(who, 'owner')
-  const { settings, key } = await stripeReady(env, db), live = !!settings.livemode
+  const { settings, key } = await stripeForCollection(env, db), live = !!settings.livemode
   await commit(db, who, [guard(db, "NOT EXISTS(SELECT 1 FROM bm_terminal_payments WHERE state NOT IN ('succeeded','canceled'))")])
   let reader: Data
   if (input.readerId) reader = await stripeCall(key, 'GET', readerPath(providerId(input.readerId, 'tmr')))
@@ -82,7 +82,7 @@ async function collect(env: Bindings, db: D1Database, who: Actor, input: Data) {
   const purpose=input.purpose??'copay', collection=purpose==='copay'?null:await reserveCheckInCollection(db,visit.client_id,input)
   const amount = collection?.amount ?? parseDollars(input.amount, 'copay')
   insist(collection || client && amount === Number(client.copay_cents) && amount >= 50, 'confirm_the_current_patient_copay_at_least_50_cents', 409)
-  const { settings, key } = await stripeReady(env, db)
+  const { settings, key, currency } = await stripeForCollection(env, db)
   const config = await one(db, 'SELECT * FROM bm_terminal_reader WHERE id=1 AND account_id=? AND livemode=?', settings.account_id, settings.livemode)
   insist(config, 'configure_a_terminal_reader_in_clinic_first', 409)
   const reader = await stripeCall(key, 'GET', readerPath(config.reader_id))
@@ -112,7 +112,7 @@ async function collect(env: Bindings, db: D1Database, who: Actor, input: Data) {
     throw error
   }
   try {
-    const intent = await stripeCall(key, 'POST', '/payment_intents', { amount, currency: 'usd', customer,
+    const intent = await stripeCall(key, 'POST', '/payment_intents', { amount, currency, customer,
       allowed_payment_method_types: ['card_present'], capture_method: 'automatic', description: 'Clinic payment',
       metadata: { balm_payment: paymentId, balm_client: visit.client_id, balm_kind: collection?'charge':'copay' } }, `balm-terminal-${paymentId}`)
     await commit(db, who, [guard(db, "EXISTS(SELECT 1 FROM bm_terminal_payments WHERE payment_id=? AND state='reserved')", paymentId),

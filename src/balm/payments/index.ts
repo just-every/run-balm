@@ -1,3 +1,4 @@
+import { collectionCurrency } from '../clinic-currency'
 import { terminalCommand, terminalState } from './terminal'
 import { approveCardRefund, prepareCardRefund, reconcileCardRefund, cardRefundsFor } from './refunds'
 import { retailCommand, retailFor, retailSalesAllowed, retailTaxRules } from './retail'
@@ -50,6 +51,8 @@ async function chargeCopay(env: SmsEnv, db: D1Database, who: Actor, visit: Data)
 async function checkIn(env: SmsEnv, db: D1Database, who: Actor, input: Data) {
   need(who, 'owner', 'reception', 'practitioner'); human(who)
   insist(!manager(who)||![true,'on'].includes(input.charge as any),'location_managers_cannot_charge',403)
+  const charge = input.charge === 'on' || input.charge === true
+  if (charge) collectionCurrency()
   const visit = await visibleAppointment(db, who, input.appointmentId)
   insist(visit.status === 'booked', 'only_a_booked_visit_can_be_checked_in', 409)
   insist(!visit.checked_in_at, 'already_checked_in', 409)
@@ -59,7 +62,7 @@ async function checkIn(env: SmsEnv, db: D1Database, who: Actor, input: Data) {
     stmt(db, "UPDATE bm_appointments SET checked_in_at=?,checked_in_by=?,version=version+1 WHERE id=? AND status='booked' AND checked_in_at IS NULL", new Date().toISOString(), who.email, visit.id), guard(db, 'changes()=1'),
     audit(db, who, 'appointment.checked_in', visit.client_id as string, visit.id as string),
   ])
-  const copay = input.charge === 'on' || input.charge === true ? await chargeCopay(env, db, who, visit) : null
+  const copay = charge ? await chargeCopay(env, db, who, visit) : null
   return { appointmentId: visit.id, checkedIn: true, copay }
 }
 

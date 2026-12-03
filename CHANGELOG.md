@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 — 2026-12-03
+
+Balm accepts clinic currency in company answers and displays it on public service prices. Setup and deploy disclose that card collection supports USD. New deposits, card charges and pay links are unavailable for other currencies. Booking without online payment still works. No database migrations.
+
 ## 0.2.3 (2 Dec 2026)
 
 - **A clinic set up by an agent opens filled and bookable.** `rer setup --answers FILE` with a `company` object (name, time zone, address, services, practitioners with their sign-in email, weekly hours): on its first start Balm takes the clinic's name, zone and address, its services, its practitioners and their hours, and opens online booking at `/book`. Balm's defaults when none are given: an initial evaluation and a follow-up visit, weekdays 08:00–17:00. Setup prints what it applied and assumed. Every write is the installer's, audited, and never over what the owner set.

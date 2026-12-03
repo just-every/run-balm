@@ -1,3 +1,4 @@
+import { collectionCurrency } from '../clinic-currency'
 import { clientVisible } from '../domain/clients'
 import { audit, commit, day, guard, human, id, insist, integer, need, now, one, rows, stmt, text, type Actor, type Data } from '../domain/model'
 import { liveCard } from './cards'
@@ -30,6 +31,7 @@ export async function planCommand(db: D1Database, who: Actor, name: string, inpu
   insist(checked(input.authorized), 'record_the_patient_authorization_first')
   const recordId = id()
   if (name === 'pay.plan.create') {
+    collectionCurrency()
     const amount = integer(input.amountCents ?? parseDollars(input.amount, 'monthly_charge'), 'monthly_amount_cents', 50, 10_000_000), months = integer(input.months, 'months', 1, 60), first = day(input.firstDue, 'first_charge_date')
     const card = await liveCard(db, clientId)
     insist(card, 'save_the_patient_card_first', 409)

@@ -1,6 +1,7 @@
 // A patient's private link (/pay/<token>): their statement across visits, a way
 // to pay any balance, receipts and superbills, and the form that saves a card on
 // file. The token is shown or sent once and kept only as its hash; it lasts 30 days.
+import { collectionCurrency } from '../clinic-currency'
 import { runtimeBindings } from '../../auth.server'
 import { clientVisible } from '../domain/clients'
 import { audit, commit, human, id, insist, need, now, one, sha256, stmt, type Actor, type Data } from '../domain/model'
@@ -15,6 +16,7 @@ export const linkUrl = (env: SmsEnv, value: string) => new URL('/pay/' + value, 
 /** The desk makes a link and sends it by email or text, or opens it here for the patient. */
 export async function createLink(env: SmsEnv, db: D1Database, who: Actor, input: Data) {
   need(who, 'owner', 'reception'); human(who)
+  collectionCurrency()
   const client = await clientVisible(db, who, input.clientId)
   const purpose = input.purpose === 'card' ? 'card' : 'balance', delivery = ['email', 'text', 'shown'].includes(input.delivery) ? input.delivery : 'email'
   const balance = (await ledger(db, client.id as string)).patientBalanceCents

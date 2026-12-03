@@ -1,9 +1,10 @@
+import { collectionCurrency, paymentCurrencyBlock } from '../clinic-currency'
 import { patientCreationFence } from '../domain/hosting'
 import type { Bindings } from '../../auth.server'
 import { appointmentStatements, intakeToken, placementGuards } from '../domain/booking'
 import { audit, commit, guard, id, insist, now, one, rows, sha256, stmt, type Data } from '../domain/model'
 import { checkSelfService } from '../scheduling/self-service-policy'
-import { stripeReady } from './connect'
+import { stripeForCollection, stripeReady } from './connect'
 import { customerFor } from './cards'
 import { stripeCall } from './stripe-api'
 import { receiptPdf } from './documents'
@@ -20,7 +21,7 @@ export function bookingHoldGuard(db:D1Database,v:Data){
 }
 
 export async function reserveBooking(env:Bindings,db:D1Database,service:Data,visit:Data,input:Data,visitor:Data,writes:D1PreparedStatement[]){
- const connected=await stripeReady(env,db)
+ const connected=await stripeForCollection(env,db)
  const amount=Number(service.prepay_mode==='full'?service.price_cents:service.deposit_cents)
  insist(input.confirmPayment===true||input.confirmPayment==='on','confirm_the_booking_payment_amount')
  insist(Number(input.confirmedAmountCents)===amount&&Number(input.serviceVersion)===Number(service.version),'booking_price_changed_review_the_amount',409)
@@ -42,12 +43,13 @@ export async function reserveBooking(env:Bindings,db:D1Database,service:Data,vis
 
 /** Reserve before the provider write. Retries use the exact frozen payload and key. */
 async function startCheckout(env:Bindings,db:D1Database,b:Data,authority:D1PreparedStatement[]=[]){
+ collectionCurrency()
  const hosting=await patientCreationFence(db,env,true)
  const p=(await one(db,'SELECT * FROM bm_card_payments WHERE id=?',b.payment_id))!
  if(b.checkout_url){await commit(db,null,[...authority,hosting]);return b.checkout_url as string}
  insist(b.state==='reserved'&&(b.attempted_at||Date.parse(b.expires_at)>Date.now()),'booking_reservation_expired',409)
  insist(!b.attempted_at||Date.now()-Date.parse(b.attempted_at)<23*3600_000,'payment_outcome_needs_clinic_review',409)
- const {settings,key}=await stripeReady(env,db)
+ const {settings,key,currency}=await stripeForCollection(env,db)
  await commit(db,null,[...authority,hosting])
  // Customer creation has its own durable idempotency key. A concurrent caller uses the same customer.
  const customer=p.stripe_customer_id??await customerFor(db,key,settings.account_id as string,b.client_id)
@@ -62,7 +64,7 @@ async function startCheckout(env:Bindings,db:D1Database,b:Data,authority:D1Prepa
  const session=await stripeCall(key,'POST','/checkout/sessions',{
   mode:'payment',customer,allowed_payment_method_types:['card'],client_reference_id:p.id,
   expires_at:Math.floor(Date.parse(frozen.checkout_expires_at)/1000),
-  line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:b.amount_cents,product_data:{name:'Clinic booking payment'}}}],
+  line_items:[{quantity:1,price_data:{currency,unit_amount:b.amount_cents,product_data:{name:'Clinic booking payment'}}}],
   metadata:{balm_payment:p.id,balm_client:b.client_id},payment_intent_data:{metadata:{balm_payment:p.id,balm_client:b.client_id}},
   success_url:env.AUTH_ORIGIN+'/portal/home',cancel_url:env.AUTH_ORIGIN+'/portal/home',
  },`balm-booking-${p.id}`)
@@ -150,6 +152,7 @@ export async function bookingPaymentResponse(request:Request,env:Bindings):Promi
   if(current.state==='booked')return html('<h1>Your appointment is booked</h1><p>Your payment was confirmed once. Open your patient portal for the visit, intake and fixed payment receipt.</p><a href="/portal">Open patient portal</a>')
   if(current.state==='review')return html('<h1>Your payment needs clinic review</h1><p>Payment was received, but your appointment could not be confirmed. Contact the clinic. No refund is sent automatically.</p><a href="/portal">Open patient portal</a>')
   if(current.state==='closed'||(!b.attempted_at&&Date.parse(b.expires_at)<=Date.now()))return html('<h1>This reservation has expired</h1><p>No booking is confirmed. <a href="/book">Choose another time</a>.</p>')
+  if(paymentCurrencyBlock)return html(`<h1>Online payment is unavailable</h1><p>${h(paymentCurrencyBlock)} Contact the clinic to arrange payment.</p>`,409)
   if(request.method==='POST')return redirect(await startCheckout(env,db,current))
  }catch(e){error='Payment could not be confirmed. Keep this link and contact the clinic if needed. An uncertain payment is never charged with a new payment identity.'}
  return html(`<h1>Confirm your booking payment</h1>${error?`<p role="alert">${h(error)}</p>`:''}<p>${b.mode==='full'?'Full prepayment':'Deposit'}: <strong>${money(b.amount_cents)}</strong> toward a ${money(b.price_cents)} visit.</p><p>Your appointment is confirmed after the provider confirms payment. This reservation holds your time while Checkout is open. Closing Checkout does not confirm a visit.</p><form method="post"><button type="submit">Continue to secure payment</button></form><p><a href="${h(url.pathname)}">Check payment status</a></p>`)

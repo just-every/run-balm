@@ -1,3 +1,4 @@
+import { collectionCurrency } from '../clinic-currency'
 // @ts-ignore The pinned Base module is JavaScript without declarations.
 import { createPortability } from '@runeditrun/rer/modules/portability'
 // @ts-ignore The CLI and Worker share this JavaScript archive policy.
@@ -102,8 +103,9 @@ export async function saveService(db: D1Database, who: Actor, input: Data) {
   for(const key of people)insist(await one(db,"SELECT 1 FROM bm_staff WHERE id=? AND role='practitioner' AND active=1 AND erased_at IS NULL",key),'practitioner_not_found',404)
   for(const key of places)insist(await one(db,'SELECT 1 FROM bm_locations WHERE id=? AND active=1',key),'location_not_found',404)
   const before=integer(input.beforeBuffer===undefined?previous?.before_buffer??0:input.beforeBuffer,'before_buffer',0,120),after=integer(input.afterBuffer===undefined?previous?.after_buffer??0:input.afterBuffer,'after_buffer',0,120)
-  const prepayMode=input.prepayMode===undefined?previous?.prepay_mode??'none':String(input.prepayMode)
+  const prepayMode=input.prepayMode===undefined||input.prepayMode===''?previous?.prepay_mode??'none':String(input.prepayMode)
   insist(['none','deposit','full'].includes(prepayMode),'invalid_prepayment_mode')
+  if (input.prepayMode && prepayMode !== 'none') collectionCurrency()
   const price=integer(input.priceCents===undefined?previous?.price_cents:input.priceCents,'price_cents',0,10_000_000)
   const deposit=integer(input.depositCents===undefined?previous?.deposit_cents??0:input.depositCents,'deposit_cents',0,10_000_000)
   insist(prepayMode==='none'||(price>=50&&(prepayMode==='full'||(deposit>=50&&deposit<=price))),'deposit_must_be_between_50_cents_and_service_price')

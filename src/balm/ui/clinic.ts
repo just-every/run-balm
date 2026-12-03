@@ -1,3 +1,4 @@
+import { clinicCurrency, paymentCurrencyBlock, servicePrice } from '../clinic-currency'
 import {institutionalSettingsPanel} from './insurance-settings'
 import { readinessPanel } from './readiness'
 import { accountingPanel } from './accounting'
@@ -56,7 +57,7 @@ export function clinic(s: any, notice: any = {}) {
   const embed = panel('Booking on your website', '<p>Allow these websites to embed your public booking page. Leave the list empty to keep embedding off. Patient portal and private links cannot be embedded.</p>'
     + form('booking.embed.save', '/app/clinic', hidden('version', st.version) + textarea('origins', 'Allowed website origins (one per line)', JSON.parse(st.booking_embed_origins).join('\n'), 'rows="4" maxlength="40960" placeholder="https://www.yourclinic.com"')
       + `<p class="help">Enter up to 20 HTTPS origins with no path, query, fragment or sign-in details.${s.local ? ' On this computer, HTTP localhost and 127.0.0.1 origins are also allowed for development.' : ''}</p>`, 'Save allowed websites'))
-  const serviceList = rows(s, 'services').map(x => entry(x.name, `<p>${x.duration_minutes} min · ${money(x.price_cents)} ${x.active ? '' : status('Inactive')}<br><span class="help">Notes start from: ${h((s.clinicalTemplates ?? []).find((t:any)=>t.key===x.note_template)?.title ?? template(x.note_template)?.title ?? 'free text')}</span></p><details><summary>Edit service</summary>${form('service.save', '/app/clinic', hidden('id', x.id) + serviceFields(x,s), 'Save service')}</details>`)).join('')
+  const serviceList = rows(s, 'services').map(x => entry(x.name, `<p>${x.duration_minutes} min · ${h(servicePrice(x.price_cents))} ${x.active ? '' : status('Inactive')}<br><span class="help">Notes start from: ${h((s.clinicalTemplates ?? []).find((t:any)=>t.key===x.note_template)?.title ?? template(x.note_template)?.title ?? 'free text')}</span></p><details><summary>Edit service</summary>${form('service.save', '/app/clinic', hidden('id', x.id) + serviceFields(x,s), 'Save service')}</details>`)).join('')
   const staff = rows(s, 'staff').map(p => entry(p.name, `<p>${status(p.active ? 'Active' : 'Inactive')} ${status(p.kind ?? p.role)}<br>${h(p.email)}${p.profession ? `<br>${h(p.profession)}` : ''}${p.provider_number ? ` · provider ${h(p.provider_number)}` : ''}${p.credentials ? ` · signs as ${h(p.credentials)}` : ''}</p>${p.role === 'practitioner' ? hoursFor(s, p) : ''}`
     + (p.active && p.role === 'practitioner' ? `<p>Balance visibility: ${p.balance_visibility ? 'Granted' : 'Off'}. This shows balances for their own patients; copays, cards and payment actions stay with the desk.</p>${form('staff.balance_access', '/app/clinic', hidden('id', p.id) + hidden('enabled', p.balance_visibility ? 'false' : 'true'), p.balance_visibility ? 'Revoke balance visibility' : 'Grant balance visibility', true)}` : '')
     + `<details><summary>Edit staff member</summary>${form('staff.save', '/app/clinic', hidden('id', p.id) + hidden('version', p.version) + staffFields(p,s), 'Save staff member')}</details>`
@@ -74,12 +75,14 @@ export function clinic(s: any, notice: any = {}) {
 }
 
 function serviceFields(x?: any, s?: any) {
-  return (x ? hidden('version', x.version) : '') + field('name', 'Service name', x?.name, 'text', 'required maxlength="120" placeholder="Initial evaluation"') + `<div class="pair">${field('durationMinutes', 'Length (minutes)', x?.duration_minutes ?? 60, 'number', 'required min="5" max="480" step="5"')}${field('price', 'Price ($)', x ? dollarsField(x.price_cents) : '', 'text', 'required inputmode="decimal" maxlength="12" placeholder="95.00"')}</div>` + select('active', 'Status', [['true', 'Active'], ['false', 'Inactive']], x ? String(!!x.active) : 'true')
+  return (x ? hidden('version', x.version) : '') + field('name', 'Service name', x?.name, 'text', 'required maxlength="120" placeholder="Initial evaluation"') + `<div class="pair">${field('durationMinutes', 'Length (minutes)', x?.duration_minutes ?? 60, 'number', 'required min="5" max="480" step="5"')}${field('price', `Price (${clinicCurrency})`, x ? dollarsField(x.price_cents) : '', 'text', 'required inputmode="decimal" maxlength="12" placeholder="95.00"')}</div>` + select('active', 'Status', [['true', 'Active'], ['false', 'Inactive']], x ? String(!!x.active) : 'true')
     + templateSelect('noteTemplate', 'Notes for this service start from', x?.note_template ?? '', false, s?.clinicalTemplates)
     + select('intakeDiscipline','Intake discipline',[['','From the note template'],['pt','PT'],['ot','OT'],['slp','SLP'],['pediatric','Pediatric']],x?.intake_discipline??'','')
-    + select('prepayMode','Cash-pay online booking payment',[['none','No prepayment'],['deposit','Deposit required'],['full','Full prepayment required']],x?.prepay_mode??'none')
+    + (paymentCurrencyBlock ? (x?.prepay_mode && x.prepay_mode !== 'none'
+      ? `<p>${h(paymentCurrencyBlock)}</p>` + select('prepayMode', 'Cash-pay online booking payment', [['', 'Keep prepayment required'], ['none', 'Remove prepayment requirement']], '') : '')
+      : select('prepayMode','Cash-pay online booking payment',[['none','No prepayment'],['deposit','Deposit required'],['full','Full prepayment required']],x?.prepay_mode??'none')
     + field('depositCents','Deposit (cents)',x?.deposit_cents??0,'number','min="0" max="10000000"')
-    + '<p>Patients choosing cash payment confirm the exact amount before Checkout. Uncertain payments keep their reservation for review; Balm never invents a refund.</p>'
+    + '<p>Patients choosing cash payment confirm the exact amount before Checkout. Uncertain payments keep their reservation for review; Balm never invents a refund.</p>')
     + serviceAvailability(x,s)
     + select('selfBookEnabled', 'Patient self-booking', [['true', 'Enabled'], ['false', 'Disabled']], String(!!(x?.self_book_enabled ?? 1)))
     + field('selfBookNoticeMinutes', 'Minimum booking notice (minutes)', x?.self_book_notice_minutes ?? 120, 'number', 'required min="120" max="86400" step="1"')

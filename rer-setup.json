@@ -38,7 +38,7 @@
     {
       "name": "WORKSPACE_TIMEZONE",
       "label": "Clinic time zone",
-      "help": "The time zone the clinic books in, for example America/Chicago. Leave it empty and the owner chooses it at first sign-in. A new clinic takes it once; the owner's later edit in Clinic settings wins.",
+      "help": "The IANA time zone the clinic books in, for example America/Chicago or Australia/Brisbane. Leave it empty and the owner chooses it at first sign-in. A new clinic takes it once; the owner’s later edit in Clinic settings wins. Online card collection is available only when company.currency is USD.",
       "kind": "timezone",
       "required": false,
       "default": "",

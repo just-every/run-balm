@@ -16,7 +16,7 @@ import { paymentBlock, stripeSettings, WEBHOOK_PATH } from './connect'
 import { receiptPdf, statementPdf, superbillFacts, superbillPdf } from './documents'
 import { ledger, parseDollars, receiptNumber } from './ledger'
 import { linkFor, linkUrl } from './links'
-import { unseal, verifySignature } from './stripe-api'
+import { managedInstall, unseal, verifySignature } from './stripe-api'
 import { plain } from '../refusals'
 
 const patient = { email: 'patient link', role: 'patient' }
@@ -26,7 +26,7 @@ const failureText = (error: unknown) => { const status = Number((error as any)?.
 
 /** Bring this link's unfinished Stripe sessions up to date (the patient may have closed the tab). */
 async function syncLink(env: Bindings, db: D1Database, link: any, url: URL) {
-  if (await paymentBlock(env, db)) return
+  if (managedInstall(env) || !await stripeSettings(db)) return
   const paid = url.searchParams.get('paid'), setup = url.searchParams.get('setup')
   if (paid) await syncCheckout(env, db, paid)
   if (setup && await one(db, 'SELECT 1 FROM bm_card_setups WHERE id=? AND link_id=?', setup, link.id)) await syncCardSetup(env, db, setup)

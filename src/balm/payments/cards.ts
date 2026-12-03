@@ -4,7 +4,7 @@
 // expiry and the exact consent; the card number stays with Stripe.
 import type { Bindings } from '../../auth.server'
 import { audit, commit, guard, human, insist, need, now, one, sha256, stmt, text, type Actor, type Data } from '../domain/model'
-import { stripeReady } from './connect'
+import { stripeForCollection, stripeReady } from './connect'
 import { stripeCall } from './stripe-api'
 
 const patient = { email: 'patient link', role: 'patient' }
@@ -25,11 +25,11 @@ export async function customerFor(db: D1Database, key: string, accountId: string
 /** From the patient's link, after they checked the consent: the Stripe Checkout address to save a card. */
 export async function startCardSetup(env: Bindings, db: D1Database, link: Data, linkUrl: string, input: Data, authority: D1PreparedStatement[] = []) {
   insist(input.consent === 'on' || input.consent === true, 'tick_the_authorization_to_save_a_card')
-  const { settings, key } = await stripeReady(env, db)
+  const { settings, key, currency } = await stripeForCollection(env, db)
   const clinic = (await one(db, 'SELECT clinic_name FROM bm_settings WHERE id=1'))!.clinic_name as string, consent = consentText(clinic)
   const customer = await customerFor(db, key, settings.account_id as string, link.client_id)
   const session = await stripeCall(key, 'POST', '/checkout/sessions', {
-    mode: 'setup', customer, allowed_payment_method_types: ['card'], currency: 'usd',
+    mode: 'setup', customer, allowed_payment_method_types: ['card'], currency,
     success_url: `${linkUrl}?setup={CHECKOUT_SESSION_ID}`, cancel_url: linkUrl,
     metadata: { balm_client: link.client_id, balm_link: link.id }, setup_intent_data: { description: 'Balm card on file', metadata: { balm_client: link.client_id } },
     custom_text: { submit: { message: consent.slice(0, 1200) } },

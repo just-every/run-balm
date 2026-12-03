@@ -146,7 +146,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a3c5a6434dbf7b87624a6fddec7759e0cc87f8ba84ae905b2f3b7be322506f8e",
+      "sha256": "0251b9fca6d736d924265bcb847f97bd9550b064843bd091c8844a55fb4dc020",
       "executable": false
     },
     "composition.lock.json": {
@@ -918,7 +918,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "7b5d666576346ce0b13f8f611aebd25a99aa1c54619a4f13ac114a20f5a47170",
+      "sha256": "ca74fa9a502c81e42232064b9de57abac2948cc731f71c048eaf9fe5df54f6b4",
       "executable": false
     },
     "packaging.json": {
@@ -1518,15 +1518,15 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "f648081f3ad11cf31c6236634fe69dca6ec5084efb2c5f6f901756709bc7b9d9",
+      "sha256": "dba3f3603297dbba294d8ffc861c7c66e45fabc030f57a8e64c9cba382257490",
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "d03763cd25b696c06c09a9f6a7d3f310d928e35df40cf9df95bc04e430fc2b78",
+      "sha256": "9f6892104a18200d69d52fe8867f8e3e940df986be546d8de9fd320376f38b07",
       "executable": false
     },
     "rer-setup.json": {
-      "sha256": "93f9e68993600941209880db2debdbb30649b82f3be4cb7907b2956326986ea6",
+      "sha256": "0e8b4c0665301145a1bfbc9a5426434c639a1edcf4246f64529fc6deac700805",
       "executable": false
     },
     "RULINGS.md": {
@@ -2326,7 +2326,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "a7dfdad5bc30baf771f27b355dfde1404a9b846d20100a7b97be84a437af7c19",
+      "sha256": "2c0df036f7dfa042a6f723611908a3d5240bde79925aa3b014bb3a4a4bb5e39b",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -2338,7 +2338,7 @@
       "executable": false
     },
     "src/balm/agent-door/catalogue.ts": {
-      "sha256": "312667b37c65b364232078c76838a7e50d9bd4206e4938f4a0bcae4acde9cf20",
+      "sha256": "1720977870beedb0629b826a54c6a26624036d9cf585e9209601756c7f7f201e",
       "executable": false
     },
     "src/balm/agent-door/configuration.ts": {
@@ -2533,6 +2533,10 @@
       "sha256": "fa85e34364278003a0f6c5c2974d6a28fb633e378c19a6831926ad1f5fc1cc6f",
       "executable": false
     },
+    "src/balm/clinic-currency.ts": {
+      "sha256": "e7d00e6878927e587cd5225f672a9f08fe574b2f6be5d5b10adf8db4047efca1",
+      "executable": false
+    },
     "src/balm/codesets/archive.ts": {
       "sha256": "bcdd951d2725b3c94ae063081535a66a036a5e4b436f85890004583ea552734a",
       "executable": false
@@ -2658,7 +2662,7 @@
       "executable": false
     },
     "src/balm/domain/clinic.ts": {
-      "sha256": "5447efc5f2ded95c6eb9cef7da253e87e25f46e718c471d7d83de91eb4fc6364",
+      "sha256": "73d7d2db21134baa8b1e8bbaad8ba762aede7cd4f0a3a765c645f3b5e040d171",
       "executable": false
     },
     "src/balm/domain/disclosures.ts": {
@@ -3214,7 +3218,7 @@
       "executable": false
     },
     "src/balm/payments/booking-prepayment.ts": {
-      "sha256": "fd76e5ffdc902b36d3d93447a1ae0e38ce1fc36f3333822fba79cc0bf6771e25",
+      "sha256": "4bd761f6f377fb486502a3a1d1ddba78bdb5d2fa23ae65c406fe46f8c6726039",
       "executable": false
     },
     "src/balm/payments/card-entry.ts": {
@@ -3222,11 +3226,11 @@
       "executable": false
     },
     "src/balm/payments/cards.ts": {
-      "sha256": "12a2941a05a6de6abace2b81aa99f86bea5df241ce7b4717e7ad0649a9058903",
+      "sha256": "667816e93a4283fc85d287850fba819138b5d1254f5cd495ef3e32513302abfe",
       "executable": false
     },
     "src/balm/payments/charges.ts": {
-      "sha256": "23b1471f6d9b2c483fd22588fef39c5e16bc0f5f64867f2a2ff0f2e4c69ecb65",
+      "sha256": "e447327b31cf92ba6813161f6373fda9e4404d169ddb4ee715f7d20a65639268",
       "executable": false
     },
     "src/balm/payments/cob-collection.ts": {
@@ -3238,7 +3242,7 @@
       "executable": false
     },
     "src/balm/payments/connect.ts": {
-      "sha256": "42a9eb54e0d91bfb446d5c6fbb9eba47b1b647fb692e5bd0008765afd4bf46f8",
+      "sha256": "0166eb0af72b70eac34fd6d0c75fe97e21e7d6b29c943277b7e25fcddccb730c",
       "executable": false
     },
     "src/balm/payments/documents.ts": {
@@ -3262,11 +3266,11 @@
       "executable": false
     },
     "src/balm/payments/http.ts": {
-      "sha256": "6457f61d9139cb6f6d3f469fda654ac84be31bb62da48bf56d52782ded852e6f",
+      "sha256": "c183882f01d7365b3db749f3047491af710bc6e830188b56aa72704c65d495f7",
       "executable": false
     },
     "src/balm/payments/index.ts": {
-      "sha256": "834527f86b372aff8d226c970d083c140d35f365c96d7a8a1a6b896b4bee9977",
+      "sha256": "0e17e100212ae2b72522053f1eecb4a3cfccbef1edc8e510c2556ca89ae03523",
       "executable": false
     },
     "src/balm/payments/ledger.ts": {
@@ -3274,7 +3278,7 @@
       "executable": false
     },
     "src/balm/payments/links.ts": {
-      "sha256": "ceaf78325a04e8353cd747f2a9c785b748f97bc2d59af67e61d8a1a09f760408",
+      "sha256": "15aa72f09f2e13d43c906c723ff00e557a860e0f2ebaa81cf2fc078b7f040d7d",
       "executable": false
     },
     "src/balm/payments/notify.ts": {
@@ -3298,7 +3302,7 @@
       "executable": false
     },
     "src/balm/payments/plan-settings.ts": {
-      "sha256": "bdb9b3f4c4799bc13fcdbe63ceda0ee59d7ad5c2cd8291b79fc3c2cabb81f86b",
+      "sha256": "b511b4365f5403d76fb90c5a1abfd1458babdcbc87102a28270394268f2e3852",
       "executable": false
     },
     "src/balm/payments/plans.ts": {
@@ -3334,7 +3338,7 @@
       "executable": false
     },
     "src/balm/payments/terminal.ts": {
-      "sha256": "6d0d571b39dc3a75e635df9e1435bc6a47c67f40ed0dbeea32b74632aa400e41",
+      "sha256": "37c1c5e0b86d1d15e5468d49c931140fea1fd4f5b0cd6aa3219db05e747617c5",
       "executable": false
     },
     "src/balm/portal/auth.ts": {
@@ -3682,7 +3686,7 @@
       "executable": false
     },
     "src/balm/ui/clinic.ts": {
-      "sha256": "86362da3fda75978df6c99117eeac675bb74b17469ed4d32bf4b26ae7f29e74f",
+      "sha256": "e2d12144ffde42bb0132800f47c9198ee8676e76a7ea5d248533845e29df1dfb",
       "executable": false
     },
     "src/balm/ui/clinical-fields.ts": {
@@ -3918,7 +3922,7 @@
       "executable": false
     },
     "src/balm/ui/payments.ts": {
-      "sha256": "2294223011929e1f8d3d3c1110de918cf9a62e632cf542238ee66770899fe9d3",
+      "sha256": "52b67aa8f3f8899f05cfdee4937d1c89296c80c9eedbefae94cf0128ebe58338",
       "executable": false
     },
     "src/balm/ui/plans.ts": {
@@ -3962,7 +3966,7 @@
       "executable": false
     },
     "src/balm/ui/public.ts": {
-      "sha256": "dbf44fcda257a01c3beb3d9efdf7c37f95b18e52dc901a2e6efcaaf5d6fdf05e",
+      "sha256": "8ae8f5fa066eaa16f967e5c3458484f66230c26d861220e3c89d40387d6293a8",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -7138,7 +7142,7 @@
       "executable": false
     },
     "tests/payments.test.mjs": {
-      "sha256": "2c40b64f462dda9b38ad21d798990768e22026b17314e29fb8a8a98d4457e54d",
+      "sha256": "e6fabe12e2ac0f0b92ae0e4b54e33f46d153fdc1017a87a6a55a51d41fc0dbe5",
       "executable": false
     },
     "tests/portal-billing.mjs": {
