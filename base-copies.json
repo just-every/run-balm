@@ -3466,7 +3466,7 @@
     {
       "path": "src/modules/operator-auth",
       "originPath": "modules/operator-auth",
-      "revision": "4ce7a03ebfa19329e08c628d7b956e16458f2073",
+      "revision": "be59e85af6a7f70fe30ff6e28a7aec1b50ddad0d",
       "files": {
         "src/modules/operator-auth/accounts/adapter.mjs": "989fca51e86ecc80cb150661b6d6cb8b6a57f82a85eb408d1fa6286a8372a3aa",
         "src/modules/operator-auth/accounts/admin.mjs": "486708734615e31ec8ddb71570c2288665c38440215140e80904273e046e3dd1",

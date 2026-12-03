@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6 — 2026-12-03
+
+Pins @runeditrun/rer 0.2.186 and exposes the Worker-origin owner mail proof through operator-auth so `rer smoke` verifies deployed owner mail delivery without adding any owner step or touching patient-mail BAA holds. Refreshes `src/modules/operator-auth` to rer 0.2.186 and handles failed or off staff invitation delivery honestly by showing the owner the single-use sign-in link once instead of claiming an email was sent. No database migrations.
+
 ## 0.2.5 — 2026-12-03
 
 Balm shows the US Good Faith Estimate notice, the federal (CMS) dispute text and the scheduling coverage question only to a US clinic. A clinic whose setup answers record another country (a locale region, a currency other than USD or a time zone outside the US) books online with what its form shows, and its portal carries no US estimate notice. US clinics are unchanged. No database migrations.
