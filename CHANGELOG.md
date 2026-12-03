@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7 — 2026-12-03
+
+Balm uses the company name from setup on sign-in pages, confirmation links and sign-in emails. Installations without a company name use the product name. No database migrations.
+
 ## 0.2.6 — 2026-12-03
 
 Pins @runeditrun/rer 0.2.186 and exposes the Worker-origin owner mail proof through operator-auth so `rer smoke` verifies deployed owner mail delivery without adding any owner step or touching patient-mail BAA holds. Refreshes `src/modules/operator-auth` to rer 0.2.186 and handles failed or off staff invitation delivery honestly by showing the owner the single-use sign-in link once instead of claiming an email was sent. No database migrations.

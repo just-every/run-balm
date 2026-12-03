@@ -7,10 +7,13 @@ import { bookOnline, clinic, slots } from './clinic.mjs'
 import { hostingProfile, hostingFixture, patientMode, readinessFixture } from './readiness-fixture.mjs'
 import { authorizeTestSession } from './staff-second-step.mjs'
 
+const company = 'Northern Coast Centre for Occupational Therapy, Hand Rehabilitation and Sports Physiotherapy'
+
 test('a mail-off trial refuses email and admits its owner with a one-use rer signin grant', { timeout: 120_000 }, () => run(async h => {
   const ip = { 'cf-connecting-ip': '192.0.2.40' }
   const signin = await h.send('/signin')
   assert.equal(signin.status, 200)
+  assert.ok(signin.text.includes(company))
   assert.doesNotMatch(signin.text, /action="\/auth\/magic-link"/)
   const email = await h.send('/auth/magic-link', { email: h.auth.OWNER_EMAIL }, '', ip)
   assert.equal(email.status, 503)
@@ -23,7 +26,12 @@ test('a mail-off trial refuses email and admits its owner with a one-use rer sig
   await h.db.prepare(`INSERT INTO oa_owner_signins(id,token_hash,operator_id,operator_version,created_at,expires_at)
     SELECT ?,?,id,version,?,? FROM oa_operators WHERE email=? AND role='owner' AND status='active'`)
     .bind(randomUUID(), digest, now, now + 60_000, h.auth.OWNER_EMAIL).run()
-  assert.equal((await h.send('/auth/owner-signin?token=' + token)).status, 200)
+  const grant = await h.send('/auth/owner-signin?token=' + token)
+  assert.equal(grant.status, 200)
+  assert.ok(grant.text.includes(company))
+  const portal = await h.send('/portal')
+  assert.equal(portal.status, 200)
+  assert.ok(portal.text.includes(company))
   const entered = await h.send('/auth/owner-signin', { token }, '', ip)
   assert.equal(entered.status, 303)
   assert.ok(entered.cookie)
@@ -36,6 +44,10 @@ test('a mail-off trial refuses email and admits its owner with a one-use rer sig
   const invited = await h.cmd('staff.save', { name: 'Pat Staff', email: 'pat@clinic.example', role: 'practitioner', active: true }, entered.cookie)
   const apiInvite = await h.cmd('staff.invite', { id: invited.id }, entered.cookie)
   assert.equal(apiInvite.delivery, 'failed')
+  const inviteUrl = new URL(apiInvite.inviteUrl)
+  const invite = await h.send(inviteUrl.pathname + inviteUrl.search)
+  assert.equal(invite.status, 200)
+  assert.ok(invite.text.includes(company))
   assert.match(apiInvite.inviteUrl, /^https?:\/\/[^/]+\/auth\/confirm\?token=/)
   const formInvite = await h.form('/app/action?name=staff.invite&returnTo=%2Fapp%2Fclinic', { id: invited.id }, entered.cookie)
   assert.equal(formInvite.status, 200)
@@ -44,7 +56,8 @@ test('a mail-off trial refuses email and admits its owner with a one-use rer sig
   assert.match(formInvite.text, /Single-use sign-in link \(shown once\)/)
   assert.match(formInvite.text, /\/auth\/confirm\?token=/)
   assert.deepEqual(h.outboundRequests, [])
-}, { auth: { MAIL_PROVIDER: 'none', MAIL_FROM: '', MAIL_API_KEY: '' }, autoMfa: false }))
+}, { auth: { MAIL_PROVIDER: 'none', MAIL_FROM: '', MAIL_API_KEY: '' }, autoMfa: false,
+  branding: { businessName: company } }))
 
 const zone = 'America/Chicago'
 const localDate = t => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t))

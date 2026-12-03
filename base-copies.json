@@ -3857,7 +3857,21 @@
         "modules/operator-auth/tests/runtime.mjs",
         "modules/operator-auth/tests/vendor/axe-core/axe.min.js",
         "modules/operator-auth/tests/worker.mjs"
-      ]
+      ],
+      "adapted": {
+        "src/modules/operator-auth/branding.mjs": "be59e85af6a7f70fe30ff6e28a7aec1b50ddad0d",
+        "src/modules/operator-auth/README.md": "be59e85af6a7f70fe30ff6e28a7aec1b50ddad0d"
+      },
+      "acknowledged": {
+        "src/modules/operator-auth/branding.mjs": {
+          "sha256": "6966e7a245567963e018519be526666a1beb31cd7f5081c331534fcd60860f1c",
+          "mode": "100644"
+        },
+        "src/modules/operator-auth/README.md": {
+          "sha256": "ab2c8a6fce4ebe380e0ae7dfd3bcd7a8bec0865aafab26b0465a903a8546c569",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/owner-claim",

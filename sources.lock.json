@@ -142,11 +142,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "8d608966d312ac5e6aae9005e3fb1499288f56274b4ecc85e497fc77c4869ef5",
+      "sha256": "18b127e959257584035ca0ca0ce210de8fdbd5399b1664a5d4ca043c5cfebada",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "da493c775d9398d2fd82243ce9fffd93e03d3857f6d883c33cfdb6456e3fe7b4",
+      "sha256": "5494e0177b32b32cddd80857051b4e8e569be1f76c2f0e75750247a31a15e12e",
       "executable": false
     },
     "composition.lock.json": {
@@ -918,7 +918,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "e9859923a03effe5856bc9faf15e1066fd3394a038f6250ad900c48595f08636",
+      "sha256": "15df2481ad01ca5cdcc013792ffa1527ad4878f8e1d3898536dc1ca4cb982b2f",
       "executable": false
     },
     "packaging.json": {
@@ -1518,7 +1518,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "6d0db4e8a1c5378da965e18593b81d27f3b45b26281f03a73ac7db2d10c6a6f0",
+      "sha256": "10264545322a8b7ac6917a896042599e089580fbc0691d261a3497f83f0a2e1d",
       "executable": false
     },
     "rer-project.json": {
@@ -2326,11 +2326,11 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "cdef6f3eb102899ee2b6bc1bb9043f4ea1fe233ee362c942e08a948aeabaf22f",
+      "sha256": "3396e43ea348b25b1d39abbc56695ef5dd43f5cbc28620d58f4844a13a0f8855",
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "614d416de5ce64fce79404a821f823c132d70fb4b0b2da588c0910dcd2e89c0f",
+      "sha256": "420118a41259c21e4efbd53c1113894c474420207bc1a907818cc6759c36231e",
       "executable": false
     },
     "src/balm/agent-door/business.ts": {
@@ -3574,11 +3574,11 @@
       "executable": false
     },
     "src/balm/security/screen.ts": {
-      "sha256": "d3347e7615af4c681fd0b1447527c6f01aa6527d5d13d796df63391c140b36c0",
+      "sha256": "5cb56786a663ed52676e04f0d0564a1315c14d8179611f94f636116ee06d9632",
       "executable": false
     },
     "src/balm/security/second-step.ts": {
-      "sha256": "0b65934f5e750dab379122ed8d08a312a72ae881c7bec8869b8ce8e5ea1aab2e",
+      "sha256": "8cf6cb8a2f3f94545c97af3384493ffad6473c6c12274ecd13c21a72bf9faee3",
       "executable": false
     },
     "src/balm/setup-clinic.ts": {
@@ -3966,7 +3966,7 @@
       "executable": false
     },
     "src/balm/ui/portal.ts": {
-      "sha256": "26f7b62df27270596c71ea90902b3016d10c5585920e61c08d1b3931585043a8",
+      "sha256": "ecb1a375f83aab05e0d873ceaeb791e61f7508bae1d5e7eaf80cfe3ab28f8fbf",
       "executable": false
     },
     "src/balm/ui/public.ts": {
@@ -4026,7 +4026,7 @@
       "executable": false
     },
     "src/balm/ui/shell.ts": {
-      "sha256": "3c47fe83353a5e24b2a4a2e8ca35d396ef7f863ac0e92d1162c90a872d9d9d2a",
+      "sha256": "1d3278bee88a5780a03c620997e19a728b0edb57112edaf190efae90227ed48f",
       "executable": false
     },
     "src/balm/ui/statement-cycles.ts": {
@@ -4215,6 +4215,10 @@
     },
     "src/identity.ts": {
       "sha256": "5e6a1f593f0f426fa1423ed5b2d760b913371b57eb1bf6dacf4eca867e9879b8",
+      "executable": false
+    },
+    "src/installation-name.ts": {
+      "sha256": "47fe98a64d57047a6aee129a4f1c338a802d1b747d348970c6dbae57abb1486b",
       "executable": false
     },
     "src/mail.server.d.mts": {
@@ -6110,7 +6114,7 @@
       "executable": false
     },
     "src/modules/operator-auth/branding.mjs": {
-      "sha256": "b783f4b8268de4cc29fec3be940f937d4be4861943dc9557ca34fa7d0208243f",
+      "sha256": "6966e7a245567963e018519be526666a1beb31cd7f5081c331534fcd60860f1c",
       "executable": false
     },
     "src/modules/operator-auth/business-settings.mjs": {
@@ -6370,7 +6374,7 @@
       "executable": false
     },
     "src/modules/operator-auth/README.md": {
-      "sha256": "5fd7a71b6bc671d87d846eab871ca03c428965324260c4a5d4e5a60727465823",
+      "sha256": "ab2c8a6fce4ebe380e0ae7dfd3bcd7a8bec0865aafab26b0465a903a8546c569",
       "executable": false
     },
     "src/modules/operator-auth/rejected-response.mjs": {
@@ -7250,7 +7254,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "163c742e7b4b4040d5b04cc7189deff60e11eaaf0f3216fffb735ebe0864ea8f",
+      "sha256": "29f7c6b650c103b8854a23d577932432449b0661052968db10dd5fe0fe28f008",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {
