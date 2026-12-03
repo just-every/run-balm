@@ -168,7 +168,7 @@ Optional `config.branding` fields are independently defaulted and validated:
 
 | Field | Default | Validation |
 | --- | --- | --- |
-| `productName` | `your workspace` | At most 120 UTF-16 code units before trimming, with at least one visible letter, number, punctuation or symbol; rejects C0/C1 controls, U+2028/U+2029 and default-ignorable code points, except contextual script joiners and emoji presentation described below |
+| `productName` | `your workspace` | At most 80 UTF-16 code units before trimming, with at least one visible letter, number, punctuation or symbol; rejects C0/C1 controls, U+2028/U+2029 and default-ignorable code points, except contextual script joiners and emoji presentation described below |
 | `accentColor` | `#334155` | Exactly six hexadecimal digits after `#`. A supplied colour (setup's, `src/branding.json` `primaryColor`) colours buttons over the theme's `--rer-accent`; the theme's applies only when none is supplied |
 | `signInPath` | `/signin` | Same-origin absolute path, at most 2048 characters; no scheme, network-path reference, backslash or control characters, including encoded variants |
 | `mark` | Omitted | Same-origin root-relative image pathname, 2–2048 characters from ASCII letters, digits, `/`, `.`, `_`, `~` and `-`; no doubled slashes or `.`/`..` path segments, schemes, encodings, query strings, fragments, whitespace, quotes or angle brackets |

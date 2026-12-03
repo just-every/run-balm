@@ -142,7 +142,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "18b127e959257584035ca0ca0ce210de8fdbd5399b1664a5d4ca043c5cfebada",
+      "sha256": "8d608966d312ac5e6aae9005e3fb1499288f56274b4ecc85e497fc77c4869ef5",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -2329,8 +2329,12 @@
       "sha256": "3396e43ea348b25b1d39abbc56695ef5dd43f5cbc28620d58f4844a13a0f8855",
       "executable": false
     },
+    "src/auth-branding.ts": {
+      "sha256": "b07b33fe8ddd623232574ab21d17ea9c244a93466908b4123b82f458f61b8e42",
+      "executable": false
+    },
     "src/auth.server.ts": {
-      "sha256": "420118a41259c21e4efbd53c1113894c474420207bc1a907818cc6759c36231e",
+      "sha256": "f9dc3a3fe24ba027e60bb51d7abd124a0b4fade5c77bd0b6fe96d047e73e7801",
       "executable": false
     },
     "src/balm/agent-door/business.ts": {
@@ -6114,7 +6118,7 @@
       "executable": false
     },
     "src/modules/operator-auth/branding.mjs": {
-      "sha256": "6966e7a245567963e018519be526666a1beb31cd7f5081c331534fcd60860f1c",
+      "sha256": "b783f4b8268de4cc29fec3be940f937d4be4861943dc9557ca34fa7d0208243f",
       "executable": false
     },
     "src/modules/operator-auth/business-settings.mjs": {
@@ -6374,7 +6378,7 @@
       "executable": false
     },
     "src/modules/operator-auth/README.md": {
-      "sha256": "ab2c8a6fce4ebe380e0ae7dfd3bcd7a8bec0865aafab26b0465a903a8546c569",
+      "sha256": "5fd7a71b6bc671d87d846eab871ca03c428965324260c4a5d4e5a60727465823",
       "executable": false
     },
     "src/modules/operator-auth/rejected-response.mjs": {

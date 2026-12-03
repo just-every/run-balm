@@ -11,7 +11,7 @@ const ZWJ_AFTER_VIRAMA = new RegExp(`(?<=\\p{L}\\p{M}*[${VIRAMA}])\\u200d`, 'gu'
 
 function validProductName(name) {
   // Lone surrogates are not text; U+FFFC is a placeholder for an absent object.
-  if (typeof name !== 'string' || name.length > 120 || !name.isWellFormed()) return false;
+  if (typeof name !== 'string' || name.length > 80 || !name.isWellFormed()) return false;
   // Braille blank is a symbol by category, but cannot make a name visible.
   if (!/(?!\u2800)[\p{L}\p{N}\p{P}\p{S}]/u.test(name)) return false;
   // Inspect a copy: retain script shaping and emoji presentation in the name
