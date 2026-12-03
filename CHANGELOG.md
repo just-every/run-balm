@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5 — 2026-12-03
+
+Balm shows the US Good Faith Estimate notice, the federal (CMS) dispute text and the scheduling coverage question only to a US clinic. A clinic whose setup answers record another country (a locale region, a currency other than USD or a time zone outside the US) books online with what its form shows, and its portal carries no US estimate notice. US clinics are unchanged. No database migrations.
+
 ## 0.2.4 — 2026-12-03
 
 Balm accepts clinic currency in company answers and displays it on public service prices. Setup and deploy disclose that card collection supports USD. New deposits, card charges and pay links are unavailable for other currencies. Booking without online payment still works. No database migrations.

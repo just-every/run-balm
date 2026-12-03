@@ -1,7 +1,7 @@
 {
   "id": "balm",
   "name": "Balm",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "maturity": "first-release-local",
   "category": "clinic",
   "spine": {
@@ -253,6 +253,6 @@
       "USD"
     ],
     "taxProfiles": {},
-    "notes": "Booking and intake can use the clinic’s name, address and IANA time zone from rer setup or deploy --answers. Card collection, deposits, pay links, invoices and the ledger support USD only. Balm disables new card collection for other company currencies."
+    "notes": "Booking and intake can use the clinic’s name, address and IANA time zone from rer setup or deploy --answers. Card collection, deposits, pay links, invoices and the ledger support USD only. Balm disables new card collection for other company currencies. US-only notices (the Good Faith Estimate and the federal dispute text) and the scheduling coverage question appear only for a US clinic, decided from the locale, currency and time zone setup records."
   }
 }
