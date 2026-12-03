@@ -2537,6 +2537,10 @@
       "sha256": "e7d00e6878927e587cd5225f672a9f08fe574b2f6be5d5b10adf8db4047efca1",
       "executable": false
     },
+    "src/balm/clinic-jurisdiction.ts": {
+      "sha256": "3e9f8fac201f504e10f0c2be33c24630accd777c940d9b5062dc7d4b8dd3e130",
+      "executable": false
+    },
     "src/balm/codesets/archive.ts": {
       "sha256": "bcdd951d2725b3c94ae063081535a66a036a5e4b436f85890004583ea552734a",
       "executable": false
@@ -3258,7 +3262,7 @@
       "executable": false
     },
     "src/balm/payments/estimate-requests.ts": {
-      "sha256": "92ed0e5eafa939efc3699776989ca5e5d70f3d6086d8c3710ef45dec99f0419a",
+      "sha256": "ba7e02c0c45688bae8c17b3d93d648b04ef722303afcd63cb812d4e944f0f69c",
       "executable": false
     },
     "src/balm/payments/estimates.ts": {
@@ -3758,7 +3762,7 @@
       "executable": false
     },
     "src/balm/ui/estimates.ts": {
-      "sha256": "0d15684f66b0f8231ef4d132218dc2929bccbebc42eb22307207edf7ab96b4e2",
+      "sha256": "c762ac280c832dbb528dfbec7bafd71e4a1f00938b99f35392a931c192e77129",
       "executable": false
     },
     "src/balm/ui/finance-reconciliation.ts": {
@@ -3966,7 +3970,7 @@
       "executable": false
     },
     "src/balm/ui/public.ts": {
-      "sha256": "8ae8f5fa066eaa16f967e5c3458484f66230c26d861220e3c89d40387d6293a8",
+      "sha256": "0ef89305646a02459cabb04ec9649867f92418c55e6377d0156384f39996f554",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -7142,7 +7146,7 @@
       "executable": false
     },
     "tests/payments.test.mjs": {
-      "sha256": "e6fabe12e2ac0f0b92ae0e4b54e33f46d153fdc1017a87a6a55a51d41fc0dbe5",
+      "sha256": "06ff9e32f2a0079a203a0d07654a42f13565444e30748252d6e02b13c6a8fd59",
       "executable": false
     },
     "tests/portal-billing.mjs": {
