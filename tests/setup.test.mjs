@@ -31,6 +31,18 @@ test('a mail-off trial refuses email and admits its owner with a one-use rer sig
 
   await authorizeTestSession(h.send, entered.cookie, h.auth.OWNER_EMAIL, h.auth.SESSION_SECRET + ':memory')
   assert.equal((await h.send('/setup', undefined, entered.cookie)).status, 200)
+  assert.equal((await h.form('/setup', { confirm: 'yes' }, entered.cookie)).status, 303)
+  await h.cmd('settings.save', { clinicName: 'Mail-Off Clinic', timeZone: 'America/New_York' }, entered.cookie)
+  const invited = await h.cmd('staff.save', { name: 'Pat Staff', email: 'pat@clinic.example', role: 'practitioner', active: true }, entered.cookie)
+  const apiInvite = await h.cmd('staff.invite', { id: invited.id }, entered.cookie)
+  assert.equal(apiInvite.delivery, 'failed')
+  assert.match(apiInvite.inviteUrl, /^https?:\/\/[^/]+\/auth\/confirm\?token=/)
+  const formInvite = await h.form('/app/action?name=staff.invite&returnTo=%2Fapp%2Fclinic', { id: invited.id }, entered.cookie)
+  assert.equal(formInvite.status, 200)
+  assert.match(formInvite.text, /no email was sent/i)
+  assert.doesNotMatch(formInvite.text, /emailed a sign-in link/i)
+  assert.match(formInvite.text, /Single-use sign-in link \(shown once\)/)
+  assert.match(formInvite.text, /\/auth\/confirm\?token=/)
   assert.deepEqual(h.outboundRequests, [])
 }, { auth: { MAIL_PROVIDER: 'none', MAIL_FROM: '', MAIL_API_KEY: '' }, autoMfa: false }))
 

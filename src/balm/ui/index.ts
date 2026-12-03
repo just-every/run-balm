@@ -30,7 +30,7 @@ import { waitlist } from './waitlist'
 import { browserZoneScript, timeZoneStep } from './time-zone'
 import { intakeSignatureScript } from './intake-patient'
 
-type Notice = { breakGlass?: string; message?: string; error?: string; result?: any; invited?: string | null; ask?: Record<string, string>; builder?: { title: string; rows: any[] } }
+type Notice = { breakGlass?: string; message?: string; error?: string; result?: any; invited?: string | null; invitedDelivery?: string | null; ask?: Record<string, string>; builder?: { title: string; rows: any[] } }
 
 const digest = async (text: string) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))))
 /** `script` is one inline script the page runs, allowed by its hash alone. /fonts/fonts.css and the theme carry the tokens and fonts; the style is allowed by its hash. */
@@ -71,7 +71,7 @@ export async function renderApp(state: any, path: string, notice: Notice = {}, f
   const rehearsal = hosting?.chosenBy === 'installer' && hosting.mode === 'demo' && hosting.permitted ? `<div class="notice" role="status">Rehearsal, set by the installer: online booking takes synthetic patients only, and adding or importing patients here waits for you. <a href="/app/clinic#hosting">Choose Hosting and patient mode</a> before real patients.</div>` : ''
   const notices = rehearsal + recordQueue(state) + queue + `${notice.error ? `<div class="notice error" role="alert">${h(notice.error)}</div>` : ''}${notice.message ? `<div class="notice" role="status">${h(notice.message)}</div>` : ''}${insuranceBookingNotice(notice, path)}`
   const body = shell(state, { tabs, section, zoneUnset, top, content: notices + (current === '/app' && allowed && !zoneUnset ? recoveryStrip(state) : '') + content })
-  return documentFor(`${title} · ${branding.name}`, body, allowed || zoneUnset ? status : 403, zoneUnset ? browserZoneScript : !allowed ? '' : current === '/app' ? dragScript + ';' + copyScript : current.startsWith('/app/clients/') ? copyScript + ';' + noteDraftScript + ';' + codeSetPickerScript : current === '/app/agent' ? copyScript : current === '/app/clinic' ? browserZoneScript : '', '', '', allowed && !zoneUnset && !!file)
+  return documentFor(`${title} · ${branding.name}`, body, allowed || zoneUnset ? status : 403, zoneUnset ? browserZoneScript : !allowed ? '' : current === '/app' ? dragScript + ';' + copyScript : current.startsWith('/app/clients/') ? copyScript + ';' + noteDraftScript + ';' + codeSetPickerScript : current === '/app/agent' ? copyScript : current === '/app/clinic' ? browserZoneScript + ';' + copyScript : '', '', '', allowed && !zoneUnset && !!file)
 }
 
 export async function renderPublic(kind: 'book' | 'booking-payment' | 'consent' | 'intake' | 'offer' | 'pay' | 'plan' | 'visit' | 'messages' | 'missing' | 'local-link' | 'refused', data: any, status = 200): Promise<Response> {

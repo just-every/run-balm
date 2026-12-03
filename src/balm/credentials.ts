@@ -49,8 +49,17 @@ export async function credentialCommand(request: Request, env: Bindings, who: Ac
   if (name === 'staff.invite') {
     const staff = await env.DB.prepare('SELECT * FROM bm_staff WHERE id=? AND active=1 AND erased_at IS NULL').bind(String(input.id ?? '')).first<any>()
     insist(staff, 'activate_the_staff_member_before_inviting', 409)
-    await operatorAuth(env).invite(request, { email: staff.email, displayName: staff.name, role: 'member', returnTo: '/app' })
-    return { invited: true }
+    const outcome = await operatorAuth(env).invite(request, { email: staff.email, displayName: staff.name, role: 'member', returnTo: '/app' }) as { status: 'accepted'; delivery?: 'none' | 'failed'; inviteUrl?: string; expiresAt?: number; signInUrl?: string }
+    return {
+      invited: true,
+      staffId: staff.id,
+      name: staff.name,
+      email: staff.email,
+      delivery: outcome.delivery ?? 'sent',
+      ...(outcome.inviteUrl ? { inviteUrl: outcome.inviteUrl } : {}),
+      ...(outcome.expiresAt ? { expiresAt: outcome.expiresAt } : {}),
+      ...(outcome.signInUrl ? { signInUrl: outcome.signInUrl } : {}),
+    }
   }
   return fail('unknown_command', 404)
 }

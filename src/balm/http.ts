@@ -569,7 +569,7 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         const doc = kind === 'consents' ? await consentDocument(env.DB, who, id) : kind === 'identity' ? await identityPhoto(env.DB, who, id) : await insurancePhoto(env.DB, who, id, side)
         return new Response(doc.bytes, { headers: { ...headers, 'content-type': doc.mime, 'content-disposition': `${kind === 'consents' ? 'attachment' : 'inline'}; filename="${doc.filename}"`, 'content-security-policy': "default-src 'none'" } })
       }
-      if (pages.test(path)) return await page(env, who, path === '/app' && url.search ? returnTarget(path + url.search) : ['/app/reports','/app/insurance'].includes(path) ? path + url.search : path, path.startsWith('/app/clients/') ? { ask: Object.fromEntries(url.searchParams) } : path === '/app/clinic' && url.searchParams.has('invited') ? { invited: url.searchParams.get('invited') } : {})
+      if (pages.test(path)) return await page(env, who, path === '/app' && url.search ? returnTarget(path + url.search) : ['/app/reports','/app/insurance'].includes(path) ? path + url.search : path, path.startsWith('/app/clients/') ? { ask: Object.fromEntries(url.searchParams) } : path === '/app/clinic' && url.searchParams.has('invited') ? { invited: url.searchParams.get('invited'), invitedDelivery: url.searchParams.get('delivery') } : {})
       if (path === '/api/balm/access-refusals' || path === '/api/balm/access-refusals.csv') {
         human(who);insist(who.role==='owner','only_the_owner_reads_access_refusals',403)
         const found=(await env.DB.prepare("SELECT sequence,at,actor_email,actor_role,action,detail FROM bm_audit WHERE action='access.refused' ORDER BY sequence DESC LIMIT 500").all()).results
@@ -700,7 +700,12 @@ export async function balmResponse(request: Request, original: Bindings): Promis
         // once (an import review or journal, a new key, a booking's intake link) render directly.
         if (!['insurance.eligibility.cohort.preview', 'retention.preview', 'retention.retail.preview', 'movein.preview', 'movein.prepare', 'movein.cutover', 'movein.journal', 'movein.apply', 'movein.undo', 'import.preview', 'import.journal', 'agent.create', 'integration.hook.create', 'calendar.feed.create', 'appointment.book', 'series.preview', 'series.book', 'pay.link.create', 'message.link', 'message.send', 'plan.send', 'plan.resend', 'consent.request', 'scribe.check', 'insurance.batch.submit', 'insurance.eligibility.submit', 'insurance.denial.appeal', 'codes.update', 'codes.update.continue', 'codes.cpt.import', 'codes.search', 'codes.synonym.save'].includes(name)) {
           // An invitation says who it went to, and how, once the page reloads.
-          if (name === 'staff.invite') return redirect(`/app/clinic?invited=${encodeURIComponent(String(input.id ?? ''))}`)
+          if (name === 'staff.invite') {
+            const invite = result as { delivery?: string; inviteUrl?: string }
+            if (invite?.delivery === 'failed') return await page(env, who, '/app/clinic', { result: { kind: 'staff.invite', ...invite } })
+            const delivery = invite?.delivery === 'none' ? '&delivery=none' : ''
+            return redirect(`/app/clinic?invited=${encodeURIComponent(String(input.id ?? ''))}${delivery}`)
+          }
           const offered = (result as any)?.waitlist?.people
           return redirect(offered && back.startsWith('/app?') ? `${back}&offered=${offered}` : offered && back === '/app' ? `/app?offered=${offered}` : back)
         }
