@@ -705,16 +705,21 @@ test('PAY-003: deposit and full booking payments reserve slots, confirm exact ce
  try{const {bookingPrepaymentJourney}=await import('./booking-prepayment-journey.mjs');const {viewportProof}=await import('./viewport-proof.mjs');await bookingPrepaymentJourney(h,stripe,{screen:async(name,path,selector,cookie)=>viewportProof(h,[{name,path,selector,cookie,openSelector:name==='booking-settings'?'details:has([name=prepayMode]) > summary:text-is("Edit service")':undefined,interact:async({page,width})=>{if(width===1440&&name==='booking-amount')assert.equal(await page.locator('[name=confirmedAmountCents]').inputValue(),'3000')}}])})}finally{await h.close()}
 })
 
-test('an AUD clinic can book visits but cannot enable or collect USD prepayment', () => run(async h => {
+// Setup assumes locale en-US when none is given; the Brisbane time zone and AUD still make it an Australian clinic.
+test('an Australian clinic books without US estimate rules and cannot enable or collect USD prepayment', () => run(async h => {
   await h.finishSetup()
   const { service, practitioners: [practitioner] } = await clinic(h)
   const [first, second] = await slots(h, service.id, practitioner.id)
   assert.ok(first && second)
   await h.cmd('pay.stripe.connect', { secretKey: 'synthetic-stripe-test-key' }, h.owner, 409)
   await h.cmd('service.save', { id: service.id, prepayMode: 'full' }, h.owner, 409)
+  const form = await h.send('/book?' + new URLSearchParams({ serviceId: service.id, practitionerId: practitioner.id, start: first }))
+  assert.match(form.text, /name="firstName"/)
+  assert.doesNotMatch(form.text, /Good Faith|No Surprises|federal|name="coverageChoice"|name="deliveryMethod"/)
   const booked = await bookOnline(h, service.id, practitioner.id, first)
   assert.equal(booked.status, 303)
   assert.match(booked.location, /^\/intake\//)
+  assert.equal(await h.db.prepare('SELECT 1 FROM bm_estimate_requests').first(), null)
 
   // An existing installation may already require prepayment from before it supplied its currency.
   await h.db.prepare("UPDATE bm_services SET prepay_mode='full' WHERE id=?").bind(service.id).run()
@@ -729,7 +734,7 @@ test('an AUD clinic can book visits but cannot enable or collect USD prepayment'
   assert.equal(await h.db.prepare("SELECT 1 FROM bm_clients WHERE email='different-patient@client.example'").first(), null)
   assert.equal(await h.db.prepare('SELECT 1 FROM bm_booking_payments').first(), null)
   assert.ok(!h.outboundRequests.some(request => request.origin === 'https://api.stripe.com'))
-}, { branding: { currency: 'AUD' } }))
+}, { branding: { currency: 'AUD', locale: 'en-US', timeZone: 'Australia/Brisbane' } }))
 
 test('PAY-008: named staff sales require finite owner grants, revoke immediately and preserve lifecycle authority',()=>run(async h=>{
  const {retailStaffJourney}=await import('./retail-staff-journey.mjs')
