@@ -18,6 +18,13 @@ try {
  assert.equal((await h.send('/api/rer/business-settings',{settings})).status,200)
  const c=createProtocol({fetch:(url,init)=>h.mf.dispatchFetch(url,init),origin,surface:JSON.parse(await readFile('agent-surface.json','utf8')),signer:{issuer,installationId,kid,privateKey:pair.privateKey},person:{email,sub,cookie:h.owner},business,consent:randomUUID(),points:[],agentId:randomUUID(),seq:0,revision:0,listed:new Map()})
  await c.adopt(heldPolicy())
+ const anonymous = await h.send('/mcp', {jsonrpc:'2.0', id:1, method:'tools/list', params:{}})
+ assert.equal(anonymous.status,401)
+ assert.equal(anonymous.headers.get('www-authenticate'),`Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`)
+ const listed = await c.mcp('tools/list')
+ assert.equal(listed.status,200)
+ assert.deepEqual(listed.result.tools.map(tool=>tool.name).sort(),c.surface.tools.map(tool=>tool.name).sort())
+ report(`POST /mcp tools/list: HTTP ${anonymous.status} signed out, HTTP ${listed.status} with a scoped Business token, ${listed.result.tools.length} declared tools`)
  const complete=async args=>{
   const pending=await c.tool('balm.clinic.update',args)
   assert.equal(pending.decision.disposition,'approval')

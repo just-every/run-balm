@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { build } from 'esbuild'
 import { run } from './harness.mjs'
 import { bookOnline, clinic, slots } from './clinic.mjs'
 import { hostingProfile, hostingFixture, patientMode, readinessFixture } from './readiness-fixture.mjs'
@@ -309,3 +312,135 @@ test('HIPAA-005: hosting qualification fences patient creation, incomplete R2 co
  await h.cmd('client.save',{...patient,lastName:'Blocked'},renewed,409)
  assert.deepEqual(await before(),now)
 }, {patientMode:false,readiness:false,auth:{BALM_HOSTING_PROFILE:JSON.stringify(hostingProfile)}}))
+
+async function firstRunHook() {
+  const { outputFiles } = await build({ entryPoints: ['src/balm/first-run.ts'], bundle: true, write: false, format: 'esm', platform: 'node' })
+  return (await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))).applyFirstRun
+}
+
+test('company setup carries only supported offer and practitioner fields into the tracked source', async () => {
+  const { adapter } = await import('../scripts/installer/local.mjs')
+  const root = await mkdtemp(join(tmpdir(), 'balm-company-prepare-'))
+  try {
+    const source = join(root, 'src')
+    await mkdir(source)
+    await writeFile(join(source, 'branding.json'), JSON.stringify({ name: 'Balm', locale: 'en-US' }))
+    const content = {
+      name: 'Synthetic Clinic',
+      offers: [{ name: 'Evaluation', minutes: 45, price: 95, discipline: 'ot', internalReference: 'private offer annotation' }],
+      people: [{ name: 'Taylor Reed', email: 'taylor@clinic.example', role: 'OT', hours: { mon: ['09:00-12:00'] }, internalReference: 'private staff annotation' }],
+    }
+    const path = join(source, 'first-run.json')
+    await writeFile(path, JSON.stringify({ content }))
+    await adapter.hooks.prepare({ root, input: { APP_NAME: content.name, PRIMARY_COLOR: '#356c60' }, store: { async step() {} } })
+    const saved = JSON.parse(await readFile(path, 'utf8')).content
+    const [{ internalReference: offerNote, ...offer }] = content.offers
+    const [{ internalReference: staffNote, ...person }] = content.people
+    assert.deepEqual(saved, { name: content.name, offers: [offer], people: [person] })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('company first run refuses fractional-cent fees without partially applying the setup', () => run(async h => {
+  const applyFirstRun = await firstRunHook()
+  const content = {
+    name: 'Synthetic Clinic', timeZone: zone, currency: 'USD',
+    offers: [{ name: 'Exact fee', minutes: 45, price: 95.29 }, { name: 'Entrusted fee', minutes: 45, price: 1.005 }],
+  }
+  await assert.rejects(applyFirstRun({ DB: h.db }, content), /enter_the_price_in_dollars/)
+  assert.equal((await h.db.prepare('SELECT clinic_name FROM bm_settings WHERE id=1').first()).clinic_name, 'My clinic')
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM bm_services').first()).n, 0)
+  assert.equal((await h.db.prepare("SELECT count(*) n FROM bm_audit WHERE action LIKE 'first_run.%'").first()).n, 0)
+}, { unclaimed: true }))
+
+test('company first run cannot populate a previously claimed clinic with an empty catalog', () => run(async h => {
+  const applyFirstRun = await firstRunHook()
+  const before = await h.state()
+  await applyFirstRun({ DB: h.db }, {
+    name: 'Another Installation', timeZone: zone, currency: 'USD',
+    people: [{ name: 'Outside Practitioner', email: 'outside@clinic.example', role: 'PT' }],
+    offers: [{ name: 'Outside Evaluation', minutes: 45, price: 95, discipline: 'pt' }],
+    hours: { mon: ['09:00-17:00'] },
+  })
+  const after = await h.state()
+  assert.deepEqual(after.settings, before.settings)
+  assert.deepEqual(after.staff, before.staff)
+  assert.deepEqual(after.services, before.services)
+  assert.deepEqual(after.hours, before.hours)
+}, { readiness: false, codeSets: false }))
+
+test('company first run records the offered and imported counts when a catalog entry is omitted', () => run(async h => {
+  const applyFirstRun = await firstRunHook()
+  await applyFirstRun({ DB: h.db }, {
+    currency: 'CAD',
+    people: [{ name: 'Desk Staff', email: 'desk@clinic.example', role: 'Receptionist' }],
+    offers: [{ name: 'Evaluation', minutes: 45, price: 95 }],
+  })
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM bm_services').first()).n, 0)
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM bm_staff').first()).n, 0)
+  const report = await h.db.prepare("SELECT detail FROM bm_audit WHERE action='first_run.omissions'").first()
+  assert.equal(report?.detail, 'Added 0 of 1 supplied practitioners and 0 of 1 supplied services')
+}, { unclaimed: true }))
+
+test('company first run fills empty clinic configuration once and preserves owner edits', async () => {
+  const applyFirstRun = await firstRunHook()
+  const content = {
+    name: 'Synthetic Creek Therapy', address: '100 Example Lane', timeZone: zone, currency: 'USD',
+    people: [
+      { name: 'Jordan Clinic', email: 'owner@clinic.example', role: 'Physical therapist' },
+      { name: 'Avery Desk', email: 'desk@clinic.example', role: 'Receptionist' },
+      { name: 'Casey Therapist', role: 'Occupational therapist' },
+    ],
+    hours: { mon: ['09:00-12:00', '13:00-17:00'], wed: 'closed' },
+    offers: [
+      { name: 'Evaluation', minutes: 45, price: 125.29, discipline: 'pt' },
+      { name: 'Unpriced service', minutes: 45 },
+    ],
+  }
+  const beforeBootstrap = db => Promise.all([applyFirstRun({ DB: db }, content), applyFirstRun({ DB: db }, content)])
+  await run(async h => {
+    await h.finishSetup()
+    const initial = await h.state()
+    assert.equal(initial.settings.address, content.address)
+    assert.equal(initial.settings.time_zone, zone)
+    assert.deepEqual(initial.staff.map(p => [p.name, p.discipline]), [['Jordan Clinic', 'pt']])
+    assert.deepEqual(initial.services.map(s => [s.name, s.price_cents]), [['Evaluation', 12529]])
+    assert.deepEqual(JSON.parse(initial.services[0].practitioner_ids), [initial.staff[0].id])
+    assert.deepEqual(initial.hours.map(w => [w.weekday, w.start_minute, w.end_minute]), [[1, 540, 720], [1, 780, 1020]])
+    assert.equal(initial.settings.clinic_name, content.name)
+    assert.equal((await h.send('/app/clinic', undefined, h.owner)).status, 200)
+    const [{ id: serviceId }] = initial.services
+    const [{ id: practitionerId }] = initial.staff
+    const [start] = await slots(h, serviceId, practitionerId)
+    assert.ok(start, 'the supplied hours yield a public appointment time')
+    const detailsPath = '/book?' + new URLSearchParams({ serviceId, practitionerId, start })
+    assert.doesNotMatch((await h.send(detailsPath)).text, /name="dateOfBirth"/)
+    assert.equal((await bookOnline(h, serviceId, practitionerId, start)).status, 409)
+    assert.equal((await h.db.prepare('SELECT count(*) n FROM bm_clients').first()).n, 0)
+    await h.cmd('hosting.mode', { mode: 'demo', reason: 'Synthetic booking exercise', attest: true })
+    assert.match((await h.send(detailsPath)).text, /name="dateOfBirth"/)
+    const booking = await bookOnline(h, serviceId, practitionerId, start)
+    assert.equal(booking.status, 303)
+    assert.ok(booking.location?.startsWith('/intake/'))
+    assert.equal((await h.send(booking.location)).status, 200)
+    const [appointment] = (await h.state()).appointments
+    assert.deepEqual([appointment.service_id, appointment.practitioner_id, appointment.start_at], [serviceId, practitionerId, start])
+    assert.equal((await h.db.prepare("SELECT COUNT(*) AS n FROM oa_operators WHERE role<>'owner'").first()).n, 0)
+
+    await h.cmd('settings.save', { clinicName: 'Owner’s Clinic', timeZone: 'America/Denver', address: 'Updated address', bookingOpen: false, confirmTimeZone: true })
+    await h.cmd('hours.save', { practitionerId: initial.staff[0].id, hours: [] })
+    await h.cmd('service.save', { id: initial.services[0].id, priceCents: 13500 })
+    await applyFirstRun({ DB: h.db }, { ...content, name: 'Changed installation input', offers: [{ name: 'New offer', minutes: 30, price: 50 }] })
+    const edited = await h.state()
+    assert.equal(edited.settings.clinic_name, 'Owner’s Clinic')
+    assert.equal(edited.settings.address, 'Updated address')
+    assert.equal(edited.settings.time_zone, 'America/Denver')
+    assert.equal(edited.settings.booking_open, 0)
+    assert.deepEqual(edited.hours, [])
+    assert.deepEqual(edited.services.map(s => [s.name, s.price_cents]), [['Evaluation', 13500]])
+    const audit = await h.db.prepare("SELECT action, actor_role FROM bm_audit WHERE action LIKE 'first_run.%' ORDER BY sequence").all()
+    assert.deepEqual(audit.results.map(r => [r.action, r.actor_role]), ['settings', 'practitioners', 'hours', 'services', 'omissions'].map(action => ['first_run.' + action, 'installer']))
+    assert.deepEqual(h.outboundRequests, [])
+  }, { beforeBootstrap, patientMode: false, readiness: false, codeSets: false, auth: { MAIL_PROVIDER: 'development' } })
+})

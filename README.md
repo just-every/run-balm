@@ -25,32 +25,33 @@ To use your own email as the owner, run `npx -y @runeditrun/rer setup just-every
 
 ## Set it up for a clinic
 
-An agent setting Balm up for a clinic gives `rer setup` what it already knows from the clinic's website and the proposal, as `company` in the private answers file, and runs `rer setup --answers FILE --non-interactive` (then `rer deploy` to host it):
+Run `rer setup --answers FILE --non-interactive` with a private answers file (mode 0600). Keep the owner's sign-in email explicit and supply the clinic's service lengths, US dollar fees and weekly hours. Setup saves the supplied company details in `src/branding.json` and `src/first-run.json` on the company branch. Keep patient records and internal notes out of the company answers.
 
 ```json
 {
   "OWNER_EMAIL": "owner@clinic.example",
-  "BALM_INSTALL_PATIENT_MODE": "demo",
   "company": {
-    "name": "Thistlewood Physical Therapy", "timeZone": "America/Denver", "address": "Bozeman, Montana",
-    "website": "https://thistlewood.example",
-    "offers": [{ "name": "Initial evaluation", "minutes": 60, "price": 150 }],
-    "people": [{ "name": "Marit Halvorsrud", "email": "owner@clinic.example", "role": "Physical therapist" }],
-    "hours": { "mon": "08:00-17:00", "tue": "08:00-17:00", "wed": "closed", "thu": "08:00-17:00", "fri": "08:00-12:00" }
+    "name": "Example Therapy",
+    "timeZone": "America/Denver",
+    "address": "Bozeman, MT",
+    "currency": "USD",
+    "offers": [{ "name": "Initial evaluation", "minutes": 60, "price": 150, "discipline": "pt" }],
+    "people": [{ "name": "Taylor Reed", "email": "owner@clinic.example", "role": "Physical therapist" }],
+    "hours": { "mon": "08:00-17:00", "wed": ["08:00-12:00", "13:00-17:00"], "fri": "08:00-12:00" }
   }
 }
 ```
 
-Setup prints what it applied and each default it assumed (Balm's defaults: an initial evaluation and a follow-up visit, weekdays 08:00 to 17:00); tell the owner those in one line. On its first start Balm takes the clinic's name, time zone and address, its services (a price shows once given), its practitioners with their weekly hours (each needs the email they will sign in with; one without is left out) and opens online booking at `/book`. The owner's own edits under **Clinic** always win.
+On a fresh installation, setup fills untouched clinic details and empty practitioner and service lists before the owner claims it. Practitioner rows need an email and an explicit PT, OT or speech therapist role. Per-person `hours` replace shared hours for that person. Unlisted days are closed. An offer needs a duration of 5–480 minutes and a USD fee in whole cents, including zero for an explicitly free visit. Optionally set `discipline` to `pt`, `ot` or `slp` to limit a service to matching practitioners. Leave it out for services any practitioner can provide. Setup reports the supplied inputs and shared defaults. Balm’s installer audit records how many supplied practitioners and services were added. Review the resulting details in **Clinic** before sharing `/book`.
 
 Without `company`, two setup answers name the clinic the same way: `BUSINESS_NAME`, its name on `/book`, patient email and invoices (empty uses `APP_NAME`), and `WORKSPACE_TIMEZONE`, the zone it books in, for example `America/Chicago` (empty leaves it to the owner's first sign-in); `company.name` and `company.timeZone` fill them. A new clinic takes them once, while its name and zone are still untouched; the owner's later edit under **Clinic** wins.
 
-Two first-run steps stay the owner's alone; an agent never does them for him:
+Two first-run steps belong to the owner:
 
-1. **Hosting and patient mode**, under **Clinic**. Until the owner chooses, Balm takes no new patients (online booking answers 409). **Demo** admits synthetic patients only and is the mode until his hosting and BAA records are entered; **Real** needs those records. An installer may start a rehearsal at install with `BALM_INSTALL_PATIENT_MODE=demo` ([agent guide](AGENTS.md)).
-2. **His own authenticator**, at his first sign-in. Balm has no email-only reset.
+1. **Hosting and patient mode**, under **Clinic**. Balm accepts real bookings after the owner records the hosting and BAA evidence and chooses **Real**. Set `BALM_INSTALL_PATIENT_MODE` to `demo` in the answers file to rehearse booking and intake with synthetic patients on a new installation. See the [agent guide](AGENTS.md).
+2. **Set up an authenticator** at first sign-in. Balm has no email-only reset.
 
-`rer demo` lifts the patient fence so the Cedar Grove demo books straight away; its `/book` says so. A deployed Balm still waits for step 1.
+The Cedar Grove preview from `rer demo` uses its own patient mode and data.
 
 ## Your first week
 

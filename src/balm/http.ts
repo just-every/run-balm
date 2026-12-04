@@ -3,7 +3,7 @@ import { applySetupClinic } from './setup-clinic'
 import { continuityCommand, continuityFor } from './cases/continuity'
 import { inboxCommand, inboxFor } from './cases/inbox'
 import { saveClient } from './domain/clients'
-import { hostingCommand, installerRehearsal } from './domain/hosting'
+import { hostingCommand, installerRehearsal, patientCreationSql } from './domain/hosting'
 import { previewRetailDestruction, destroyRetailRecords } from './retention/retail'
 import { prepareLetter, editLetter, deliverLetter, lettersFor, previewLetter } from './charting/letters'
 import { readinessCommand, readinessState } from './domain/readiness'
@@ -359,7 +359,10 @@ async function publicResponse(request: Request, env: Bindings, path: string): Pr
     const params = Object.fromEntries(url.searchParams)
     const clinic = await env.DB.prepare('SELECT clinic_name,time_zone,booking_open,booking_embed_origins FROM bm_settings WHERE id=1').first<any>()
     const rooms=(await env.DB.prepare('SELECT r.id,r.name,l.name AS location,l.time_zone FROM bm_rooms r JOIN bm_room_locations x ON x.room_id=r.id JOIN bm_locations l ON l.id=x.location_id WHERE r.active=1 AND l.active=1 ORDER BY l.name,r.name').all()).results
-    const options = { rooms, clinic, demo: env.RER_DEMO === '1', rehearsal: await installerRehearsal(env), embedOrigins: JSON.parse(clinic?.booking_embed_origins ?? '[]'), services: (await env.DB.prepare('SELECT id,name,duration_minutes,price_cents FROM bm_services WHERE active=1 AND self_book_enabled=1 ORDER BY name').all()).results,
+    const rehearsal = await installerRehearsal(env)
+    const mode = patientCreationSql(env, true)
+    const acceptingBookings = !!await env.DB.prepare('SELECT 1 WHERE ' + mode.sql).bind(...mode.params).first()
+    const options = { rooms, clinic, acceptingBookings, demo: env.RER_DEMO === '1', rehearsal, embedOrigins: JSON.parse(clinic?.booking_embed_origins ?? '[]'), services: (await env.DB.prepare('SELECT id,name,duration_minutes,price_cents FROM bm_services WHERE active=1 AND self_book_enabled=1 ORDER BY name').all()).results,
       practitioners: (await env.DB.prepare("SELECT id,name,profession FROM bm_staff WHERE role='practitioner' AND active=1 AND erased_at IS NULL ORDER BY name").all()).results }
     if (request.method === 'POST') {
       let input: Record<string, unknown> = {}

@@ -1,8 +1,8 @@
 {
-  "opens": "online booking at /book",
+  "opens": "the clinic's booking page at /book",
   "takes": {
-    "offers": { "label": "services", "default": [{ "name": "Initial evaluation", "minutes": 60 }, { "name": "Follow-up visit", "minutes": 45 }] },
-    "people": { "label": "practitioners" },
-    "hours": { "label": "weekly hours", "default": { "mon": "08:00-17:00", "tue": "08:00-17:00", "wed": "08:00-17:00", "thu": "08:00-17:00", "fri": "08:00-17:00" } }
+    "offers": { "label": "service details" },
+    "people": { "label": "practitioner details" },
+    "hours": { "label": "weekly hours" }
   }
 }

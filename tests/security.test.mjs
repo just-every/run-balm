@@ -5,6 +5,11 @@ import { harness } from './harness.mjs'
 import { fakeProviders } from './fakes/stripe.mjs'
 import { assertPrivateStorage, edgeAddress, effects, portalToken, publicRequest, securityClinic, untilLimited } from './security-clinic.mjs'
 import { portalLogin } from './portal-billing.mjs'
+import configurationDoorJourney from './agent-configuration-journey.mjs'
+
+test('the MCP agent door challenges anonymous callers and lists the declared tools for an admitted agent', { timeout: 120_000 }, async t => {
+  await configurationDoorJourney(message => t.diagnostic(message))
+})
 
 test('SEC-002: booking origin and atomic pending cap refuse without writes; intake is hashed, private and one use', { timeout: 120_000 }, async () => {
   const h = await harness()

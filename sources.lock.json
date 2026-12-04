@@ -1482,7 +1482,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "137a59a283e036e2e140faa10caec97f009a2a91b08ed875c4a10d917d43d660",
+      "sha256": "54ec141f63027aef4686b69c9ca8837d77846c36a5ca0cb26c647e5a7d28a6f8",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -2282,7 +2282,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "7237e7c7b946617ee8a001a6ee4655a67204c89e6de397edb4b6dfc0f41335d4",
+      "sha256": "90705804c89456198a47b37e2e1a5c6f04a5f2ead6f2f29699fb5653c93c7104",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -2670,7 +2670,7 @@
       "executable": false
     },
     "src/balm/domain/clinic.ts": {
-      "sha256": "73d7d2db21134baa8b1e8bbaad8ba762aede7cd4f0a3a765c645f3b5e040d171",
+      "sha256": "4d48c38c9396899514939be54d98852c66ce8ecca5ffc40403095b3e9aa118a9",
       "executable": false
     },
     "src/balm/domain/disclosures.ts": {
@@ -2770,7 +2770,7 @@
       "executable": false
     },
     "src/balm/first-run.ts": {
-      "sha256": "e2b2dde5f1870697339db4899b2b48efad065e269774598074891af95bdefea8",
+      "sha256": "923dc0005bed138852eb769f01f29ec9de9a4ff87deb2faaf4036b946bcd3846",
       "executable": false
     },
     "src/balm/followups/goals.ts": {
@@ -2790,7 +2790,7 @@
       "executable": false
     },
     "src/balm/http.ts": {
-      "sha256": "018cd2bc389886cf00786cb75f215fca72f49b940abe3a09daf29b7e91d05738",
+      "sha256": "96bc9c88b509c2d5e408ede6a4d4c0ae4efeb568e344f2290967be8e219ff6de",
       "executable": false
     },
     "src/balm/identity-settings.ts": {
@@ -3974,7 +3974,7 @@
       "executable": false
     },
     "src/balm/ui/public.ts": {
-      "sha256": "0ef89305646a02459cabb04ec9649867f92418c55e6377d0156384f39996f554",
+      "sha256": "bc8f90d89f4d3cf76fb8ebc4f42528261cfc32eec5f0759e9f26b5d5067dcbd0",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -4206,7 +4206,7 @@
       "executable": false
     },
     "src/first-run.json": {
-      "sha256": "edb3c5abd536afdecce100a64b88ebe72496dfa664985e575d0d75676c8022fd",
+      "sha256": "1a8f4a55e50ccb7a48eadfc728e4c7fffcb4dae2a96f7de3745d9f30202c54ec",
       "executable": false
     },
     "src/foundation/runtime/icon-head.ts": {
@@ -6726,7 +6726,7 @@
       "executable": false
     },
     "tests/agent-configuration-journey.mjs": {
-      "sha256": "4cbf9a80e4b905fe95368e1e4709730ea3a62ed4144a426014dd6f72e39a88a9",
+      "sha256": "d9bfc2b382d179599933f608563b38961919f55edd1246fa6f61a757b2d2948f",
       "executable": false
     },
     "tests/agent-door-browser.mjs": {
@@ -7106,7 +7106,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "a36060f6d21ae2b4ce0902ae7cbd8a460b500ca5171cea257ac6fd09eefcc41a",
+      "sha256": "959e0346782b5b373a3f1754341bbf9d45dcb48114d1ca6c8fa9cb8badeb76ee",
       "executable": false
     },
     "tests/inbox-journey.mjs": {
@@ -7242,7 +7242,7 @@
       "executable": false
     },
     "tests/security.test.mjs": {
-      "sha256": "41b041e72f9a4ae849435251625694fca912103f94dc709ffddd548ed0e6c6d7",
+      "sha256": "c841a9de4e2a6504eba79c4fa99de5f806751d3b9b61c9bcdd6351358178fbed",
       "executable": false
     },
     "tests/self-service-browser.mjs": {
@@ -7258,7 +7258,7 @@
       "executable": false
     },
     "tests/setup.test.mjs": {
-      "sha256": "29f7c6b650c103b8854a23d577932432449b0661052968db10dd5fe0fe28f008",
+      "sha256": "f9cfb32e5c5a24f9e4bfe8d18686f63f8720d0ab856abe21232dd2b479d298fa",
       "executable": false
     },
     "tests/sms-quiet-journey.mjs": {
