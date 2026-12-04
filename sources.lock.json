@@ -7242,7 +7242,7 @@
       "executable": false
     },
     "tests/security.test.mjs": {
-      "sha256": "c841a9de4e2a6504eba79c4fa99de5f806751d3b9b61c9bcdd6351358178fbed",
+      "sha256": "41b041e72f9a4ae849435251625694fca912103f94dc709ffddd548ed0e6c6d7",
       "executable": false
     },
     "tests/self-service-browser.mjs": {
