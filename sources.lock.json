@@ -186,7 +186,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "146c7ebf8966013f1167cdd7f11b3f0b6cbb48e658481cb5d6c6a8e3a03f563c",
+      "sha256": "c0f3f5726155e88005eb69176826eb95f5434f697efda5b7c0dbc21ffbeab708",
       "executable": false
     },
     "docs/backup.md": {
@@ -1538,7 +1538,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "de8ad1e99bab2b4580178d19ff57e195da1a9e06f8861aa9b64d93038c323ef2",
+      "sha256": "38de04e740bbf2bb79b982fa373c18aaf2c0cd0dce56c67bf822b57bd5f4e864",
       "executable": false
     },
     "scripts/backups/drill.mjs": {
