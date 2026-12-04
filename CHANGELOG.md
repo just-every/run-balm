@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.8 — 2026-12-04
+
+Fresh clinic setup uses the supplied company name, address, time zone, services, practitioners and weekly hours. Balm preserves owner edits and opens the patient details form when the clinic’s patient mode permits booking. This patch pins rer 0.2.190, refreshes the shared agent door and runs backup restore drills through the normal rer queue.
+
+**Migrations since v0.2.7**
+
+None.
+
 ## 0.2.7 — 2026-12-03
 
 Balm uses the company name from setup on sign-in pages, confirmation links and sign-in emails. Installations without a company name use the product name. No database migrations.

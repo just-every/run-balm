@@ -1,10 +1,10 @@
 {
-  "version": "0.2.7",
-  "previousVersion": "0.2.6",
-  "date": "2026-12-03",
-  "publicReleaseNotes": "Balm uses the company name from setup on sign-in pages, confirmation links and sign-in emails. Installations without a company name use the product name. No database migrations.",
+  "version": "0.2.8",
+  "previousVersion": "0.2.7",
+  "date": "2026-12-04",
+  "publicReleaseNotes": "Fresh clinic setup uses the supplied company name, address, time zone, services, practitioners and weekly hours. Balm preserves owner edits and opens the patient details form when the clinic’s patient mode permits booking. This patch pins rer 0.2.190, refreshes the shared agent door and runs backup restore drills through the normal rer queue. There are no database migrations since v0.2.7.",
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve company branding and first-run settings when updating. Install the pinned dependencies, redeploy the existing Worker and run rer smoke --company-name with the configured company name. No database migrations."
+  "agentUpdateInstructions": "Preserve the existing clinic data, company branding and first-run answers. Install the pinned dependencies and keep the existing Worker and database. Verify owner sign-in, the booking catalog and scoped MCP discovery after updating."
 }
