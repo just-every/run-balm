@@ -1542,7 +1542,7 @@
       "executable": false
     },
     "scripts/backups/drill.mjs": {
-      "sha256": "70dc4bea050bfc83d74c0628df23906eaa09cba156b8c316d39fca13add886e0",
+      "sha256": "93bb7af50d1fbe456ec0d64aa4b86ff091af113551e212cd4ab834099d30f11c",
       "executable": false
     },
     "scripts/backups/keygen.mjs": {
