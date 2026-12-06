@@ -2,7 +2,7 @@
   "version": "0.2.8",
   "previousVersion": "0.2.7",
   "date": "2026-12-06",
-  "publicReleaseNotes": "Balm’s local development preview keeps clinic setup files private while preserving online booking and public branding. Pins @runeditrun/rer 0.2.206.",
+  "publicReleaseNotes": "Balm’s local development preview keeps clinic setup files private while preserving online booking and public branding. Pins @runeditrun/rer 0.2.208.",
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
