@@ -1,10 +1,10 @@
 {
-  "version": "0.2.7",
-  "previousVersion": "0.2.6",
-  "date": "2026-12-03",
-  "publicReleaseNotes": "Balm uses the company name from setup on sign-in pages, confirmation links and sign-in emails. Installations without a company name use the product name. No database migrations.",
+  "version": "0.2.8",
+  "previousVersion": "0.2.7",
+  "date": "2026-12-06",
+  "publicReleaseNotes": "Balm’s local development preview keeps clinic setup files private while preserving online booking and public branding. Pins @runeditrun/rer 0.2.206.",
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve company branding and first-run settings when updating. Install the pinned dependencies, redeploy the existing Worker and run rer smoke --company-name with the configured company name. No database migrations."
+  "agentUpdateInstructions": "Preserve the installation’s company settings and database. Install the pinned dependencies, then restart any running local development preview."
 }
