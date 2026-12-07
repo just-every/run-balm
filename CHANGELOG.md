@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9 — 2026-12-08
+
+A payer note release expires exactly seven days after the approval time recorded by the clinic.
+
 ## 0.2.8 — 2026-12-06
 
 Balm’s local development preview keeps clinic setup files private while preserving online booking and public branding. Pins @runeditrun/rer 0.2.208.
