@@ -7277,12 +7277,16 @@
       "sha256": "bca378db8ce29f891106493be4cf853818da9fa49739956963242a423314b0c0",
       "executable": false
     },
+    "tests/owner-proof/diagnostics.py": {
+      "sha256": "b0231faf101dabec3fa02a12475543cf2466cd0a6145cff909614af0b07a18b8",
+      "executable": false
+    },
     "tests/owner-proof/measure.patch": {
       "sha256": "0cce1dc3c923e5906fd3344cbc3e0875eb56e4db1347da71d8cd20d0b13b3f4a",
       "executable": false
     },
     "tests/owner-proof/modules.mjs": {
-      "sha256": "e46b594fa87be462ce6f013942e85abd5757f4557826e213ee776b407023c8b6",
+      "sha256": "73249a853a4f510e30133706bdcf57e3b2757ee311117f5c800e0f728d9db4ec",
       "executable": false
     },
     "tests/owner-proof/pair.mjs": {
@@ -7298,7 +7302,7 @@
       "executable": false
     },
     "tests/owner-proof/run.sh": {
-      "sha256": "cfa80b5e9c287a965a23085c832c7c009dfa4da1c1b61967d9166e34d37b2665",
+      "sha256": "56187201cc7a022faba90a2ee2ed532cc474a9cab7e3cf5d494153071b238b57",
       "executable": false
     },
     "tests/owner-proof/trace.mjs": {
