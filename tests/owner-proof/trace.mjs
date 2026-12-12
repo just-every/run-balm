@@ -2,7 +2,7 @@
 // Count destinations at entry, never infer safety from the return code.
 import { isIP } from 'node:net'
 
-export function measure(text) {
+export function measure(text, threads = new Map()) {
   const pending = new Map()
   const totals = {calls:0, v4:0, v6:0, foreign:0, unread:0, missingReturn:0, foreignTids:[]}
   for (const line of text.trim().split('\n').filter(Boolean)) {
@@ -27,6 +27,7 @@ export function measure(text) {
     if (addresses.length !== families.length || (!families.length &&
         !/sa_family=AF_(UNIX|NETLINK|UNSPEC)\b|msg_name=NULL|, NULL, 0\b|sendmmsg\(\d+, \[\],/.test(line))) totals.unread++
     for (const [, v4, v6] of addresses) {
+      threads.set(tid, (threads.get(tid) ?? 0) + 1)
       if (v4 && isIP(v4) === 4 && v4.startsWith('127.')) totals.v4++
       else if (v6 && isIP(v6) === 6 && (v6 === '::1' || v6.startsWith('::ffff:127.'))) totals.v6++
       else { totals.foreign++; totals.foreignTids.push(tid) }

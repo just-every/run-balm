@@ -7,6 +7,7 @@ import sys
 import time
 
 images = {}
+network = set()
 proc = Path('/proc')
 home = os.environ['PLAYWRIGHT_BROWSERS_PATH'] + '/'
 with subprocess.Popen(['node', 'tests/runtime.mjs', '--owned-clean-start']) as command:
@@ -17,6 +18,8 @@ with subprocess.Popen(['node', 'tests/runtime.mjs', '--owned-clean-start']) as c
                     target = os.readlink(file)
                     if not target.startswith(home):
                         continue
+                    if target.endswith('/WPENetworkProcess'):
+                        network.update(t.name for t in (file.parent / 'task').iterdir())
                     key = file.stat().st_ino
                     if key not in images:
                         with file.open('rb') as stream:
@@ -25,4 +28,5 @@ with subprocess.Popen(['node', 'tests/runtime.mjs', '--owned-clean-start']) as c
                 except (FileNotFoundError, ProcessLookupError, PermissionError):
                     continue
             time.sleep(.1)
+        print('Network threads', *sorted(network), file=log)
     sys.exit(command.returncode)

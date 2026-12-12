@@ -7298,7 +7298,7 @@
       "executable": false
     },
     "tests/owner-proof/results.mjs": {
-      "sha256": "8d12300711f2c755e86dc2f5d98f076fee492ff22e30dd0aa75d1db905ff44c4",
+      "sha256": "c9f7f74e04d04450a73e21aea2f87ddb57285e879cd258e806c3d4fcd263587c",
       "executable": false
     },
     "tests/owner-proof/run.sh": {
@@ -7306,11 +7306,11 @@
       "executable": false
     },
     "tests/owner-proof/trace.mjs": {
-      "sha256": "8503ba7bcf5b079fd8ed2d6b01f4a8729683dfebc765b4797962cd202140fd2b",
+      "sha256": "bfb1ae7b08ffa9ef7221776d845728a58d52669c2b8b7023eeb3b4b3c77dfa9e",
       "executable": false
     },
     "tests/owner-proof/watch.py": {
-      "sha256": "390c4fec9979abc332abc6033b1f080a83100b5d5f01f87c25351f865aeae4e2",
+      "sha256": "6da9f2dd848407b5b9dbb6e050a874b4cbe1aef6cb128b9cea25ab3740440726",
       "executable": false
     },
     "tests/payer-estimate-journey.mjs": {
