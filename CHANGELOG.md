@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.10 — 2026-12-12
+
+Balm uses @runeditrun/rer 0.2.245 to check local owner sign-in over loopback. Staff still need their authenticator. Business can verify the active clinic owner and revoke one agent’s access while other agents keep working.
+
+When upgrading from 0.2.8, back up the clinic and apply migrations 0145 through 0148 in order. Preserve the database, settings and migration history. Keep unexpired access denials during recovery. Installer grants and mailbox verification stay with the original installation.
+
 ## 0.2.9 — 2026-12-12
 
 Business can verify the clinic’s active owner and revoke one agent’s access while other agents keep working. Staff sign-in and authenticator requirements stay in place.

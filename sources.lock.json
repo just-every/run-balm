@@ -142,11 +142,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "7bccf7bd74c61368d59e7ad401abf8bc280898c8943142d51cdf1977052959d7",
+      "sha256": "6ac62386094ace29978349b0e375c055d5c3f491442768d7dec1ac1bd00cb182",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "252f1e2221249f4a644c532b90386658d7393483c7a28bd2e7a36ed92604da5e",
+      "sha256": "2ca6c7110cc2a04285ede033c3ac0ce93787b2f7a901557a9acadb55a967f4db",
       "executable": false
     },
     "composition.lock.json": {
@@ -934,7 +934,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "c42c4d96b1065b14e22c0c44303cae93a100e6defa8760817ba13d0a6d20af42",
+      "sha256": "cc6d840598692f83b85bbd2c3782f7065e88dd8cff9b789999ad41b44bc7d20b",
       "executable": false
     },
     "packaging.json": {
@@ -942,7 +942,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "2f7b831609b368f5ced1f27e2aac9da26e8f05cfa8f71dcf6921ddd970973536",
+      "sha256": "33c97e28a0afe58b6a63b11944b6afe43bb7acbab7dcb6863d85b0b08f516911",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1534,7 +1534,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "29896fe9d3ddc283c32a74eb0c5710d8f290658eb2c09f010cbcb82a71c1fc2b",
+      "sha256": "2a1b9da1afa619b363b0376a691686b99164a4f540a925101286602bcdd0be95",
       "executable": false
     },
     "rer-project.json": {
@@ -2342,7 +2342,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "23a960372f85f1e9912a48bf29a260961054ff3d586f3811d99cb45b300b1d64",
+      "sha256": "862a4c396d09bb15513a83fa81de995519c740db398c62b799607164f69ad95e",
       "executable": false
     },
     "src/auth-branding.ts": {
@@ -6242,7 +6242,7 @@
       "executable": false
     },
     "src/modules/operator-auth/dev-gate-script.mjs": {
-      "sha256": "2cefa49df99a8cce920ce1b585c6c6ff50c3ebd83019d4def131aea888a79e7a",
+      "sha256": "9bc63203567a420e3d3754cfc043aa0f9d7976e6acbb52ef27084980a7ddf247",
       "executable": false
     },
     "src/modules/operator-auth/dev-gate.mjs": {

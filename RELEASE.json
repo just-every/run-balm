@@ -1,8 +1,8 @@
 {
-  "version": "0.2.9",
+  "version": "0.2.10",
   "previousVersion": "0.2.8",
   "date": "2026-12-12",
-  "publicReleaseNotes": "Business can verify the clinic’s active owner and revoke one agent’s access while other agents keep working. Staff sign-in and authenticator requirements stay in place.",
+  "publicReleaseNotes": "Balm uses @runeditrun/rer 0.2.245 to check local owner sign-in over loopback. Staff still need their authenticator. Business can verify the active clinic owner and revoke one agent’s access while other agents keep working.",
   "extensionPointChanges": [],
   "migrations": [
     "0145_owner_mailboxes.sql",
@@ -11,5 +11,5 @@
     "0148_agent_access_revocations.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the current database, settings and migration history. Apply all listed migrations in order. Keep outstanding agent access denials through expiry during recovery."
+  "agentUpdateInstructions": "When upgrading from 0.2.8, back up the clinic and apply migrations 0145 through 0148 in order. Preserve the database, settings and migration history. Keep unexpired access denials during recovery. Installer grants and mailbox verification stay with the original installation."
 }
