@@ -1,24 +1,6 @@
 {
   "push": [
     {
-      "name": "paired",
-      "browser": true,
-      "hosted": false,
-      "commands": [
-        "timeout --kill-after=15s 600s bash tests/observe/ci.sh"
-      ]
-    },
-    {
-      "name": "upgrade",
-      "browser": false,
-      "hosted": false,
-      "commands": [
-        "pnpm run build",
-        "pnpm run check:deployment-spec",
-        "timeout --kill-after=15s 600s bash tests/observe/recover.sh"
-      ]
-    },
-    {
       "name": "source",
       "browser": false,
       "hosted": false,

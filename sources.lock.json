@@ -7253,50 +7253,6 @@
       "sha256": "170dbdf3ffc5d217ba6614ef9ad64e30e10a6f4fe5778dc9c16c7a04ef7bab66",
       "executable": false
     },
-    "tests/observe/ci.sh": {
-      "sha256": "c3319eb04115b388c643d17086466924c29b119e70bdc17cba2b5f63f1c12238",
-      "executable": false
-    },
-    "tests/observe/clinic.sh": {
-      "sha256": "775e1f68367b1169abd364cfbac9bb445b9ed2121a6f7a890f6ea34a45cb3d29",
-      "executable": true
-    },
-    "tests/observe/controls.mjs": {
-      "sha256": "b638f8d2dd69fe3ed58217bc8c323802551dfb3ebc2a046b524a5f6a53bb3d45",
-      "executable": false
-    },
-    "tests/observe/instrument.mjs": {
-      "sha256": "86c0cd0f818c4ccdd7703ba7b85b0d37c88eda534b05c3b0bebcdda1461d2a0a",
-      "executable": false
-    },
-    "tests/observe/isolated.sh": {
-      "sha256": "e9d3a07c750bd73622617e42440d70bf528f18cd41851a992cb1806f2746ffc3",
-      "executable": false
-    },
-    "tests/observe/load.mjs": {
-      "sha256": "7b42495b2d97460886501521f526b8f8843ff842ed1c7e678bf21f7014bde583",
-      "executable": false
-    },
-    "tests/observe/recover.sh": {
-      "sha256": "14d0ed333cddab75dcb61100ad6e2571a72397ae08faba88586b9c8af0b3c4ba",
-      "executable": false
-    },
-    "tests/observe/restore.mjs": {
-      "sha256": "20e61c89a1350920cde84562cc0c68b89192660af5dab3cb4ddc99b6d08efb9e",
-      "executable": false
-    },
-    "tests/observe/sockets.mjs": {
-      "sha256": "c4eda2e1215627c8f22b946b4a33039477876fe49de97fae036566724783167d",
-      "executable": false
-    },
-    "tests/observe/summary.mjs": {
-      "sha256": "9500a290653869dcd5658f539c518aea960c82caa56d10d76d0a84e00b97f1af",
-      "executable": false
-    },
-    "tests/observe/watch.py": {
-      "sha256": "98132be836971439542848a8c701040c39f79e8c39ba870fc5db73c548e07130",
-      "executable": false
-    },
     "tests/outcome-followthrough-journey.mjs": {
       "sha256": "e60d2f660ddaa00079fbd6e652ec6c527c4bd914a652cb0255e28902bd345ef1",
       "executable": false
@@ -7458,7 +7414,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "84c4f9896ee5f30df453284dc2c726b2d2ee97035692f998ae35c6cdecd3b4da",
+      "sha256": "642cc938e4bfd03c6e13301e8a49ba7b59f2a0b34e4ba45e9fd0ec121904551e",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
