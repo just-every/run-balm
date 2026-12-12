@@ -7265,6 +7265,50 @@
       "sha256": "e81aa1f07965f9f97bc6a86a4ce36e37ab2690a93f5faa64a37906ddf263e12e",
       "executable": false
     },
+    "tests/owner-proof/ci.sh": {
+      "sha256": "27e71ba6d52f2564883a231ada0fa4e00b20751c21037c455c03ee7dc78c01c0",
+      "executable": false
+    },
+    "tests/owner-proof/clinic.sh": {
+      "sha256": "c5f7a5d258b54036257e9c020e5e1a5a1f4f03008b357c1b532f701a0853dc72",
+      "executable": true
+    },
+    "tests/owner-proof/controls.mjs": {
+      "sha256": "bca378db8ce29f891106493be4cf853818da9fa49739956963242a423314b0c0",
+      "executable": false
+    },
+    "tests/owner-proof/measure.patch": {
+      "sha256": "0cce1dc3c923e5906fd3344cbc3e0875eb56e4db1347da71d8cd20d0b13b3f4a",
+      "executable": false
+    },
+    "tests/owner-proof/modules.mjs": {
+      "sha256": "e46b594fa87be462ce6f013942e85abd5757f4557826e213ee776b407023c8b6",
+      "executable": false
+    },
+    "tests/owner-proof/pair.mjs": {
+      "sha256": "d07424d9df9e0d9c413967b5ed19c574f3c0c5e745de28c0a85f5de5870c69f6",
+      "executable": false
+    },
+    "tests/owner-proof/prepare.sh": {
+      "sha256": "eb435b4c5f4a727f6028c634f9bcc2b5d283a71457b4d6893932bc5aededebb7",
+      "executable": false
+    },
+    "tests/owner-proof/results.mjs": {
+      "sha256": "8d12300711f2c755e86dc2f5d98f076fee492ff22e30dd0aa75d1db905ff44c4",
+      "executable": false
+    },
+    "tests/owner-proof/run.sh": {
+      "sha256": "cfa80b5e9c287a965a23085c832c7c009dfa4da1c1b61967d9166e34d37b2665",
+      "executable": false
+    },
+    "tests/owner-proof/trace.mjs": {
+      "sha256": "8503ba7bcf5b079fd8ed2d6b01f4a8729683dfebc765b4797962cd202140fd2b",
+      "executable": false
+    },
+    "tests/owner-proof/watch.py": {
+      "sha256": "390c4fec9979abc332abc6033b1f080a83100b5d5f01f87c25351f865aeae4e2",
+      "executable": false
+    },
     "tests/payer-estimate-journey.mjs": {
       "sha256": "d82069a9b236d938acfabb2fe12fc4970616dd918dd2a2de52cdd66546ffa1ce",
       "executable": false
@@ -7414,7 +7458,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "642cc938e4bfd03c6e13301e8a49ba7b59f2a0b34e4ba45e9fd0ec121904551e",
+      "sha256": "3a9d48e01420bd43c558cd9e8c85a60d3427a6347272f8fc41caaf1306a6d2d8",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

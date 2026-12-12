@@ -1,6 +1,14 @@
 {
   "push": [
     {
+      "name": "owner-network",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "timeout --kill-after=15s 600s bash tests/owner-proof/ci.sh"
+      ]
+    },
+    {
       "name": "source",
       "browser": false,
       "hosted": false,
