@@ -6,6 +6,7 @@ import { safeReturnTo, normalizeEmail, emailDomain } from '../policy.mjs';
 import { requireOrigin, requireLoopback, readCookie, sessionCookie } from '../http.mjs';
 import { devAdmitted } from '../dev-admission.mjs';
 import { emailAllowed, isActiveOperator } from './roles.mjs';
+import { verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 
 export function oaSessions({ config, store, clock }) {
   const hash = (purpose, token) => hashToken(config.SESSION_SECRET, purpose, token);
@@ -56,12 +57,12 @@ export function createOaAccounts({ config, store, clock, sessions, rolePolicy })
     },
     async issueSession({ person, principal, returnTo }) {
       const session = await sessions.newSession('oidc');
-      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock() });
+      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedPrincipalMailbox(config, person, principal, clock) });
       return record ? sessions.completed(session, record, returnTo) : null;
     },
     async bindAndIssueSession({ person, principal, returnTo }) {
       const session = await sessions.newSession('oidc');
-      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, associated: principal.associatedEmail !== undefined, establish: true, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock() });
+      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, associated: principal.associatedEmail !== undefined, establish: true, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedPrincipalMailbox(config, person, principal, clock) });
       return record ? sessions.completed(session, record, returnTo) : null;
     },
     async acceptInvitation({ person, principal, returnTo }) {

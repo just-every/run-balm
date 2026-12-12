@@ -10,7 +10,9 @@ import { securityHeaders, requireLoopback } from './http.mjs';
 import { safeReturnTo } from './policy.mjs';
 import { readInput, readParameters } from './input.mjs';
 import { OWNER_SIGNIN_PATH } from './owner-signin-grant.mjs';
-import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from './mail-proof.mjs';
+import { OWNER_KEY_PATH, OWNER_KEY_SIGNIN_PATH } from './owner-key.mjs';
+import { MAIL_PROOF_PATH } from './mail-proof.mjs';
+import { mailProofRoute } from './mail-proof-route.mjs';
 const ONE_CLICK_REFUSED = 'This sign-in link did not open here. Open the link from the app itself, or run ~/.local/bin/rer dev --as followed by the email address from the project folder.' + ' ' + terminalHelp;
 function json(value, status = 200) { return Response.json(value, { status, headers: securityHeaders() }); }
 function seeOther(location, cookie) { return new Response(null, { status: 303, headers: { ...securityHeaders(), ...(cookie ? { 'Set-Cookie': cookie } : {}), Location: location } }); }
@@ -35,17 +37,12 @@ export function createAuthHandler(auth) {
       const providerResponse = await oidc?.(request);
       if (providerResponse) return providerResponse;
       if (!path.startsWith('/auth/')) return null;
-      if (path === MAIL_PROOF_PATH) {
-        if (!auth.ownerMailProof || url.search) return json({ error: 'not_found' }, 404);
-        if (request.method === 'HEAD') return new Response(null, { headers: { ...securityHeaders(), 'rer-mail-proof': MAIL_PROOF_PROTOCOL,
-          'rer-mail-proof-availability': auth.ownerMailProof.availability } });
-        if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-        return json(await auth.ownerMailProof.send(request, await readInput(request)));
-      }
+      if (path === MAIL_PROOF_PATH) return await mailProofRoute(request, url, auth.ownerMailProof);
       if (path === '/auth/one-click' && auth.oneClick) {
         const value = await auth.oneClick.enter(request, readParameters(url.searchParams));
         return seeOther(value.returnTo, value.cookie);
       }
+      if (path === OWNER_KEY_PATH || path === OWNER_KEY_SIGNIN_PATH) return auth.ownerKey ? await auth.ownerKey(request) : json({ error: 'not_found' }, 404);
       if (path.startsWith('/auth/oidc/')) return json({ error: 'not_found' }, 404);
       if (path === '/auth/review-session') requireLoopback(request);
       if (path === '/auth/confirm' && ['GET', 'HEAD'].includes(request.method)) {
@@ -83,7 +80,7 @@ export function createAuthHandler(auth) {
           : request.method === 'HEAD' ? new Response(null, { headers: { ...securityHeaders(), 'content-type': 'application/json' } }) : json(value);
       }
       if (path === '/auth/providers' && request.method === 'GET') return json(await auth.listProviders(request));
-      const posts = new Set(['/auth/bootstrap', '/auth/magic-link', '/auth/confirm', '/auth/signout', '/auth/invite', '/auth/invite/cancel', '/auth/review-session',
+      const posts = new Set(['/auth/bootstrap', '/auth/owner-magic-link', '/auth/magic-link', '/auth/confirm', '/auth/signout', '/auth/invite', '/auth/invite/cancel', '/auth/review-session',
         '/auth/policy/approve', '/auth/policy/revoke', '/auth/operator/status', '/auth/operator/role', '/auth/session/revoke', '/auth/step-up', '/auth/domain-rules', '/auth/providers/unlink', '/auth/providers/relink', '/auth/settings/identity', '/auth/settings/business', '/auth/setup-complete', OWNER_SIGNIN_PATH, '/auth/email', '/auth/display-name']);
       if (!posts.has(path)) return json({ error: 'not_found' }, 404);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -108,6 +105,8 @@ export function createAuthHandler(auth) {
         }
         case '/auth/setup-complete': return json(await auth.completeLocalSetup(request));
         case '/auth/bootstrap': { const value = await auth.bootstrap(request, input); return seeOther(value.returnTo, value.cookie); }
+        case '/auth/owner-magic-link':
+          return auth.requestOwnerMagicLink ? json(await auth.requestOwnerMagicLink(request, input), 202) : json({ error: 'not_found' }, 404);
         case '/auth/magic-link': {
           const result = await auth.requestMagicLink(request, input);
           const people = await auth.oneClick?.people(request);

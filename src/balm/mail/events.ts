@@ -1,5 +1,4 @@
 import type { Bindings } from '../../auth.server'
-// @ts-expect-error The pinned Base mail module ships JavaScript without declarations.
 import { createDeliveryEventIntake, createD1EventStore } from '../../modules/mail/index.mjs'
 import { mailNamespace, mailTenant } from './dispatch'
 

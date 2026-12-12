@@ -3,7 +3,7 @@ import { AuthError, deny } from '../../errors.mjs';
 import { opaqueToken, validToken } from '../../crypto.mjs';
 import { safeReturnTo, normalizeEmail } from '../../policy.mjs';
 import { requirePost, requireOrigin } from '../../http.mjs';
-import { isActiveOperator } from '../../accounts/roles.mjs';
+import { emailAllowed, isActiveOperator } from '../../accounts/roles.mjs';
 import { isLocalCli } from '../../local-cli.mjs';
 import { linkMessage, linkUrl } from './message.mjs';
 import { completionHook } from '../after-confirm.mjs';
@@ -13,7 +13,7 @@ export const STEP_UP_SECONDS = 600;
 
 // Persistence owns the atomic authority check, proof consumption and session
 // issuance. It never receives a raw email token; only its keyed digest.
-export function createEmailLinkLifecycle({ config: input, clock = Date.now, mailSender, clientIp, hash, persistence, hooks = {}, afterConfirm }) {
+export function createEmailLinkLifecycle({ config: input, clock = Date.now, mailSender, clientIp, hash, persistence, hooks = {}, afterConfirm, deferred, waitUntil }) {
   const config = configure(input);
   const required = ['limits', 'token', 'revokeLink', 'authorizedLink', 'consumeLink', 'byEmail', 'authenticate', 'requiredProvider', 'stepUpPreview', 'stepUpChallenge', 'consumeStepUp', 'revokeStepUp', 'steppedUp'];
   if (!persistence || required.some(k => typeof persistence[k] !== 'function') || typeof hash !== 'function' || typeof clientIp !== 'function') throw new AuthError('invalid_proof_persistence', 503);
@@ -86,27 +86,53 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if (!await store.steppedUp(actor, clock() - STEP_UP_SECONDS * 1000, clock())) deny('step_up_required', 403);
   }
   const authenticate = request => store.authenticate(request);
+  async function deferredProof(digest) {
+    const proof = await deferred?.preview(digest, clock());
+    if (proof && emailAllowed(proof.email, config.allowList) && !await store.requiredProvider(proof.email)) return proof;
+    return null;
+  }
+  async function issueMagicLink(request, { email: raw, returnTo }, ownerOnly) {
+    requirePost(request, config);
+    const email = normalizeEmail(raw);
+    await limit(request, email, 'magic');
+    // Configuration failure is uniform for all addresses; unknown addresses
+    // otherwise have the same successful public response as admitted ones.
+    if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
+    if (ownerOnly) {
+      if (!waitUntil || !store.ownerToken) deny('mail_unavailable', 503);
+      waitUntil((async () => {
+        const operator = await store.owner?.();
+        if (operator?.email === email && (operator.owner || operator.role === 'owner')) await issueForOperator(request, operator, email, returnTo, undefined, true);
+      })().catch(() => unsent({ reason: 'owner_delivery_failed' })));
+      return { status: 'accepted' };
+    }
+    // A domain rule is said for the whole domain, whoever asks.
+    const required = await store.requiredProvider(email);
+    const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
+    const operator = await store.byEmail(email);
+    if (!operator && deferred && !required && emailAllowed(email, config.allowList)) {
+      const token = await newToken('magic', safeReturnTo(returnTo));
+      if (await deferred.issue({ email, hash: token.hash, expiresAt: token.expiresAt, returnTo: token.returnTo, now: clock() })) {
+        await sendLink(email, token, () => deferred.revoke(token.hash));
+      }
+      return accepted;
+    }
+    await issueForOperator(request, operator, email, returnTo, required, false);
+    return accepted;
+  }
+  async function issueForOperator(request, operator, email, returnTo, required, ownerOnly) {
+    if (!isActiveOperator(operator, config.allowList)) return;
+    if (required && !operator.owner && operator.role !== 'owner') return;
+    if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return;
+    const token = await newToken('magic', safeReturnTo(returnTo));
+    const { token: _secret, ...record } = token;
+    const persist = ownerOnly ? store.ownerToken : store.token;
+    if (await persist.call(store, { ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
+  }
   return {
     limit, newToken, sendLink, requireFreshProof,
-    async requestMagicLink(request, { email: raw, returnTo }) {
-      requirePost(request, config);
-      const email = normalizeEmail(raw);
-      await limit(request, email, 'magic');
-      // Configuration failure is uniform for all addresses; unknown addresses
-      // otherwise have the same successful public response as admitted ones.
-      if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
-      // A domain rule is said for the whole domain, whoever asks.
-      const required = await store.requiredProvider(email);
-      const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
-      const operator = await store.byEmail(email);
-      if (!isActiveOperator(operator, config.allowList)) return accepted;
-      if (required && !operator.owner && operator.role !== 'owner') return accepted;
-      if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return accepted;
-      const token = await newToken('magic', safeReturnTo(returnTo));
-      const { token: _secret, ...record } = token;
-      if (await store.token({ ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
-      return accepted;
-    },
+    requestMagicLink: (request, input) => issueMagicLink(request, input, false),
+    requestOwnerMagicLink: (request, input) => issueMagicLink(request, input, true),
     async previewLink(request, token) {
       requireOrigin(request, config);
       if (!['GET', 'HEAD'].includes(request.method)) deny('method_not_allowed', 405);
@@ -114,6 +140,8 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
       const digest = await hash('link', token);
       const result = await store.authorizedLink(request, digest);
       if (result) return { kind: result.link.kind, expiresInMinutes: Math.max(1, Math.ceil((result.link.expiresAt - clock()) / 60000)) };
+      const deferredLink = await deferredProof(digest);
+      if (deferredLink) return { kind: 'magic', expiresInMinutes: Math.max(1, Math.ceil((deferredLink.expiresAt - clock()) / 60000)) };
       const challenge = await store.stepUpPreview(digest, clock());
       return challenge ? { kind: 'step_up', expiresInMinutes: Math.max(1, Math.ceil((challenge.expiresAt - clock()) / 60000)) } : null;
     },
@@ -123,14 +151,16 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
       if (!validToken(token)) deny('invalid_or_expired', 400);
       const digest = await hash('link', token);
       const approval = await store.authorizedLink(request, digest);
-      if (!approval) {
+      const pending = !approval && await deferredProof(digest);
+      if (!approval && !pending) {
         // A step-up link completes only in the session that asked for it.
         const actor = await authenticate(request);
         const proof = actor && await store.consumeStepUp(digest, actor, clock());
         if (!proof) deny('invalid_or_expired', 400);
         return { stepUp: proof.action, returnTo: safeReturnTo(proof.returnTo) };
       }
-      const completed = await store.consumeLink({ request, digest, approval, now: clock() });
+      const completed = pending ? await deferred.consume(digest, pending.email, clock())
+        : await store.consumeLink({ request, digest, approval, now: clock() });
       if (!completed) deny('invalid_or_expired', 400);
       const result = await complete(request, { ...completed, returnTo: safeReturnTo(completed.returnTo) }, 'email');
       return { ...result, returnTo: safeReturnTo(result.returnTo) };

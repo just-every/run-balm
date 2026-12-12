@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9 — 2026-12-12
+
+Business can verify the clinic’s active owner and revoke one agent’s access while other agents keep working. Staff sign-in and authenticator requirements stay in place.
+
+Apply migrations 0145 through 0148 in order. Restoring a backup keeps unexpired access denials. Installer grants and proof of mailbox ownership stay with the original installation.
+
 ## 0.2.8 — 2026-12-06
 
 Balm’s local development preview keeps clinic setup files private while preserving online booking and public branding. Pins @runeditrun/rer 0.2.208.

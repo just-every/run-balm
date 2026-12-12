@@ -36,6 +36,6 @@ export async function agentResponse(request:Request,original:Bindings):Promise<R
   // Only construct the registry for its own routes. An unconfigured Worker
   // still serves health and the public lobby before setup supplies AUTH_ORIGIN.
   const path=new URL(request.url).pathname
-  if(!['/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/api/')&&!/^\/agents\/approvals\/[^/]+$/.test(path))return null
+  if(!['/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/agent-access/revoke','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/api/')&&!/^\/agents\/approvals\/[^/]+$/.test(path))return null
   return balmAgentDoor(env).handle(request)
 }

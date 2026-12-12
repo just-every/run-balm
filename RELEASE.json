@@ -1,10 +1,15 @@
 {
-  "version": "0.2.8",
-  "previousVersion": "0.2.7",
-  "date": "2026-12-06",
-  "publicReleaseNotes": "Balm’s local development preview keeps clinic setup files private while preserving online booking and public branding. Pins @runeditrun/rer 0.2.208.",
+  "version": "0.2.9",
+  "previousVersion": "0.2.8",
+  "date": "2026-12-12",
+  "publicReleaseNotes": "Business can verify the clinic’s active owner and revoke one agent’s access while other agents keep working. Staff sign-in and authenticator requirements stay in place.",
   "extensionPointChanges": [],
-  "migrations": [],
+  "migrations": [
+    "0145_owner_mailboxes.sql",
+    "0146_local_mail_authority.sql",
+    "0147_agent_installer_grants.sql",
+    "0148_agent_access_revocations.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Preserve the installation’s company settings and database. Install the pinned dependencies, then restart any running local development preview."
+  "agentUpdateInstructions": "Preserve the current database, settings and migration history. Apply all listed migrations in order. Keep outstanding agent access denials through expiry during recovery."
 }
