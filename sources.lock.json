@@ -2342,7 +2342,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "518500a8578486fe5acfc598a092419b2aa9a0db7c9d0c8c922164e7af99b866",
+      "sha256": "23a960372f85f1e9912a48bf29a260961054ff3d586f3811d99cb45b300b1d64",
       "executable": false
     },
     "src/auth-branding.ts": {
