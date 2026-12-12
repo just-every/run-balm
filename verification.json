@@ -92,6 +92,7 @@
       "browser": true,
       "hosted": false,
       "commands": [
+        "pnpm exec playwright install --with-deps webkit",
         "node tests/runtime.mjs --owned-clean-start"
       ]
     }

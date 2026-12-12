@@ -64,7 +64,7 @@ async function ownedCleanStart() {
   const { promisify } = await import('node:util')
   const { mkdir } = await import('node:fs/promises')
   const { once } = await import('node:events')
-  const { chromium } = await import('@playwright/test')
+  const { webkit } = await import('@playwright/test')
   const { resolve } = await import('node:path')
   const exec = promisify(execFile)
   assert.equal(process.platform, 'linux', 'OWN-001 socket observation requires Linux and strace')
@@ -151,7 +151,10 @@ sys.exit(result if result is not None and result >= 0 else 1)
     if(!open) console.error(output().split('\n').filter(line=>!/(?:token|secret|password|RER_OPEN)/i.test(line)).map(line=>line.replace(/https?:\/\/\S+/g,'[url]')).slice(-30).join('\n'))
     assert.ok(open, 'rer dev must produce the documented owner entry')
     const origin = new URL(open).origin
-    browser = await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+    // Chromium checks a public IPv6 address even when navigating to an IP
+    // literal. Keep the CLI's Chromium readiness check and use WebKit's native
+    // HTTP and WebSocket stack for the independent Linux clinic session.
+    browser = await webkit.launch({ headless: true })
     const context = await browser.newContext()
     const browserRequests = []
     await context.route('**/*', async route => {
