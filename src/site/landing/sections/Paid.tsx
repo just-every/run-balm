@@ -1,8 +1,8 @@
 import { clinic, patient, remittance } from '../episode'
 import { Avatar, Check, Copy, Stage } from '../parts'
 
-/** 07: Aetna's first ERA posting three claims on its own, the deductible on its own line, and the text Ana paid the
- * first half of it from on Mar 24. Phones drop the Billed column. */
+/** 07: Aetna's first ERA, uploaded by the clinic, posting three claims, the deductible on its own line, and the emailed
+ * link Ana paid it from on Mar 24. Phones drop the Billed column. */
 export function Paid() {
   return <Stage id="paid" ground="07">
     <div className="paid-art">
@@ -15,18 +15,18 @@ export function Paid() {
             row.note ? <tr key={`${row.visit}-note`} className="era-note"><td colSpan={4}><p>{row.note}</p></td></tr> : null,
           ])}</tbody>
         </table>
-        <p className="era-foot"><Check className="check solid" /><span>Posted automatically · 3 of 3 matched</span></p>
+        <p className="era-foot"><Check className="check solid" /><span>Uploaded ERA posted · 3 of 3 matched</span></p>
       </article>
-      <article className="phone-card" aria-label={`Text from ${clinic}`}>
+      <article className="phone-card" aria-label={`Statement email from ${clinic}`}>
         <span className="phone-notch" aria-hidden="true" />
         <header><Avatar initials="RP" tone="mint" /><p>{clinic}</p></header>
-        <p className="bubble in">Hi {patient.first}, your balance is $86.40. First part today: $43.20.</p>
-        <p className="phone-pay">Pay $43.20</p>
+        <p className="phone-mail">Hello {patient.first}, view your statement and pay your balance of $86.40.</p>
+        <p className="phone-pay">Pay $86.40</p>
         <p className="phone-paid"><Check className="check solid" /><span>Paid · card ending {patient.card} · Mar 24</span></p>
       </article>
     </div>
     <Copy id="paid" eyebrow="Payments" title={<>Every visit, <br />paid.</>}>
-      Payments post from the ERA. Copays are taken at check-in, and balances get paid from a text.
+      Upload the payer’s ERA and its payments post. Copays are taken at check-in, and balances get paid from an emailed link.
     </Copy>
   </Stage>
 }

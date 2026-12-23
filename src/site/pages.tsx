@@ -18,7 +18,7 @@ import { run } from './run'
 const COPY = "document.querySelectorAll('.docs-copy').forEach(b=>{b.hidden=false;b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.closest('.docs-code').querySelector('code').textContent);b.textContent='Copied';setTimeout(()=>{b.textContent='Copy'},1600)}catch{}})})"
 
 /** Names and short phrases on the homepage that never break inside themselves. */
-const HELD = /\b(?:Ana Ramirez|Sarah Lee|Dr\. Priya Patel|Priya Patel|Dr\. Patel|David Moore|Maria G\.|Physical Therapy|Riverside Orthopedics|Aetna PPO|Sent via Availity|card ending \d+|\d+ in the plan|paid by text|LEFS \d+\/\d+|\d+ visits)(?!\w)/g
+const HELD = /\b(?:Ana Ramirez|Sarah Lee|Dr\. Priya Patel|Priya Patel|Dr\. Patel|David Moore|Maria G\.|Physical Therapy|Aetna PPO|Emailed to Aetna|card ending \d+|LEFS \d+\/\d+|\d+ visits)(?!\w)/g
 
 /** The homepage's " · " and " → " hold to the words on both sides, so no line starts or ends with one, and a date
  * ("Mar 9"), a duration ("4 min"), a name or a value never splits across lines. */
@@ -30,7 +30,7 @@ const keepSeparators = (html: string) => html.replaceAll(' · ', '\u00a0·\u00a0
  * pages; no floor art there, and not the app's look in /fonts/fonts.css. */
 const siteIdentity: EditionIdentity = { ...identity, theme: '/site/theme.css', band: undefined, fonts: undefined }
 const SHARE_IMAGE = `${identity.runSite}/site/share.jpg`
-const HOME_DESCRIPTION = 'Balm runs your clinic’s schedule, intake, notes and reminders, and bills insurance and patients through to paid. 100% free, open source alternative to WebPT, SimplePractice and Jane.'
+const HOME_DESCRIPTION = 'Schedule, intake, notes, reminders and patient billing through to paid, for therapy clinics. 100% free, open source alternative to WebPT, SimplePractice and Jane.'
 
 export function sitePages({ styles, contract, hosting }: SiteContext): SiteBuild {
   const data: RunData = run

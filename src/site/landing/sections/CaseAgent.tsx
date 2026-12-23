@@ -6,27 +6,27 @@ type Line = { icon: string; tone: 'sky' | 'sage' | 'lilac'; text: ReactNode; cit
 const ITEMS: { date: string; title: ReactNode; lines: Line[] }[] = [
   { date: 'Apr 9', title: <>Claim #10511 denied · CO-4 modifier missing</>, lines: [
     { icon: 'doc', tone: 'sky', text: <>Note of Apr 2 shows 97140 manual therapy</>, cite: 'Daily note · Apr 2' },
-    { icon: 'pencil', tone: 'sage', text: <>GP modifier added · sent Apr 9 · Maria G., billing</> },
+    { icon: 'pencil', tone: 'sage', text: <>Corrected claim file ready to upload · approved by Maria G., billing</> },
     { icon: 'dollar', tone: 'sage', text: <>Paid $142.18 · ERA Apr 16</>, done: true },
   ] },
-  { date: 'Apr 7', title: <>3 visits left on the authorization, 7 in the plan</>, lines: [
-    { icon: 'doc', tone: 'sky', text: <>Re-auth drafted from progress note · flexion <span className="keep">0–118°</span>, LEFS 58/80</>, cite: 'Progress note · Apr 7' },
+  { date: 'Apr 7', title: <>12 authorized visits: 9 used, 3 booked</>, lines: [
+    { icon: 'doc', tone: 'sky', text: <>Request for more visits · flexion <span className="keep">0–118°</span>, LEFS 58/80</>, cite: 'Progress note · Apr 7' },
     { icon: 'user', tone: 'lilac', text: <>Progress note signed · {therapist}</>, avatar: 'SL' },
-    { icon: 'send', tone: 'sage', text: <>Sent via Availity · Apr 7 · Maria G., billing</> },
+    { icon: 'send', tone: 'sage', text: <>Emailed to Aetna · Apr 7 · approved by the owner</> },
     { icon: 'shieldCheck', tone: 'sage', text: <>Aetna approved 4 visits · Apr 13</>, done: true },
   ] },
-  { date: 'Mar 24', title: <>$86.40 split in two · first $43.20 paid by text</>, lines: [
+  { date: 'Mar 24', title: <>Statement for $86.40 · approved by Maria G., billing</>, lines: [
     { icon: 'doc', tone: 'sky', text: <>Deductible from the Mar 10 claim</>, cite: 'ERA · Mar 23' },
-    { icon: 'dollar', tone: 'sage', text: <>Paid · card ending {patient.card}</>, done: true },
+    { icon: 'dollar', tone: 'sage', text: <>Paid online · card ending {patient.card}</>, done: true },
   ] },
 ]
 
-/** 06: the case agent's log on Ana's case, newest first, every entry finished and citing the note it read; a biller
- * pressed Send on each (CONTRACT AGENT-004). */
+/** 06: the case agent's steps on Ana's case, newest first, every entry finished and citing the record it read; a person
+ * at the clinic approved each (docs/cases.md). Balm files the claim for upload; it does not send it to the payer. */
 export function CaseAgent() {
   return <Stage id="agent" ground="06">
     <Copy id="agent" eyebrow="The case agent" title={<>The case agent <br />keeps it moving.</>}>
-      It reads every case and does the work: the corrected claim, the re‑authorization, the payment plan, each citing the note. Your biller just presses Send.
+      It reads every case and lines up the next step: the corrected claim, the request for more visits, the statement, each citing the record. You review it and approve.
     </Copy>
     <article className="card agent-card">
       <header className="agent-head"><span className="chip-icon tone-sage"><Icon name="sparkle" /></span><h3 className="card-title">Case agent · {patient.name}</h3><p>3 items on this case</p></header>

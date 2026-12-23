@@ -10,7 +10,7 @@ const Items = ({ list }: { list: string[] }) => <>{list.map((term, i) => <Fragme
 export function Evaluation() {
   return <Stage id="evaluation" ground="04">
     <Copy id="evaluation" eyebrow="Evaluation" title={<>The scribe drafts. <br />You sign.</>}>
-      Balm drafts the evaluation from the visit; you check it and sign. The plan of care goes to the physician from the same note.
+      Balm drafts the evaluation from your dictation or bullet points, with your own AI key; you check it and sign. The plan of care goes to the physician from the same note.
     </Copy>
     <div className="eval-art">
       <article className="card eval-card">
@@ -26,7 +26,7 @@ export function Evaluation() {
           <div><dt>Billed</dt><dd>97162 x1 · 97110 x1</dd></div>
         </dl>
         <footer className="eval-foot">
-          <p><span className="chip-icon tone-honey"><Icon name="sparkles" /></span><span>Drafted by scribe from the visit</span></p>
+          <p><span className="chip-icon tone-honey"><Icon name="sparkles" /></span><span>Drafted by scribe from dictation</span></p>
           <p><Check className="check solid" /><span>Signed · {therapist} · Mar 10</span></p>
         </footer>
       </article>

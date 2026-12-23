@@ -1,6 +1,6 @@
 # <img src="public/brand/mark.svg" alt="" width="36" height="36"> Balm
 
-Online bookings, intake forms, private treatment notes and invoices for a US outpatient therapy clinic with 1–10 practitioners. Your clinic's records live on your own computer or in your own Cloudflare account, and every access to a client file is audited. This release does no insurance claiming. MIT licensed. [What the first release does](ACCEPTANCE.md) · [Docs](docs/getting-started.md).
+Schedule, intake, notes, reminders and patient billing through to paid, for a US outpatient therapy clinic with 1–10 practitioners. For insurance, Balm prepares claim files that you download and upload to your clearinghouse or the payer's portal, and posts the payer's remittance file you upload back. It comes with no clearinghouse connection ([Insurance billing](docs/insurance.md)). Your clinic's records live on your own computer or in your own Cloudflare account, and every access to a client file is audited. MIT licensed. [What the first release does](ACCEPTANCE.md) · [Docs](docs/getting-started.md).
 
 > Balm is new. Keep real patient data out of it until your clinic has completed its own privacy review.
 
@@ -70,11 +70,11 @@ To remove someone's access at once, set them **Inactive** under **Clinic**. Eras
 
 ## Patient portal and signed intake
 
-Patients open `/portal` and request a sign-in link using the email on their patient file. A link can be used once and expires after 15 minutes; the patient session lasts eight hours. Shared email addresses need the clinic’s help: guardian access is not implemented yet. Local development suppresses email; self-hosted deployments send through the clinic’s configured mail provider. RER Managed portal email sign-in is not available yet.
+Patients open `/portal` and request a sign-in link using the email on their patient file. A link can be used once and expires after 15 minutes; the patient session lasts eight hours. Patients who share an email address need the clinic’s help. The owner can give a minor’s verified parent or guardian their own portal sign-in, with an email address no patient file uses. Local development suppresses email; self-hosted deployments send through the clinic’s configured mail provider. RER Managed portal email sign-in is not available yet.
 
 Intake accepts a drawn or typed treatment acknowledgment signature and front/back insurance card photos. The chart keeps the signed PDF with the signer, time, IP and form/policy version. Staff check the insurance fields before verifying them; **Read card with AI** uses the install’s key configured under **Clinic → Scribe**, and keeps its suggestions separate from the submitted fields.
 
-In the client file, clinicians assign their own home exercises with sets, reps, instructions and an uploaded image. The patient sees the program beside visits, intake forms, statements and secure messages, and marks exercises done; the chart shows the completed days. The shipped exercise library, program PDF, pain log, message attachments and separate policy consents remain incomplete.
+In the client file, clinicians assign their own home exercises with sets, reps, instructions and an uploaded image. The patient sees the program beside visits, intake forms, statements and secure messages, and marks exercises done; the chart shows the completed days. A starter library of 23 exercises, a printable program PDF and an optional pain score come with it; see the [exercise library](docs/exercise-library.md) for what is still to come.
 
 ## Back up and restore
 
@@ -130,7 +130,7 @@ It deletes the Worker and D1 database rer created for that environment, confirms
 
 ## Develop
 
-Balm pins `@runeditrun/rer@0.2.161` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).
+Balm pins `@runeditrun/rer` in `package.json` (package mode) and started from Base's committed foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. See [source adaptation](docs/SOURCES.md), [local operations](RUN-LOCALLY.md) and the [agent guide](AGENTS.md).
 
 ```sh
 pnpm run test:balm

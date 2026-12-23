@@ -102,7 +102,7 @@ Posting an 835 moves each claim to **paid** or **denied** and moves the patient�
 
 A denied or rejected claim keeps the payer’s reason code with a plain-language reason and the next step. Correct and resubmit when the claim was wrong; draft an appeal when the record supports payment. Appeal letters are drafts for a person to review and send. Earlier attempts stay on record.
 
-Balm handles positive primary claim payments. Reversals, provider-level adjustments, secondary or tertiary coordination and unmatched claims are refused by name so you can reconcile them by hand.
+Balm posts positive claim payments. Secondary and tertiary coverage is billed in order, each after the payer before it has answered. Reversals and provider-level adjustments are refused by name so you can reconcile them by hand. In a file the owner uploads, a payment that matches no claim is held for review; in anyone else’s upload it is refused.
 
 ## Medicare therapy rules
 

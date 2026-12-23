@@ -1,4 +1,4 @@
-/* 07 Every visit, paid.: on the sky ground, Aetna's first ERA and the text-to-pay phone lapping it (page-07), copy right.
+/* 07 Every visit, paid.: on the sky ground, Aetna's first ERA and the emailed statement on a phone lapping it (page-07), copy right.
    Phones drop the Billed column and stack the phone under the table. */
 .stage-paid .stage-body { display: grid; grid-template-columns: calc(var(--u) * 880) 1fr; column-gap: calc(var(--u) * 37); align-items: center; padding: calc(var(--u) * 130) calc(var(--u) * 70) calc(var(--u) * 60) calc(var(--u) * 79); }
 .paid-art { position: relative; padding-bottom: calc(var(--u) * 290); }
@@ -20,7 +20,7 @@
 .phone-card header { display: flex; align-items: center; gap: calc(var(--u) * 14); margin-top: calc(var(--u) * 16); }
 .phone-card .avatar { width: calc(var(--u) * 50); height: calc(var(--u) * 50); font-size: max(11px, calc(var(--u) * 17)); }
 .phone-card header p { font-size: max(11px, calc(var(--u) * 17.5)); color: #23363e; }
-.phone-card .bubble { max-width: none; margin-top: calc(var(--u) * 16); font-size: max(11px, calc(var(--u) * 20.5)); }
+.phone-mail { margin-top: calc(var(--u) * 16); padding: calc(var(--u) * 14) calc(var(--u) * 20); border-radius: calc(var(--u) * 14); background: var(--bubble); font-size: max(11px, calc(var(--u) * 19.5)); line-height: 1.45; color: #23343c; }
 .phone-pay { display: grid; place-items: center; margin-top: calc(var(--u) * 14); height: calc(var(--u) * 58); border-radius: 999px; background: #1e5a58; color: #fff; font-size: max(12px, calc(var(--u) * 20.5)); font-weight: 500; }
 .phone-paid { display: flex; align-items: center; gap: calc(var(--u) * 12); margin-top: calc(var(--u) * 16); font-size: max(11px, calc(var(--u) * 16)); color: #33454e; }
 .phone-paid .check { width: calc(var(--u) * 32); height: calc(var(--u) * 32); }
@@ -44,7 +44,7 @@
   .phone-notch { width: 64px; height: 16px; }
   .phone-card .avatar { width: 40px; height: 40px; font-size: 14px; }
   .phone-card header p { font-size: 15px; }
-  .phone-card .bubble { font-size: 16.5px; }
+  .phone-mail { padding: 12px 16px; border-radius: 14px; font-size: 16.5px; }
   .phone-pay { height: 48px; font-size: 17px; }
   .phone-paid { font-size: 14px; }
   .phone-paid .check { width: 24px; height: 24px; }

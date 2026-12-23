@@ -12,7 +12,7 @@ export function Hero() {
       <SiteHeader overArt />
       <div className="hero-copy">
         <h1 id="hero-title">Back to your patients.</h1>
-        <p className="hero-sub">Balm runs your clinic’s schedule, intake, notes and reminders, and bills insurance and patients through to paid.</p>
+        <p className="hero-sub">Schedule, intake, notes, reminders and patient billing through to paid, for therapy clinics.</p>
         <p className="hero-alt">100% free, open source alternative to <br /><strong>WebPT</strong>, <strong>SimplePractice</strong> and <strong>Jane</strong></p>
         <Actions />
       </div>

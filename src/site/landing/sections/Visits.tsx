@@ -7,12 +7,12 @@ const label = (v: typeof visits[number], i: number) => i === 0 || (v.month === '
 /** The month rules split between Mar 31 and Apr 2. */
 const SPLIT = (dayOf('Mar', 31) + dayOf('Apr', 2)) / 2
 
-/** 05: Ana's sixteen Tue/Thu visits on one line, the Apr 23 visit moved by a text reply and the opened slot taken
- * from the waitlist. Phones read the visits as a two-month list. */
+/** 05: Ana's sixteen Tue/Thu visits on one line, the Apr 23 visit moved from the emailed reminder's private link and
+ * the opened slot taken from the waitlist. Phones read the visits as a two-month list. */
 export function Visits() {
   return <Stage id="visits" ground="05">
     <Copy id="visits" eyebrow="Visits" title="Sixteen visits, all kept.">
-      Reminders go out by text. Patients reschedule by reply, and the open slot goes to your waitlist.
+      Reminders go out by email. Patients confirm or pick a new time from a private link, and the open slot goes to your waitlist.
     </Copy>
     <div className="visit-track">
       <p className="track-who"><strong>{patient.name}</strong><span> · </span>Tue 9:00 and Thu 10:30 with Sarah Lee</p>
@@ -36,20 +36,20 @@ export function Visits() {
       </div>)}
     </div>
     <div className="visit-cards">
-      <article className="card thread-card">
+      <article className="card reminder-card">
         <h3 className="card-title">{clinic}</h3>
-        <div className="thread">
-          <p className="bubble in">Hi Ana, see you Thu at 10:30 with Sarah. Reply C to confirm or R to reschedule.</p>
-          <p className="bubble out">R</p>
-          <p className="bubble in">Fri 9:15 is open. Reply Y to take it.</p>
-          <p className="bubble out">Y</p>
-          <p className="bubble in">Moved. See you Friday.</p>
-        </div>
+        <p className="reminder-kind">Reminder email to {patient.first}</p>
+        <p className="reminder-text">Your appointment is on Thu Apr 23 at 10:30. Confirm or choose a new time here.</p>
+        <ul className="reminder-choices">
+          <li>Confirm my visit</li>
+          <li className="chosen">Choose a new time</li>
+        </ul>
+        <p className="reminder-moved"><Check className="check solid" /><span>Moved to Fri Apr 24 · 9:15</span></p>
       </article>
       <article className="card waitlist-card">
         <h3 className="card-title">Thu Apr 23 · 10:30 opened</h3>
         <ol className="waitlist-steps">
-          <li><span className="chip-icon tone-sky"><Icon name="people" /></span><p>Offered to 3 on the waitlist</p></li>
+          <li><span className="chip-icon tone-sky"><Icon name="people" /></span><p>Offered to the next match by email</p></li>
           <li><Avatar initials="DM" tone="mint" /><p>Taken by David Moore · 4 min</p><Check className="check solid" /></li>
           <li><span className="chip-icon tone-sky"><Icon name="calendarPlain" /></span><p>Calendar full again</p><Check className="check solid" /></li>
         </ol>

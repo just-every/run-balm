@@ -1706,7 +1706,16 @@
       },
       "originFiles": [
         "foundation/runtime/run-site.ts"
-      ]
+      ],
+      "adapted": {
+        "src/base/run-site.ts": "0ada1e64389f21687bb9d2d327dd3e5653627076"
+      },
+      "acknowledged": {
+        "src/base/run-site.ts": {
+          "sha256": "88bae9d28f0353d4591df9c1037f6cad4694ad321ba4e8f72910e013b222dc80",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/base/seed-contract.d.mts",

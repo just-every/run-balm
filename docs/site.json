@@ -12,7 +12,7 @@
       "title": "Run your clinic",
       "pages": [
         { "slug": "bookings", "title": "Bookings and the schedule", "file": "bookings.md", "summary": "The calendar by day or week and by practitioner or room, online booking at /book, moving and canceling visits, and recurring visits." },
-        { "slug": "waitlist", "title": "The waitlist", "file": "waitlist.md", "summary": "Keep clients waiting for a time; a canceled visit is offered to them by email and the first to accept is booked." },
+        { "slug": "waitlist", "title": "The waitlist", "file": "waitlist.md", "summary": "Keep clients waiting for a time; a freed time is offered by email to one matching client at a time, each with a 15-minute hold." },
         { "slug": "intake", "title": "Intake forms", "file": "intake.md", "summary": "The private intake link each new booking gets, who reads the answers, and changing the questions with the form builder." },
         { "slug": "notes", "title": "Treatment notes", "file": "notes.md", "summary": "PT, OT and speech templates, CPT units by the 8-minute rule, drafting with the scribe, signing, addenda and unsigned notes on the schedule." },
         { "slug": "plan-of-care", "title": "Plan of care", "file": "plan-of-care.md", "summary": "Sign a plan of care with goals, frequency and duration, and have the referring physician certify it from an emailed link." },
@@ -21,7 +21,7 @@
         { "slug": "retail-and-reconciliation", "title": "Cash sales and finance preparations", "file": "retail-and-reconciliation.md", "summary": "Record cash sales and prepare cited finance reviews for owner approval." },
         { "slug": "insurance", "title": "Insurance billing", "file": "insurance.md", "summary": "What insurance billing needs, setting up billing details, payers and enrollment field by field, what works without a clearinghouse, and getting from a signed visit to a paid or denied claim." },
         { "slug": "cases", "title": "The case agent", "file": "cases.md", "summary": "One case per referral from authorization to paid claim, where each stands, and next steps a person approves before anything is sent." },
-        { "slug": "reminders", "title": "Appointment reminders", "file": "reminders.md", "summary": "Balm sends reminders on your schedule, patients confirm or request a new time, and private messages stay on their file." }
+        { "slug": "reminders", "title": "Appointment reminders", "file": "reminders.md", "summary": "Balm sends reminders on your schedule, patients confirm or choose a new time from a private link, and private messages stay on their file." }
       ]
     },
     {

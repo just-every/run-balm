@@ -2,7 +2,7 @@ import { milestones, patient, totals } from '../episode'
 import { Check, Copy, Icon, Stage } from '../parts'
 
 /** 02: the whole episode on one long case card, referral on Mar 3 to discharge on Apr 30, with the case agent credited
- * on the two steps it did. Phones read it as a vertical timeline. */
+ * on the two steps it lined up. Phones read it as a vertical timeline. */
 export function Ribbon() {
   return <Stage id="ribbon" ground="02">
     <Copy id="ribbon" className="centred" eyebrow="One patient, referral to discharge" title="From referral to paid.">

@@ -1,8 +1,8 @@
 import { clinic, patient, physician } from '../episode'
 import { Check, Copy, Icon, Stage } from '../parts'
 
-/** 03: what lands before the first visit, the faxed referral, Aetna's eligibility and Ana's portal intake, joined by
- * dotted threads; the copy on the right. */
+/** 03: what the case holds before the first visit, the referral, Aetna's eligibility and Ana's intake from her link,
+ * joined by dotted threads; the copy on the right. */
 export function Ready() {
   return <Stage id="ready" ground="03">
     <div className="ready-art">
@@ -10,18 +10,18 @@ export function Ready() {
       <article className="card ready-referral">
         <header className="ready-head"><span className="chip-icon tone-sky"><Icon name="doc" /></span><h3 className="card-title">Referral · Mar 3</h3></header>
         <ul className="ready-lines">
-          <li><Icon name="user" /><p>{physician}<span className="tail-sep"> · </span><span className="tail">Riverside Orthopedics</span></p></li>
+          <li><Icon name="user" /><p>{physician}</p></li>
           <li><Icon name="form" /><p>PT evaluate and treat</p></li>
           <li><Icon name="stethoscope" /><p>{patient.complaint} · M25.561</p></li>
         </ul>
-        <p className="soft-pill sky">Faxed in · filed to case</p>
+        <p className="soft-pill sky">Filed to case</p>
       </article>
       <article className="card ready-eligibility">
         <header className="ready-head"><span className="chip-icon tone-sage"><Icon name="shieldCheck" /></span><h3 className="card-title">Eligibility<span className="tail-sep"> · </span><span className="tail">{patient.payer}</span></h3><p className="soft-pill green">Active</p></header>
         <dl className="ready-table">
           <div><dt>PT copay</dt><dd>$30</dd></div>
           <div><dt>Deductible left</dt><dd>$86.40</dd></div>
-          <div><dt>Visits this year</dt><dd>0 of 30</dd></div>
+          <div><dt>Visits left this year</dt><dd>30</dd></div>
         </dl>
         <p className="ready-auth"><Check className="check solid" /><span>Prior auth · 12 visits approved Mar 9</span></p>
       </article>

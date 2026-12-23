@@ -34,12 +34,12 @@ export const milestones: { date: string; label: [string, string?]; icon: 'doc' |
   { date: 'Mar 9', label: ['Aetna authorized', '12 visits'], icon: 'shieldCheck', tone: 'honey' },
   { date: 'Mar 10', label: ['Evaluation by', therapist], icon: 'user', tone: 'sky' },
   { date: 'Mar 11', label: ['Plan of care', 'signed'], icon: 'docFill', tone: 'sage' },
-  { date: 'Apr 9', label: ['CO-4 denial', 'fixed, resubmitted'], icon: 'denied', tone: 'coral', agent: true },
+  { date: 'Apr 9', label: ['CO-4 denial', 'corrected'], icon: 'denied', tone: 'coral', agent: true },
   { date: 'Apr 13', label: ['4 more visits', 'approved'], icon: 'shieldPlain', tone: 'sky', agent: true },
   { date: 'Apr 30', label: ['Discharged'], icon: 'check', tone: 'sage' },
 ]
 
-/** Aetna's first ERA, Mon Mar 23: three claims, posted automatically. */
+/** Aetna's first ERA, Mon Mar 23: three claims, posted from the file the clinic uploads. */
 export const remittance = {
   title: ['Remittance · Aetna', 'EFT 88213 · Mar 23'],
   rows: [
