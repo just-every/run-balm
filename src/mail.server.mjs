@@ -1,4 +1,29 @@
 import { createMailSender } from './modules/mail/index.mjs'
+import { parseAddress } from './modules/mail/src/core/validation.mjs'
+
+const silentMail = env => env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true'
+
+/** Run Edit Run's mail relay delivers to the installation's owner only. */
+export function ownerOnlyMail(env) {
+ return env.MAIL_PROVIDER === 'rer' && !silentMail(env)
+}
+
+// The address the relay mails. An unreadable owner address admits no one.
+function relayOwnerEmail(env) {
+ try { return parseAddress(env.OWNER_EMAIL).email.toLowerCase() } catch { return null }
+}
+
+/** On the relay a staff address is answered like an unknown one: no link, no send, so the answer does not show who works here. */
+export function operatorMailHooks(env) {
+ if (!ownerOnlyMail(env)) return {}
+ const reaches = ({ email }) => email === relayOwnerEmail(env)
+ return { beforeMagicLink: reaches, mailReaches: reaches }
+}
+
+/** Whether sign-in mail reaches staff. Where it does not, the owner hands them their invitation link. */
+export function teamMail(env) {
+ return env.MAIL_PROVIDER !== 'none' && Boolean(operatorMail(env) && env.MAIL_FROM) && !silentMail(env) && !ownerOnlyMail(env)
+}
 
 export function operatorMail(env) {
  if (env.MAIL_PROVIDER === 'none') return {

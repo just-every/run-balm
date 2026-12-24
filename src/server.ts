@@ -1,5 +1,7 @@
 import { agentResponse } from './balm/agent-door/index.ts'
 import { withDemo } from './modules/demo/index.mjs'
+import { expireReplayCalls } from './modules/agent-door/index.ts'
+import { expireSignInRows } from './modules/operator-auth/index.mjs'
 import { rejectedResponse } from './base/rejected-response'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -38,6 +40,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     execution.waitUntil(progressWaitlistOffers(runtimeBindings(env)))
     execution.waitUntil(sendDueReminders(runtimeBindings(env), controller.scheduledTime))
     execution.waitUntil(runDueBackup(runtimeBindings(env), controller.scheduledTime).catch(error => console.error('scheduled backup', error)))
+    // Sign-in links, sessions, attempt counts and kept agent answers that ended leave the store.
+    for (const forget of [() => expireSignInRows(env.DB), () => operatorAuth(runtimeBindings(env)).expireLimits(), () => expireReplayCalls({ options: { db: env.DB }, now: Date.now })]) {
+      execution.waitUntil((async () => { await forget() })().catch(error => console.error('scheduled cleanup', error)))
+    }
   },
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
@@ -46,7 +52,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     if (local) return local
     const agent = await agentResponse(request, env)
     if (agent) return agent
-    const auth = await authResponse(request, env)
+    const auth = await authResponse(request, env, execution.waitUntil.bind(execution))
     if (auth) return auth
     const app = await balmResponse(request, env)
     if (app) return app

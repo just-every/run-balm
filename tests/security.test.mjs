@@ -346,8 +346,16 @@ test('only the owner changes a sign-in email; a staff session keeps its own job'
     assert.deepEqual((await h.state(desk.cookie)).actor, before, 'the session keeps its own identity, job and scope')
     const fresh = await h.signIn(h.auth.OWNER_EMAIL)
     const corrected = await h.send('/auth/email', { email: 'jordan@clinic.example' }, fresh)
-    assert.equal(corrected.status, 200, corrected.text)
-    assert.equal(corrected.value.email, 'jordan@clinic.example')
+    assert.equal(corrected.status, 202, corrected.text)
+    assert.equal(corrected.value.status, 'confirm_sent')
+    // The new address counts once the link mailed to it is opened by the owner who asked.
+    assert.equal((await h.state(fresh)).actor.email, h.auth.OWNER_EMAIL)
+    const link = h.mail.findLast(message => message.to.includes('jordan@clinic.example')).text.match(/https?:\/\/[^\s]+token=[^\s]+/)[0]
+    const opened = await h.send('/auth/confirm', { token: new URL(link).searchParams.get('token') }, fresh)
+    assert.equal(opened.status, 303, opened.text)
+    assert.equal((await h.state(fresh)).actor.email, 'jordan@clinic.example')
+    // Nobody else's address changes there: the owner sets it under Clinic, Staff.
+    assert.equal((await h.send('/auth/operator/email', { operatorId: 'any', email: 'rhea2@clinic.example' }, fresh)).status, 403)
   } finally { await h.close() }
 })
 

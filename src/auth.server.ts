@@ -6,7 +6,7 @@ import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
 import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, securityHeaders, type AuthConfig } from './modules/operator-auth/index.mjs'
-import { operatorMail } from './mail.server.mjs'
+import { operatorMail, operatorMailHooks, ownerOnlyMail } from './mail.server.mjs'
 import branding from './branding.json'
 import { installationName } from './installation-name'
 import { authName, withInstallationMail, withInstallationPresentation } from './auth-branding'
@@ -71,10 +71,12 @@ export function businessTrust(env: Bindings) {
  if (!issuer || !installationId || !publicKeys) return null
  return { issuer, installationId, appOrigin: env.AUTH_ORIGIN, publicKeys: JSON.parse(publicKeys) as Record<string, JsonWebKey> }
 }
-export function operatorAuth(env: Bindings) {
+/** Keeps mail and other work going after the answer, so its time does not show whether an address is known. */
+export type WaitUntil = (promise: Promise<unknown>) => void
+export function operatorAuth(env: Bindings, waitUntil?: WaitUntil) {
  const mailSender = env.MAIL_PROVIDER === 'none' ? undefined : withInstallationMail(operatorMail(env))
  const trust = businessTrust(env)
- return withInstallationPresentation(createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender, mailProofDeployment: env,
+ return withInstallationPresentation(createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender, mailProofDeployment: env, hooks: operatorMailHooks(env), waitUntil,
   // An owner who opens Balm from their signed-in Business has shown who they are, without a mail.
   ...(trust ? { businessOpenProof: businessOpenProof({ db: env.DB, trust }) } : {}),
   clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' }))
@@ -118,7 +120,7 @@ async function identitySettingsResponse(request: Request, env: Bindings): Promis
  return null
 }
 
-async function handleAuthResponse(request: Request, original: Bindings): Promise<Response | null> {
+async function handleAuthResponse(request: Request, original: Bindings, waitUntil?: WaitUntil): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
  // A signed owner claim when its keys are configured; a missing part fails closed.
  if (env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
@@ -136,20 +138,22 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
  }
  if (url.pathname === '/auth/owner-claim') return createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:req=>req.headers.get('CF-Connecting-IP')??''})(request)
  // A staff member's sign-in email is their staff identity: the owner sets it in Clinic → Staff and invites it.
- // Only the owner corrects their own sign-in email here.
+ // Only the owner corrects their own sign-in email here, and nobody else's.
+ if (url.pathname === '/auth/operator/email') return Response.json({ error: 'change_the_email_under_clinic_staff' }, { status: 403, headers: securityHeaders() })
  if (url.pathname === '/auth/email' && request.method === 'POST') {
   const session = await operatorAuth(env).getSession(request)
   if (session && session.operator.role !== 'owner') return Response.json({ error: 'only_the_owner_changes_a_sign_in_email' }, { status: 403, headers: securityHeaders() })
  }
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
-  const page = await createSignInHandler(operatorAuth(env), {
+  const page = await createSignInHandler(operatorAuth(env, waitUntil), {
    defaultReturnTo: '/setup',
+   ...(ownerOnlyMail(env) ? { note: 'Email sign-in links reach only the owner of this clinic. Staff sign in with a link the owner gives them.' } : {}),
   })(request)
   if (page) return fontDocumentResponse(page)
  }
  if (url.pathname.startsWith('/auth/')) {
-  const response = await createAuthHandler(operatorAuth(env))(request)
+  const response = await createAuthHandler(operatorAuth(env, waitUntil))(request)
   if (env.MAIL_PROVIDER === 'none' && response?.status === 503) {
    const body: unknown = await response.clone().json().catch(() => null)
    if (body && typeof body === 'object' && 'error' in body && body.error === 'mail_unavailable') {
@@ -165,9 +169,9 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
  return null
 }
 
-export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
+export async function authResponse(request: Request, original: Bindings, waitUntil?: WaitUntil): Promise<Response | null> {
  const secured=await securityResponse(request,runtimeBindings(original),()=>operatorAuth(runtimeBindings(original)))
  if(secured)return rejectedResponse(request,secured)
- const response = await handleAuthResponse(request, original)
+ const response = await handleAuthResponse(request, original, waitUntil)
  return response ? rejectedResponse(request, response) : null
 }
