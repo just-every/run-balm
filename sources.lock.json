@@ -134,7 +134,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "dfead915cbf77d7cc31207a020b2bfc1a875313709a104dfa2bec481148ae16d",
+      "sha256": "b5bf4da578f90baf173d0f61542bb730937347fce4346ffc08c58ec671e27093",
       "executable": false
     },
     "AGENTS.md": {
@@ -7490,7 +7490,11 @@
       "executable": false
     },
     "tests/initialize-agent-owner.mjs": {
-      "sha256": "98dd6dd33d09fa4cf3e29185912d4da61b321462922459bd0daf7c154fa0d48f",
+      "sha256": "adbc8951a4a88691c27f7c0b687a201f357d4a932fccad1b19a1f442b87d8ffd",
+      "executable": false
+    },
+    "tests/initialize-agent.mjs": {
+      "sha256": "9b360a65cd118a1b78a44f992c1964c94cc06cff57b5c95d07366141969d5b32",
       "executable": false
     },
     "tests/institutional-claims-journey.mjs": {
