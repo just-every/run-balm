@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.11 — 2026-12-24
+
+An agent's first request reaches the owner, who can answer it after opening Balm from the linked Business.
+
+- **A call that waits** tells the agent how to put it on the owner's Today. The owner opens Balm from the Business and answers there. No email is needed; Balm still asks for the authenticator.
+- **Your own agent, without a Business.** Make a key at `/agents/keys`. It may look at the clinic's setup, or also work on services, rooms, equipment, the intake form and the clinic's identity. Stop ends it at once. It never opens patient records or staff access. Without a linked Business there is no company policy, so what a working key may do runs at once.
+- **Records coming in.** In a linked Balm the owner can turn agents' move-in proposals off and on. The owner's own Move in stays open.
+- **Erasure and old backups.** An older backup given with a later one as its journal is still refused when a client or staff member was erased in between: restore the later one. The backup guide now says where both files belong. Without a journal, a fresh copy cannot know about later erasures.
+- **Email.** Sign-in mail is sent after the page answers, ended sign-ins are cleaned up, and Clinic says when email does not reach staff.
+- Dependencies are updated to releases without known advisories. Uses @runeditrun/rer 0.2.282.
+
+**Update from 0.2.10.** Let running agent work finish, stop Balm and save a backup, then apply migrations 0149 through 0152 in order. Requests from a linked Business that still wait are closed and nothing runs: the agent asks again. Someone signed in by the setup token or `rer signin` can read and pause, and opens Balm from the Business or signs in by email before answering.
+
+**Undo.** Let running agent work finish, save a backup and serve 0.2.10 on the same database. Leave migrations 0149 through 0152 in place. Patient records, staff and the company policy carry on. Until you update again, keys made at `/agents/keys` answer 401 and there is no import switch.
+
 ## 0.2.10 — 2026-12-12
 
 Balm uses @runeditrun/rer 0.2.245 to check local owner sign-in over loopback. Staff still need their authenticator. Business can verify the active clinic owner and revoke one agent’s access while other agents keep working.

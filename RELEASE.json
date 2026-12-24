@@ -1,15 +1,15 @@
 {
-  "version": "0.2.10",
-  "previousVersion": "0.2.8",
-  "date": "2026-12-12",
-  "publicReleaseNotes": "Balm uses @runeditrun/rer 0.2.245 to check local owner sign-in over loopback. Staff still need their authenticator. Business can verify the active clinic owner and revoke one agent’s access while other agents keep working.",
+  "version": "0.2.11",
+  "previousVersion": "0.2.10",
+  "date": "2026-12-24",
+  "publicReleaseNotes": "An agent's first request now reaches the owner. When a call waits for a yes, the answer tells the agent how to put it on the owner's Today in the linked Business, and the owner can answer after opening Balm from there, without an email. Balm still asks for the authenticator. An owner can also let their own agent in without a Business: make a key at /agents/keys that may look, or look and work, and stop it at any time. A key never opens patient records or staff access. In a linked Balm the owner can turn agents' move-in proposals off and on. An older backup is still refused when a client or staff member was erased after it was made and a later backup is given as its journal, and the backup guide now says where both files belong. Clinic says when email does not reach staff. Dependencies are updated to releases without known advisories.",
   "extensionPointChanges": [],
   "migrations": [
-    "0145_owner_mailboxes.sql",
-    "0146_local_mail_authority.sql",
-    "0147_agent_installer_grants.sql",
-    "0148_agent_access_revocations.sql"
+    "0149_business_open.sql",
+    "0150_agent_review_version.sql",
+    "0151_agent_saved_authority.sql",
+    "0152_agent_standing_approvals.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "When upgrading from 0.2.8, back up the clinic and apply migrations 0145 through 0148 in order. Preserve the database, settings and migration history. Keep unexpired access denials during recovery. Installer grants and mailbox verification stay with the original installation."
+  "agentUpdateInstructions": "From 0.2.10: let running agent work finish, stop Balm and save a backup. Apply migrations 0149 through 0152 in order and keep the database, settings and migration history. Requests from a linked Business that still wait are closed by migration 0151 and nothing runs, so ask again after the update. Someone signed in by the setup token or rer signin can read and pause, but opens Balm from the Business or signs in by email before answering. To undo: let running agent work finish, save a backup, and serve 0.2.10 on the same database. Leave migrations 0149 through 0152 in place; do not reverse them. Patient records, staff and the company policy carry on, and the policy keeps renewing. Until you update again, keys made at /agents/keys answer 401 and the owner has no import switch. To restore a backup, use a fresh copy of the version that made it. Put an older backup and its later journal inside that copy, in .rer/recovery, readable only by you. Without a later journal a fresh copy cannot know who was erased since."
 }
