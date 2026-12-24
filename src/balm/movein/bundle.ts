@@ -5,6 +5,7 @@ import { planBundle, isError } from './bundle-plan.ts'
 import { applyBundle, undoBundle } from './bundle-storage.ts'
 import { agentMappingReport } from './mapping-report.ts'
 import { requireScope } from '../portal/integrations.ts'
+import { importsClosed } from '../../modules/owner-claim/import-switch.mjs'
 
 async function owner(db: D1Database, who: Actor) {
   if (who.role !== 'owner') throw new ImportError('owner_required', 403)
@@ -34,6 +35,8 @@ async function journal(db: D1Database, jobId: string) {
 export async function bundleCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, env?: Bindings) {
   if (who.role === 'agent' && name === 'movein.prepare') {
     requireScope(who, 'migration.prepare')
+    const closed = env && await importsClosed(env.DB, { setting: env.RER_IMPORT_DOOR, app: 'Balm', origin: env.AUTH_ORIGIN })
+    if (closed) throw new ImportError(closed.code, 403, `${closed.message} ${closed.next}`)
     if (Array.isArray(input.files) && input.files.some(f => f?.kind === 'notes')) throw new ImportError('clinical_access_denied', 403)
   } else await owner(db, who)
   if (name === 'movein.journal') {

@@ -45,6 +45,8 @@ export interface Bindings {
  RER_OWNER_CLAIM_PUBLIC_KEYS?: string
  RER_OWNER_CLAIM_ISSUER?: string
  RER_OWNER_CLAIM_INSTALLATION_ID?: string
+ /** 'off' closes imports by agents whatever the owner chose under Agents. */
+ RER_IMPORT_DOOR?: string
  OWNER_EMAIL: string
  SESSION_SECRET: string
  INSTALLATION_KEY: string

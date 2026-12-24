@@ -123,6 +123,14 @@ try {
  assert.equal((await c.personRequest('/agents/api/agents/'+encodeURIComponent(work.agent)+'/revoke',{method:'POST',body:'{}'})).status,200)
  assert.equal((await as(work,'balm.services.list')).status,401)
  assert.equal((await as(look,'balm.services.list')).result.isError,false)
+ // The signed link opens imports by agents. The owner turns them off and on again under Agents.
+ const mover=await h.cmd('agent.create',{label:'Move in',scopes:['migration.prepare']})
+ const propose=()=>h.send('/api/balm/agent/command',{name:'movein.prepare',input:{provider:'cliniko',files:[{kind:'patients',name:'patients.csv',csv:'Id,First Name,Last Name,Date Of Birth\ncli-1,Ana,Example,1990-01-01\n'}]}},'',{authorization:'Bearer '+mover.token})
+ const turn=to=>c.personRequest('/agents/api/imports/'+to,{method:'POST',body:'{}'})
+ const open=await propose();assert.equal(open.status,200,open.text)
+ assert.equal((await turn('off')).status,200)
+ const closed=await propose();assert.equal(closed.status,403);assert.match(closed.text,/The owner turned imports off in Balm/)
+ assert.equal((await turn('on')).status,200);assert.equal((await propose()).status,open.status)
  const policy={...heldPolicy(),rules:[{id:'block',class:'*',do:'blocked'}]}
  await c.adopt(policy)
  const refused=await c.tool('balm.clinic.update',clear)
