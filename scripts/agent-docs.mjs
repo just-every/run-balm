@@ -18,6 +18,25 @@ Replacing a clinic SSN records only its sensitive risk fact in the same native t
 
 Business owner_id and team id bind to native operator ids. Existing team people keep their clinic grants; a signed roster does not create shadow accounts. Unknown, inactive or natively inadmissible subjects cannot act. Original local preparation keys retain their original scopes and revocation checks. A failed recognizable Business token cannot become a local key. Native sessions and independent second-factor proof control the person-only /agents and approval pages. The agent prepares; actual reviewers are named separately in native activity. Autonomous policy invents no human approval.
 
+## A call that waits for a yes
+
+A held call answers \`status: "pending"\` with \`com.runeditrun/approval\`. In a Balm linked to a Business it also carries \`com.runeditrun/business-request\`: ids, digests and classes, never the words. The agent passes it to \`native_approval.reference\` at the Business and the answer to \`session.report\`. The request then shows on the owner's Today with a link to Balm's own page, where the owner answers. Without a link it waits under **Agents** in Balm.
+
+In a linked Balm only a person who has shown who they are decides. Opening Balm from the Business does that without mail, and so does a sign-in by emailed link. A session from the installation claim or from \`rer signin\` reads, pauses agents and takes access back, and a decision answers 403 \`person_proof_required\`. The staff second step is asked for either way.
+
+## An owner's own agent
+
+The owner opens \`/agents/keys\` (linked from **Agent access**), names the agent, picks an end date and chooses:
+
+- **Look only**: \`context.read\` and \`events:read\`, the clinic's configuration and its events.
+- **Look and work**: also \`intake.prepare\`, \`intake.publish\`, \`services.write\`, \`facilities.write\` and \`clinic.write\`.
+
+The key is shown once and needs no Business account. It never carries \`staff.write\`, and no key here reads patient records. A call outside its scopes answers 403. The company policy, approvals and Pause hold for it; before a Business is linked there is no company policy, so the calls its scopes allow run at once. **Stop** on that page ends the key and what it asked for, and its next call answers 401. When the owner's access changes, the key ends too.
+
+## Records coming in
+
+No tool of this door brings records in. An agent proposes a move-in with \`movein.prepare\` at \`/api/balm/agent/command\`. In a linked Balm that is open until the owner turns it off under **Agents**, **Records coming in**; it then answers 403 with who can open it and where. Pause and an ended link close it as well, and so does \`RER_IMPORT_DOOR=off\` at deployment. The owner's own **Move in** and undo stay open.
+
 ## Boundaries
 
 The declared capability set is tools, policy, pause, audit and idempotency. Base 0.2.86 still advertises its compulsory event/subscription surface. Successful configuration writes emit their native tool name and changed resource URI through the shared door, with agent attribution and current resource visibility; reads, pending approvals and saved retries emit no new record change. Multi-sponsor verification, subscription delivery, event refresh and external mail families are undeclared. There is no provider spend registration or spend enforcement, and these tools contact no outbound provider.
