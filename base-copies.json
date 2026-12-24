@@ -1939,7 +1939,16 @@
       },
       "originFiles": [
         "foundation/template/src/mail.server.d.mts"
-      ]
+      ],
+      "adapted": {
+        "src/mail.server.d.mts": "0ada1e64389f21687bb9d2d327dd3e5653627076"
+      },
+      "acknowledged": {
+        "src/mail.server.d.mts": {
+          "sha256": "dcd8cd5f2760751f48992802baa7a30852ad10e77a08537ede7bfdc5e6a7d77d",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/agent-access-revocation/index.ts",
