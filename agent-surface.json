@@ -584,6 +584,9 @@
     "owner": {
       "initializer": "tests/initialize-agent-owner.mjs"
     },
+    "agent": {
+      "initializer": "tests/initialize-agent.mjs"
+    },
     "replayAdmission": {
       "prepare": [
         "draft"
