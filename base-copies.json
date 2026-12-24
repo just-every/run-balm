@@ -3587,7 +3587,21 @@
         "modules/mail/src/sendgrid-email/index.d.mts",
         "modules/mail/src/sendgrid-email/index.mjs",
         "modules/mail/src/unsubscribe/index.mjs"
-      ]
+      ],
+      "adapted": {
+        "src/modules/mail/package.json": "245a890c6cf6b3ea77b78566c0d9d3e53af58b6e",
+        "src/modules/mail/pnpm-lock.yaml": "245a890c6cf6b3ea77b78566c0d9d3e53af58b6e"
+      },
+      "acknowledged": {
+        "src/modules/mail/package.json": {
+          "sha256": "06415083d3e270f2390812a401c90d9cabd8d138129c9b9d6dcdd0282e98559d",
+          "mode": "100644"
+        },
+        "src/modules/mail/pnpm-lock.yaml": {
+          "sha256": "6d55386511e5a0f39dd0a98733deed59c17cf629f18d9e3486c0b20f5efa12e9",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/operator-auth",
