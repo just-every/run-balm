@@ -107,6 +107,22 @@ try {
  const changes=events.result.structuredContent.events.filter(x=>x.type==='balm.clinic.update')
  assert.equal(changes.length,3)
  assert.ok(changes.every(x=>x.actor.kind==='agent'&&x.uri==='balm://clinic/1'))
+ // An agent the owner runs themselves, let in with a key made here.
+ const make=async access=>{const made=await c.personRequest('/agents/api/keys',{method:'POST',body:JSON.stringify({name:'My '+access+' agent',access,days:7})});assert.equal(made.status,201);return (await made.json()).key}
+ const as=(key,name,args={})=>c.mcp('tools/call',{name,arguments:args},{token:key.token,track:false})
+ const look=await make('look'),work=await make('work'),room={kind:'room',name:'Gym',active:true,idempotency_key:randomUUID()}
+ assert.equal((await as(look,'balm.services.list')).result.isError,false)
+ assert.equal((await as(look,'balm.facilities.save',room)).status,403)
+ const prepared=await as(work,'balm.forms.prepare',{title:'Own agent form',questions:[{id:'goal',label:'Your goal',type:'short',required:true}],idempotency_key:randomUUID()})
+ assert.equal(prepared.result.isError,false)
+ assert.equal((await as(work,'balm.facilities.save',room)).result.resultType,'input_required')
+ assert.equal((await as(work,'balm.staff.update',{name:'New',email:'new@clinic.example',role:'reception',active:true,idempotency_key:randomUUID()})).status,403)
+ const pause=paused=>c.personRequest('/agents/api/pause',{method:'POST',body:JSON.stringify({paused})})
+ assert.equal((await pause(true)).status,200);assert.equal(errorCode(await as(look,'balm.services.list')),'agents_paused')
+ assert.equal((await pause(false)).status,200);assert.equal((await as(look,'balm.services.list')).result.isError,false)
+ assert.equal((await c.personRequest('/agents/api/agents/'+encodeURIComponent(work.agent)+'/revoke',{method:'POST',body:'{}'})).status,200)
+ assert.equal((await as(work,'balm.services.list')).status,401)
+ assert.equal((await as(look,'balm.services.list')).result.isError,false)
  const policy={...heldPolicy(),rules:[{id:'block',class:'*',do:'blocked'}]}
  await c.adopt(policy)
  const refused=await c.tool('balm.clinic.update',clear)

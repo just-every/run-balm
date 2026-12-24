@@ -48,6 +48,7 @@ export function agent(s: any, notice: any) {
     ? `<div class="notice" role="status"><strong>Copy this key now.</strong> It is shown only once; Balm keeps only a fingerprint of it.</div>${copyBox('agent-key', 'Agent key', token)}<p>Expires ${stamp(s, created.expiresAt)}.</p>`
     : '<p>Your new key appears here once, right after you create it.</p>')
   return `<h1>Agent access</h1><p>Connect an AI assistant, such as ChatGPT or Claude, so it can look up the schedule and prepare routine work. Everything it prepares waits for a person at the clinic to approve it, and every approval is recorded.</p>`
+    + '<p><a href="/agents/keys">Let your own agent in</a>: a key for an agent you run yourself, to look at or to set up services, rooms and the intake form. It reads no patient records. What it did, what waits for you, Pause and Stop are under <a href="/agents">Agents</a>.</p>'
     + `${panel('What an assistant can do with a key', can, 'full')}<div class="grid">${step1}${step2}</div>`
     + panel('3. Connect your assistant', connect(s, token), 'full')
     + `<div class="grid">${panel('What the clinic never shares', never)}${panel('Agent keys', keys || empty('No agent keys yet.'))}</div>`

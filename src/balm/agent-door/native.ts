@@ -5,7 +5,7 @@ import { plain } from '../refusals.ts'
 
 export async function sponsor(env: Bindings, ctx: Pick<ToolContext,'person'|'agent'|'operationId'|'actor'|'approvers'|'clientId'|'scopes'|'consent'|'approvalBatch'>): Promise<Actor> {
   const who = await actor(env.DB, ctx.person.id)
-  return { ...who, ...(ctx.approvalBatch?{approvalBatch:ctx.approvalBatch}:{}), ...(ctx.clientId?.startsWith('balm-key:')?{keyId:ctx.clientId.slice(9),doorScopes:[...ctx.scopes]}:{}), agentAttribution: { id: ctx.agent.id, name: ctx.agent.name, sponsorName: ctx.person.name, label: ctx.actor.label, operationId: ctx.operationId, business:!!ctx.consent, approvers: [...ctx.approvers] } }
+  return { ...who, ...(ctx.approvalBatch?{approvalBatch:ctx.approvalBatch}:{}), ...(ctx.clientId?.startsWith('balm-key:')?{keyId:ctx.clientId.slice(9),doorScopes:[...ctx.scopes]}:{}), ...(ctx.clientId?.startsWith('own-key:')?{ownKeyId:ctx.clientId.slice(8)}:{}), agentAttribution: { id: ctx.agent.id, name: ctx.agent.name, sponsorName: ctx.person.name, label: ctx.actor.label, operationId: ctx.operationId, business:!!ctx.consent, approvers: [...ctx.approvers] } }
 }
 export async function native<T>(action: () => Promise<T>): Promise<T> {
   try { return await action() } catch (error) {

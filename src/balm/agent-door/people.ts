@@ -21,7 +21,14 @@ export function balmPeople(env: Bindings): PeopleAdapter {
   const policyRoles=new Map<string,'owner'|'editor'|null>()
   async function admitted(person: Person | null) {
     if (!person?.active) return null
-    try { await actor(env.DB, person.id); const member=await businessMember(person); policyRoles.set(person.id,env.RER_OWNER_CLAIM_PUBLIC_KEYS?member?.role??null:person.role==='owner'?'owner':null);return person } catch (error) { if (error instanceof DomainError) return null; throw error }
+    try {
+      await actor(env.DB, person.id)
+      // The installation's owner stays its owner before a Business is linked and after a link ends: they pause, stop agents
+      // and keep their own keys. Who answers for the Business is businessMember's to say.
+      const member=env.RER_OWNER_CLAIM_PUBLIC_KEYS?await businessMember(person):null
+      policyRoles.set(person.id,member?.role??(person.role==='owner'?'owner':null))
+      return person
+    } catch (error) { if (error instanceof DomainError) return null; throw error }
   }
   return {
     person: async id => admitted(await native.person(id)),
@@ -31,6 +38,9 @@ export function balmPeople(env: Bindings): PeopleAdapter {
       catch { return true }
     },
     businessRunningSql: native.businessRunningSql,
+    accessVersion: native.accessVersion,
+    // A key outlives the session that makes it, so an open browser alone makes none where a mail can ask first.
+    provenNow: request => operatorAuth(env).provenWhereMailReaches!(request),
     sponsor: async claims => {
       const settings=await env.DB.prepare('SELECT owner_id FROM bs_settings WHERE singleton=1').first<{owner_id:string}>()
       if(!settings)return null
