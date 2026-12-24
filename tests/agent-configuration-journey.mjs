@@ -22,6 +22,11 @@ try {
   const pending=await c.tool('balm.clinic.update',args)
   assert.equal(pending.decision.disposition,'approval')
   assert.equal(pending.result.resultType,'input_required')
+  // The agent carries this to the owner's Business, which then puts the question in front of them.
+  const ask=pending.result._meta['com.runeditrun/business-request']
+  assert.equal(ask.tool,'native_approval.reference')
+  assert.deepEqual([ask.arguments.business,ask.arguments.owner,ask.arguments.installation,ask.arguments.tool,ask.arguments.url],[business,sub,installationId,'balm.clinic.update',origin+'/agents/approvals/'+ask.arguments.id])
+  assert.doesNotMatch(JSON.stringify(ask),/987-65-4321|98-7654321/)
   const decision=await c.decideApproval(pending)
   assert.equal(decision.status,200)
   assert.equal(decision.body.approval.state,'executed',String(decision.body.approval.code))

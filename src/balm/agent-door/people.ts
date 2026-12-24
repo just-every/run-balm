@@ -30,6 +30,7 @@ export function balmPeople(env: Bindings): PeopleAdapter {
       try { return await native.businessStopped?.() !== false }
       catch { return true }
     },
+    businessRunningSql: native.businessRunningSql,
     sponsor: async claims => {
       const settings=await env.DB.prepare('SELECT owner_id FROM bs_settings WHERE singleton=1').first<{owner_id:string}>()
       if(!settings)return null

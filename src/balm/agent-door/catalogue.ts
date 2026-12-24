@@ -58,7 +58,7 @@ export function balmTools(env:Bindings):ToolDefinition[] {
   async function draft(args:Record<string,unknown>,ctx:ToolContext) {
     await clinic(env,ctx)
     const row=await one(env.DB,"SELECT * FROM bm_drafts WHERE id=? AND type='intake'",args.id)
-    if(!row)throw new ToolRefusal('resource_unavailable')
+    if(!row)throw new ToolRefusal('resource_unavailable','That intake preparation does not exist here.',{next:'Call balm.forms.list for the current preparations, or balm.forms.prepare to make one.'})
     return {...row,id:row.id,payload:JSON.parse(row.payload)}
   }
   tools.push(tool({name:'balm.services.save',title:'Save a service',description:'Save service duration and price through the native booking configuration service.',scope:'services.write',readOnly:false,classes:['live','money'],clauses:['SETUP-001','SCHED-007','SCHED-010'],
