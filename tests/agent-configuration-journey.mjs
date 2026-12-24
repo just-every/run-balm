@@ -18,6 +18,9 @@ try {
  assert.equal((await h.send('/api/rer/business-settings',{settings})).status,200)
  const c=createProtocol({fetch:(url,init)=>h.mf.dispatchFetch(url,init),origin,surface:JSON.parse(await readFile('agent-surface.json','utf8')),signer:{issuer,installationId,kid,privateKey:pair.privateKey},person:{email,sub,cookie:h.owner},business,consent:randomUUID(),points:[],agentId:randomUUID(),seq:0,revision:0,listed:new Map()})
  await c.adopt(heldPolicy())
+ // Balm 0.2.10 compares this whole row. Any field beside the signed claims makes it refuse each renewal after going back.
+ const claims=['v','iss','aud','sub','business','seq','revision','paused','catalogue','document','revision_signature','iat','exp','revoked']
+ assert.deepEqual(Object.keys(JSON.parse(await h.db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first('envelope'))).filter(key=>!claims.includes(key)),[])
  const complete=async args=>{
   const pending=await c.tool('balm.clinic.update',args)
   assert.equal(pending.decision.disposition,'approval')

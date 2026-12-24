@@ -2415,7 +2415,16 @@
         "modules/agent-door/visible-text.ts",
         "modules/agent-door/waiting.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/agent-door/policy-head.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
+      },
+      "acknowledged": {
+        "src/modules/agent-door/policy-head.ts": {
+          "sha256": "95246f4f29cdfd70c8b98ec9a1b2bef48bbb3df66d6d08888cd02698e4276052",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/ai",

@@ -53,7 +53,9 @@ export async function installHead(rt: Runtime, next: PolicyHead, compact: string
     SELECT 1,? WHERE (SELECT envelope FROM agent_door_state WHERE id=1) IS ?
       AND ? > max(?,unixepoch('subsec')*1000) AND ${ready} ${pairing.sql}
     ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope`)
-    .bind(JSON.stringify({ ...next, receipt_sha256: digest }), previous, next.exp * 1000, rt.now(), ...pairing.bindings)
+    // Balm stores the signed claims alone. Its earlier door compares the whole row, so a stored receipt would make it
+    // refuse every renewal of this sequence after going back. The answer still carries the receipt in its header.
+    .bind(JSON.stringify(next), previous, next.exp * 1000, rt.now(), ...pairing.bindings)
   // Each following statement is conditional on the preceding write. The
   // installed triggers handle bound pending, executing and retryable reads.
   const statements = [write, db.prepare(`INSERT INTO agent_door_events(id,uri,event)
