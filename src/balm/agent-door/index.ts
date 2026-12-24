@@ -1,17 +1,16 @@
 import { createAgentDoor, isAgentDoorPath, CORE_CAPABILITIES, OPTIONAL_CAPABILITIES, type Trust } from '../../modules/agent-door/index.ts'
 import { principal as localPrincipal } from '../credentials.ts'
 import { one } from '../domain/model.ts'
-import { runtimeBindings, type Bindings } from '../../auth.server.ts'
+import { businessTrust, runtimeBindings, type Bindings } from '../../auth.server.ts'
 import { balmPeople } from './people.ts'
 import { balmBusiness } from './business.ts'
 import { balmTools } from './catalogue.ts'
 import { balmResources } from './resources.ts'
 
 function trust(env:Bindings):Trust|null {
-  const issuer=env.RER_OWNER_CLAIM_ISSUER,installationId=env.RER_OWNER_CLAIM_INSTALLATION_ID,publicKeys=env.RER_OWNER_CLAIM_PUBLIC_KEYS
-  if(!issuer&&!installationId&&!publicKeys)return null
-  if(!issuer||!installationId||!publicKeys)throw new Error('Incomplete agent trust configuration')
-  return {issuer,installationId,appOrigin:env.AUTH_ORIGIN,publicKeys:JSON.parse(publicKeys)}
+  const linked=businessTrust(env)
+  if(!linked&&(env.RER_OWNER_CLAIM_ISSUER||env.RER_OWNER_CLAIM_INSTALLATION_ID||env.RER_OWNER_CLAIM_PUBLIC_KEYS))throw new Error('Incomplete agent trust configuration')
+  return linked
 }
 export function balmAgentDoor(original:Bindings) {
   const env=runtimeBindings(original),people=balmPeople(env)

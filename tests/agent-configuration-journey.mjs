@@ -1,16 +1,39 @@
 import assert from 'node:assert/strict'
 import {randomUUID,webcrypto} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
+import {request as httpRequest} from 'node:http'
 import {harness} from './harness.mjs'
+import {authorizeTestSession} from './staff-second-step.mjs'
+import {opaqueToken} from '../src/modules/operator-auth/crypto.mjs'
+import {ownerSigninDigest} from '../src/modules/operator-auth/owner-signin-grant.mjs'
 import {createProtocol,errorCode} from '../src/modules/agent-door/conformance/protocol.mjs'
 import {signJws,seconds,heldPolicy} from '../src/modules/agent-door/conformance/crypto.mjs'
+
+/** The Business's side of an Open: its one-time grant, its signed statement and the owner's two form posts. */
+async function openFromBusiness(h,{issuer,installationId,kid,privateKey,sub}) {
+ const id='business_open:'+randomUUID(),token=opaqueToken(),at=Date.now(),iat=Math.floor(at/1000)
+ await h.db.prepare("INSERT INTO oa_business_opens(id,token_hash,operator_id,operator_version,created_at,expires_at,issuer_origin,tool_origin) SELECT ?,?,o.id,o.version,?,?,?,? FROM oa_operators o JOIN oa_bootstrap b ON b.claim_id=o.id").bind(id,await ownerSigninDigest(token),at-1000,at+59000,issuer,h.origin).run()
+ const signed=await signJws(privateKey,kid,'rer-business-open+jwt',{v:1,iss:issuer,aud:h.origin,installationId,sub,jti:id,iat,exp:iat+60})
+ // A real socket: fetch() may not say that a browser navigates.
+ const socket=await h.mf.unsafeGetDirectURL()
+ const post=(path,fields,origin,cookie='')=>new Promise((resolve,reject)=>{
+  const request=httpRequest(socket,{method:'POST',path:h.origin+path,headers:{host:new URL(h.origin).host,origin,cookie,'CF-Connecting-IP':'198.51.100.7','content-type':'application/x-www-form-urlencoded','sec-fetch-mode':'navigate','sec-fetch-dest':'document'}},response=>{
+   response.resume();response.on('end',()=>resolve({status:response.statusCode,cookie:(response.headers['set-cookie']??[]).map(value=>value.split(';')[0]).join('; ')}))
+  })
+  request.on('error',reject);request.end(new URLSearchParams(fields).toString())
+ })
+ const page=await post('/auth/business-open',{token,signed},issuer);assert.equal(page.status,200)
+ const {status,cookie}=await post('/auth/owner-signin',{businessOpen:id,signed},h.origin,page.cookie);assert.equal(status,303)
+ await authorizeTestSession(h.send,cookie,h.auth.OWNER_EMAIL,h.auth.SESSION_SECRET+':memory')
+ return cookie
+}
 
 /** Real native sessions, signed company policy and public MCP/person doors. */
 export default async function configurationDoorJourney(report=()=>{}) {
 const origin='https://127.0.0.1:43121',issuer='https://native-door-probe.invalid',installationId=randomUUID(),kid=randomUUID(),business='native-door-probe',sub='native-door-owner',email='owner@clinic.example'
 const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])
 const publicKeys={[kid]:{...await webcrypto.subtle.exportKey('jwk',pair.publicKey),kid,alg:'ES256',use:'sig'}}
-const h=await harness({entry:'tests/agent-door-worker.ts',origin,auth:{RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(publicKeys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email,keys:publicKeys})}})
+const h=await harness({direct:true,entry:'tests/agent-door-worker.ts',origin,auth:{RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(publicKeys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email,keys:publicKeys})}})
 try {
  await h.cmd('settings.save',{clinicName:'Native Receipt Clinic',timeZone:'America/New_York',taxId:'98-7654321',taxIdType:'EIN',bookingOpen:false})
  await h.finishSetup()
@@ -21,6 +44,15 @@ try {
  // Balm 0.2.10 compares this whole row. Any field beside the signed claims makes it refuse each renewal after going back.
  const claims=['v','iss','aud','sub','business','seq','revision','paused','catalogue','document','revision_signature','iat','exp','revoked']
  assert.deepEqual(Object.keys(JSON.parse(await h.db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first('envelope'))).filter(key=>!claims.includes(key)),[])
+ // Who claims the installation holds the deployment. They read and pause, and decide only after showing who they are.
+ const first=await c.tool('balm.clinic.update',{clinicName:'Native Receipt Clinic',taxId:'987-65-4321',taxIdType:'SSN',idempotency_key:randomUUID()})
+ const undecided=await c.decideApproval(first)
+ assert.equal(undecided.status,403);assert.equal(undecided.body.code,'person_proof_required')
+ // Their Business opens Balm for them and signs that it did. No mail goes out.
+ const mailed=h.mail.length
+ c.person.cookie=await openFromBusiness(h,{issuer,installationId,kid,privateKey:pair.privateKey,sub})
+ assert.equal((await c.decideApproval(first,'reject')).status,200)
+ assert.equal(h.mail.length,mailed)
  const complete=async args=>{
   const pending=await c.tool('balm.clinic.update',args)
   assert.equal(pending.decision.disposition,'approval')

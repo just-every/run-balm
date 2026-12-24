@@ -100,7 +100,7 @@ async function verify(env:Bindings,request:Request,session:Data,input:Data){
 export async function securityResponse(request:Request,env:Bindings,createAuth:()=>Data):Promise<Response|null>{
  let currentSession:Data|null=null,auth:Data|null=null
  const path=new URL(request.url).pathname,owns=path==='/auth/security'||path.startsWith('/auth/security/')
- const publicAuth=new Set(['/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/signout','/auth/one-click','/auth/review-session','/auth/owner-signin'])
+ const publicAuth=new Set(['/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/signout','/auth/one-click','/auth/review-session','/auth/owner-signin','/auth/business-open'])
  const protectedPath=path==='/setup'||path==='/app'||path.startsWith('/app/')||(path.startsWith('/auth/')&&!owns&&!publicAuth.has(path)&&!path.startsWith('/auth/oidc/')&&!path.startsWith('/auth/dev/')&&!path.startsWith('/auth/local/')&&path!=='/auth/dependencies/setup')
  if(!owns&&!protectedPath)return null
  try{

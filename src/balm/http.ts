@@ -656,8 +656,9 @@ export async function balmResponse(request: Request, original: Bindings): Promis
       if (path === '/app/action') {
         const name = url.searchParams.get('name') ?? ''; let input = (name.startsWith('message.') || name === 'chart.document.upload' || name === 'estimate.aeob.prepare') ? await parseMessageInput(request) : await inputBody(request)
         if (name === 'session.signout') {
-          const response = await operatorAuth(env).signOut(request)
-          return new Response(null, { status: 303, headers: { ...headers, 'set-cookie': response.cookie, location: '/signin' } })
+          const ended = await operatorAuth(env).signOut(request), signedOut = new Headers({ ...headers, location: '/signin' })
+          for (const cookie of [ended.cookie, ended.proofCookie]) if (cookie) signedOut.append('set-cookie', cookie)
+          return new Response(null, { status: 303, headers: signedOut })
         }
         for (const key of ['amountCents', 'durationMinutes', 'priceCents', 'version', 'revision', 'noteId']) if (input[key] === '') delete input[key]
         // People type money in dollars on every page; commands keep integer cents.

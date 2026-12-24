@@ -1,6 +1,6 @@
 import { operatorAuthPeople, type PeopleAdapter, type Person } from '../../modules/agent-door/index.ts'
 import { actor, DomainError } from '../domain/model.ts'
-import { operatorAuth, authConfig, type Bindings } from '../../auth.server.ts'
+import { operatorAuth, authConfig, businessTrust, type Bindings } from '../../auth.server.ts'
 import { requireSecondStep } from '../security/second-step.ts'
 
 /** Business identifiers select durable native ids; native clinic admission remains authoritative. */
@@ -40,6 +40,8 @@ export function balmPeople(env: Bindings): PeopleAdapter {
       return binding?.id?admitted(await native.person(binding.id)):null
     },
     session: async request => admitted(await native.session(request)),
+    // A linked owner always has a way to show who they are: Open in the Business. Without a link there may be none.
+    ...(businessTrust(env) ? { provesPerson: (request: Request) => operatorAuth(env).provesPerson!(request) } : {}),
     businessMember,
     businessRole: person => policyRoles.get(person.id) ?? null,
   }
