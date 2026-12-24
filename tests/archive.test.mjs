@@ -9,7 +9,7 @@ import { chartFixture } from './chart-template-journey.mjs'
 import { createHmac, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
@@ -40,7 +40,16 @@ const command = async (cwd, args, expected = 0) => {
   try { result = { ...await exec(process.execPath, [cli, ...args], { cwd, env, maxBuffer: 2e6 }), code: 0 } }
   catch (error) { result = error }
   console.log(`archive ${args[0]} finished in ${Date.now()-started}ms`)
-  assert.equal(result.code, expected, `${args[0]}: ${result.stdout ?? ''} ${result.stderr ?? ''}`)
+  const said = `${result.stdout ?? ''} ${result.stderr ?? ''}`
+  assert.equal(result.code, expected, `${args[0]}: ${said}`)
+  return said
+}
+/** A journal is taken only from inside the checkout it restores into, readable by its owner alone. */
+const refuseErased = async (root, older, later) => {
+  const held = join(root, '.rer/recovery'), staged = ['older.rer', 'later.rer'].map(name => join(held, name))
+  await mkdir(held, { recursive: true, mode: 0o700 })
+  for (const [i, from] of [older, later].entries()) { await cp(from, staged[i]); await chmod(staged[i], 0o600) }
+  assert.match(await command(root, ['import', '--input', '.rer/recovery/older.rer', '--journal', '.rer/recovery/later.rer', '--yes', '--no-queue'], 4), /erasure_epoch/)
 }
 async function checkout(root, { migrate = false } = {}) {
   await mkdir(root)
@@ -306,12 +315,12 @@ test('HIPAA-002 ERASE-001: public CLI erasure journals refuse both ordinary eras
         await h.close();h=null
         await command(source,['export','--output',later,'--no-queue'])
     await Promise.all([
-      command(refused,['import','--input',old,'--journal',later,'--yes','--no-queue'],4),
+      refuseErased(refused,old,later),
       command(erased,['import','--input',later,'--yes','--no-queue']),
     ])
     // This archive was made after ordinary erasure, so only HIPAA-002's later
     // destruction can cause this refusal; the empty store remains unchanged.
-    await command(refused,['import','--input',beforeDestruction,'--journal',later,'--yes','--no-queue'],4)
+    await refuseErased(refused,beforeDestruction,later)
     const proxy=await getPlatformProxy({configPath:join(erased,'wrangler.jsonc'),persist:{path:join(erased,'.wrangler/state/v3')},remoteBindings:false})
     try { assert.equal((await proxy.env.DB.prepare('SELECT first_name FROM bm_clients WHERE id=?').bind(p.id).first()).first_name,'Erased');assert.equal((await proxy.env.DB.prepare('SELECT COUNT(*) n FROM bm_clients WHERE id=?').bind(retentionPatient.id).first()).n,0,'HIPAA-002 destroyed patient cannot return in a later restored archive') }
     finally { await proxy.dispose() }
@@ -504,7 +513,7 @@ test('HIPAA-004 automatic encrypted backups reach the owner\'s storage, show a r
     assert.match(await script('restore.mjs', ['--key', keyFile, '--env-file', env, '--output', restored]), /recovery point/)
     const older = join(temporary, 'older.rer')
     assert.match(await script('restore.mjs', ['--key', keyFile, '--env-file', env, '--object', names()[0], '--output', older]), /journal/)
-    await command(refused, ['import', '--input', older, '--journal', older + '.later.rer', '--yes', '--no-queue'], 4)
+    await refuseErased(refused, older, older + '.later.rer')
     await command(scratch, ['import', '--input', restored, '--yes', '--no-queue'])
     const scratchClinic = await harness({ root: scratch, ...identity })
     try {

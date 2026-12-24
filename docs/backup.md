@@ -48,7 +48,7 @@ rer import --input exports/balm-restored.rer --yes
 rer setup --owner-email original-owner@example.com
 ```
 
-`backup:restore` takes the newest backup, or one you name with `--object KEY`, or a file you downloaded with `--input FILE`. A wrong key, a damaged or cut-short backup is refused and leaves no archive. Restoring an older backup also saves the newest as `<output>.later.rer`; pass it as the journal (`rer import --input OLD.rer --journal OLD.rer.later.rer --yes`, [After an erasure](#after-an-erasure)) so records erased since cannot come back. A fresh destination without the newer journal cannot know about those erasures.
+`backup:restore` takes the newest backup, or one you name with `--object KEY`, or a file you downloaded with `--input FILE`. A wrong key, a damaged or cut-short backup is refused and leaves no archive. Restoring an older backup also saves the newest as `<output>.later.rer`; pass it as the journal (`rer import --input exports/OLD.rer --journal exports/OLD.rer.later.rer --yes`, with both files in the fresh copy) so records erased since cannot come back. If a client or staff member was erased in between, that import is refused and you restore the newest on its own ([After an erasure](#after-an-erasure)).
 
 Practice-owned hardware: point the storage at a MinIO or NAS bucket inside the office for the encrypted copy, and keep a second copy off site (the off-site target's business associate agreement belongs to `HIPAA-005`'s hosting record).
 
@@ -97,10 +97,18 @@ Setup must use the archived owner's email. A damaged archive, or a copy that alr
 
 ## After an erasure
 
-Pass a later archive as the journal so an older backup cannot bring erased details back:
+Restore the newest backup. If you need an older one, give a later backup of the same Balm as its journal, so that erased details cannot come back. Put both files inside the fresh copy, readable only by you: `rer import` refuses a journal kept anywhere else.
 
 ```sh
-rer import --input OLD.rer --journal LATER.rer --yes
+mkdir -p .rer/recovery
+cp ~/backups/old.rer ~/backups/later.rer .rer/recovery/
+chmod 600 .rer/recovery/*.rer
+rer import --input .rer/recovery/old.rer --journal .rer/recovery/later.rer --yes
 ```
+
+- **`erasure_epoch`**: a client or staff member was erased after the older backup was made. The later backup knows that it happened, not to whom, so the older one is refused and nothing is changed. Restore the later backup on its own: `rer import --input .rer/recovery/later.rer --yes`.
+- **`later_journal`**: the journal is not a later backup of the same Balm. Give one that is.
+
+Without a journal a fresh copy cannot know about later erasures, and an older backup brings the erased details back. Erase them again before you use that copy.
 
 `rer reset --yes` deletes the local data and settings; export first if you need them.

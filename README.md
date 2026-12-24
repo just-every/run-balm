@@ -96,7 +96,7 @@ rer setup --owner-email original-owner@example.com
 rer dev
 ```
 
-Clinic settings, staff, clients, appointments, intake answers, notes with all revisions, invoices, payments, approvals, the access audit and move-in journals travel. Sessions, sign-in links, agent keys and secrets do not; sign in again and enroll a new authenticator on the restored installation. Setup must use the archived owner's email. Damaged archives and populated destinations are refused. After an erasure, pass a later archive as the journal so an older backup cannot bring erased details back: `rer import --input OLD.rer --journal LATER.rer --yes`. `rer reset --yes` deletes local data and settings; export first if you need them.
+Clinic settings, staff, clients, appointments, intake answers, notes with all revisions, invoices, payments, approvals, the access audit and move-in journals travel. Sessions, sign-in links, agent keys and secrets do not; sign in again and enroll a new authenticator on the restored installation. Setup must use the archived owner's email. Damaged archives and populated destinations are refused. After an erasure, restore the newest backup. An older one needs a later backup as its journal, both inside the fresh copy, and is refused if a client or staff member was erased in between ([After an erasure](docs/backup.md#after-an-erasure)). `rer reset --yes` deletes local data and settings; export first if you need them.
 
 ## Deploy to your own Cloudflare account
 

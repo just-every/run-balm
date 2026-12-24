@@ -5,6 +5,7 @@ import { selectLocalState } from '@runeditrun/rer/local/state';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { localPortability } from '@runeditrun/rer/portability';
+import { keepErased } from './restore.mjs';
 import * as model from './ui/seed.mjs';
 
 // Local lifecycle commands need no Wrangler registry lookup or telemetry.
@@ -32,7 +33,7 @@ export const { install } = lifecycle;
 export const commandAdapter = createCommandAdapter(lifecycle, {
  dev: developmentTarget, preview: previewTarget, verify: ['pnpm', ['run', 'verify:app']], deploy: ownerDeploy('deploy.json', lifecycle),
  mailOffSignIn: 'rer signin',
- portability: localPortability({ database: 'foundation', policyModule: 'src/balm/archive-policy.mjs', transient: ['local runtime caches and logs'] }),
+ portability: keepErased(localPortability({ database: 'foundation', policyModule: 'src/balm/archive-policy.mjs', transient: ['local runtime caches and logs'] })),
  setup: { manifestFile: 'rer-setup.json' }, browserModule: 'scripts/installer/ui/seed.mjs',
  // The run site (rer build --site, rer deploy --site, RER_SITE): pages from
  // edition identity and Run data, written to an ignored folder; its domain is in deploy-site.json.

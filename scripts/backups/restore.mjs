@@ -5,7 +5,8 @@
 //
 // --input names a backup file you downloaded; otherwise the newest backup in your bucket is used (or --object
 // names one). Restoring an older backup also saves the newest as <output>.later.rer: pass it as the journal,
-// `rer import --input OLD.rer --journal OLD.rer.later.rer --yes`, so records erased since cannot come back.
+// `rer import --input OLD.rer --journal OLD.rer.later.rer --yes`, both inside the fresh copy, so records erased since
+// cannot come back. After an erasure in between that import is refused: restore the newest on its own.
 import { backupsIn, decryptTo, fail, fileSource, flag, objectSource, privateKey, storageFromEnvironment, summary } from './lib.mjs'
 
 const key = privateKey()
@@ -23,7 +24,7 @@ if (input) {
   if (chosen !== newest) {
     const later = `${output}.later.rer`
     await decryptTo(await objectSource(target, newest), key, later)
-    console.log(`The newest backup is saved as ${later}: restore with  rer import --input ${output} --journal ${later} --yes  so erased records stay erased.`)
+    console.log(`The newest backup is saved as ${later}: with both files inside the fresh copy, restore with  rer import --input ${output} --journal ${later} --yes  so erased records stay erased. If it is refused (erasure_epoch), somebody was erased in between: restore ${later} on its own.`)
   }
 }
 console.log(`Next, in a fresh copy of Balm (rer install; nothing set up yet):  rer import --input ${output} --yes  then  rer setup --owner-email <the clinic's owner>.`)
