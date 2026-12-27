@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.12 — 2026-12-27
+
+The room schedule shows which starts fit the selected service duration and explains when a stale selection is no longer available. A move checks the destination without treating the old appointment as a conflict. Cancellation reopens the interval.
+
+Keep rer 0.2.282 and existing installation settings. No new migrations.
+
+To go back, serve v0.2.11 again on the same data and settings. Appointments, moves and cancellations stay. The list of starts that fit and the reason a choice went stale go away until you return. Refresh open scheduler tabs after either switch.
+
 ## 0.2.11 — 2026-12-24
 
 An agent's first request reaches the owner, who can answer it after opening Balm from the linked Business.
