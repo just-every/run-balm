@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.13 — 2026-12-27
+
+The room you choose stays selected when you open a day from its week and when you return to an earlier start. If that start is now taken, Balm names the room and time and says to check again. Rooms has a short guide to finding the starts that fit a service, and phones and touch screens show the full time of short visits.
+
+Showing a time does not reserve it, and a gap can include a break. Check the service length under Show available times in online booking. To compare two lengths, change only the service and check again.
+
+Keep rer 0.2.282 and existing installation settings. No new migrations.
+
+To go back, serve v0.2.12 again on the same data and settings. Appointments, rooms and moves stay. Opening a day from a room’s week drops the room again, and a return to a taken start can show the first room on a phone. Refresh open scheduler tabs after either switch.
+
 ## 0.2.12 — 2026-12-27
 
 The room schedule shows which starts fit the selected service duration and explains when a stale selection is no longer available. A move checks the destination without treating the old appointment as a conflict. Cancellation reopens the interval.
