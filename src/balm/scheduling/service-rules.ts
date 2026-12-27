@@ -64,6 +64,11 @@ export async function ruleChecker(db:D1Database,v:Data){
  const practitionerFits=fitChecker(zone,hours as AvailabilityWindow[],practitionerOverrides),locationFits=fitChecker(zone,location?JSON.parse(location.hours):[],locationOverrides)
  const scopeFits=[...scopes.values()].map(group=>({group,fits:fitChecker(zone,[],group.map(e=>({hostDate:e.date,mode:e.mode,windows:JSON.parse(e.windows)})) as DateOverride[])}))
  const others=await rows(db,"SELECT a.id,a.start_at,a.end_at,s.before_buffer,s.after_buffer FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id WHERE a.practitioner_id=? AND a.status IN ('booked','attended')",v.practitionerId)
+ const excluded=v.exclude??(v.except?[v.except]:[])
+ const intervals=others.filter(a=>!excluded.includes(a.id)).map(a=>({
+  start:Date.parse(a.start_at),end:Date.parse(a.end_at),
+  before:a.before_buffer+service.after_buffer,after:a.after_buffer+service.before_buffer,
+ }))
  const problem=(startAt:string,endAt:string)=>{
   const start=new Date(startAt),end=new Date(endAt)
   if(holidays.some((h:Data)=>h.startAt<endAt&&h.endAt>startAt))return 'clinic_holiday'
@@ -75,7 +80,14 @@ export async function ruleChecker(db:D1Database,v:Data){
   if(location?.time_zone&&!locationFits(start,end))return 'outside_location_hours'
   return null
  }
- const buffers=(startAt:string,endAt:string)=>!others.some(a=>!(v.exclude??(v.except?[v.except]:[])).includes(a.id)&&((a.end_at<=startAt&&Date.parse(a.end_at)+(a.after_buffer+service.before_buffer)*60000>Date.parse(startAt))||(a.start_at>=endAt&&Date.parse(a.start_at)-(a.before_buffer+service.after_buffer)*60000<Date.parse(endAt))||(a.start_at<endAt&&a.end_at>startAt&&(a.before_buffer+a.after_buffer+service.before_buffer+service.after_buffer)>0)))
+ const buffers=(startAt:string,endAt:string)=>{
+  const start=Date.parse(startAt),end=Date.parse(endAt)
+  return !intervals.some(a=>{
+   if(a.end<=start)return a.end+a.after*60000>start
+   if(a.start>=end)return a.start-a.before*60000<end
+   return a.before+a.after>0
+  })
+ }
  return {zone,location,service,hours,practitionerOverrides,problem,buffers}
 }
 export async function ruleProblem(db:D1Database,v:Data){return (await ruleChecker(db,v)).problem(v.startAt,v.endAt)}
@@ -89,8 +101,8 @@ export async function serviceGuards(db:D1Database,v:Data){
 // Reserve the sum of adjacent services' after/before buffers, regardless of capacity.
 export function bufferGuard(db:D1Database,v:Data){
  return guard(db,`NOT EXISTS(SELECT 1 FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id JOIN bm_services n ON n.id=? WHERE a.practitioner_id=? AND a.status IN ('booked','attended') AND a.id NOT IN(SELECT value FROM json_each(?)) AND
- ((a.end_at<=? AND (s.after_buffer+n.before_buffer)>0 AND julianday(a.end_at)+(s.after_buffer+n.before_buffer)/1440.0>julianday(?)+0.000000001) OR
- (a.start_at>=? AND (s.before_buffer+n.after_buffer)>0 AND julianday(a.start_at)-(s.before_buffer+n.after_buffer)/1440.0<julianday(?)-0.000000001) OR
- (a.start_at<? AND a.end_at>? AND (s.before_buffer+s.after_buffer+n.before_buffer+n.after_buffer)>0)))`,v.serviceId,v.practitionerId,JSON.stringify(v.exclude??(v.except?[v.except]:[])),v.startAt,v.startAt,v.endAt,v.endAt,v.endAt,v.startAt)
+ ((julianday(a.end_at)<=julianday(?) AND (s.after_buffer+n.before_buffer)>0 AND julianday(a.end_at)+(s.after_buffer+n.before_buffer)/1440.0>julianday(?)+0.000000001) OR
+ (julianday(a.start_at)>=julianday(?) AND (s.before_buffer+n.after_buffer)>0 AND julianday(a.start_at)-(s.before_buffer+n.after_buffer)/1440.0<julianday(?)-0.000000001) OR
+ (julianday(a.start_at)<julianday(?) AND julianday(a.end_at)>julianday(?) AND (s.before_buffer+s.after_buffer+n.before_buffer+n.after_buffer)>0)))`,v.serviceId,v.practitionerId,JSON.stringify(v.exclude??(v.except?[v.except]:[])),v.startAt,v.startAt,v.endAt,v.endAt,v.endAt,v.startAt)
 }
 export async function buffersFit(db:D1Database,v:Data){return (await ruleChecker(db,v)).buffers(v.startAt,v.endAt)}

@@ -2,8 +2,8 @@
 
 Your booking page is `/book` on your Balm's address. A new client:
 
-1. Chooses a service and a practitioner, and selects **Show available times**.
-2. Picks a time. Times start every 15 minutes inside the practitioner's weekly hours, at least two hours ahead and up to 60 days out, shown in the clinic's time zone. **Show the next week** moves on.
+1. Chooses a service, a practitioner and, when needed, a **Location / room**, then selects **Show available times**.
+2. Picks a time. Balm checks starts every 15 minutes, at least two hours ahead and up to 60 days out. The full service must fit within working hours. The time zone above the choices is the location's when set, otherwise the clinic's. **Show the next week** moves on.
 3. Enters their name, date of birth, email and, if they like, their mobile number, agrees that the clinic keeps their details and health information, and selects **Book this appointment**.
 
 They land on their private intake link, which is also emailed to them when mail is set up. If someone else took the same time a moment earlier, the booking is refused and they choose another.
@@ -13,6 +13,8 @@ A client whose name, date of birth and email exactly match an existing file cont
 ## The schedule
 
 **Schedule** is the clinic's calendar, in the clinic's time zone: everyone's for the owner and reception, and their own for a practitioner.
+
+Choosing a time online doesn't hold it. An open page can show an old choice. After a move or cancellation, select **Show available times** again with the same room, service and practitioner. If the earlier time is gone, Balm asks you to pick another. A blank cell in **Rooms** can be too short for the service or outside working hours.
 
 - **Day** shows one column per practitioner; **Week** shows the seven days, Sunday to Saturday, for the practitioner you choose under **Practitioner**. **Previous**, **Today** and **Next** move by a day or a week.
 - With rooms set up (see [Set up your clinic](/docs/set-up-your-clinic)), the owner and reception can switch to **Rooms**: one column per room, plus **No room** for visits without one. With equipment set up, **Equipment** shows one column per item (a pool, an AlterG).

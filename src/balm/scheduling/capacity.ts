@@ -26,12 +26,13 @@ export async function capacityOf(db: D1Database, practitionerId: string, service
 
 /** A practitioner's live visits over a span, with their services' capacities. */
 export const liveVisits = (db: D1Database, practitionerId: string, from: string, to: string, except: string[] = []) => rows<Visit & Data>(db,
-  `SELECT a.id,a.start_at,a.end_at,s.capacity,s.name AS service FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id
-   WHERE a.practitioner_id=? AND a.${live} AND a.start_at<? AND a.end_at>? AND a.id NOT IN (SELECT value FROM json_each(?)) ORDER BY a.start_at,a.id`, practitionerId, to, from, JSON.stringify(except))
+  `SELECT a.id,strftime('%Y-%m-%dT%H:%M:%fZ',a.start_at) AS start_at,strftime('%Y-%m-%dT%H:%M:%fZ',a.end_at) AS end_at,s.capacity,s.name AS service
+   FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id
+   WHERE a.practitioner_id=? AND a.${live} AND a.start_at<? AND julianday(a.end_at)>julianday(?) AND a.id NOT IN (SELECT value FROM json_each(?)) ORDER BY a.start_at,a.id`, practitionerId, to, from, JSON.stringify(except))
 
 /** The same rule as `overflow`, rechecked inside the batch that writes the visit. */
 export function capacityGuard(db: D1Database, v: { practitionerId: unknown; serviceId: unknown; startAt: string; endAt: string; except?: string }) {
-  const at = `a.practitioner_id=?1 AND a.${live} AND a.start_at<=p.t AND a.end_at>p.t AND a.id<>?4`
+  const at = `a.practitioner_id=?1 AND a.${live} AND a.start_at<=p.t AND julianday(a.end_at)>julianday(p.t) AND a.id<>?4`
   return guard(db, `NOT EXISTS(SELECT 1 FROM (SELECT ?2 AS t UNION SELECT start_at FROM bm_appointments a WHERE a.practitioner_id=?1 AND a.${live} AND a.start_at>?2 AND a.start_at<?3 AND a.id<>?4) p
     WHERE (SELECT COUNT(*) FROM bm_appointments a WHERE ${at})+1 > MIN((SELECT capacity FROM bm_staff WHERE id=?1),(SELECT capacity FROM bm_services WHERE id=?5),
       COALESCE((SELECT MIN(s.capacity) FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id WHERE ${at}),10)))`,

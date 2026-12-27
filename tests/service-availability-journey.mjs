@@ -6,6 +6,72 @@ import {viewportProof} from './viewport-proof.mjs'
 const plus=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 const local=(at,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(at))
 const starts=page=>[...page.text.matchAll(/start=([0-9T%A-Z.-]+Z)/g)].map(m=>decodeURIComponent(m[1]))
+
+// Exercise the slot engine and both calendar displays without submitting a booking.
+export async function roomAvailabilityJourney() {
+  const { build } = await import('esbuild')
+  const { outputFiles } = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      export { onlineRules } from './src/balm/domain/booking'
+      export { listAvailableSlots } from './src/balm/availability/engine'
+      export { bookPage } from './src/balm/ui/public'
+      export { calendarGrid } from './src/balm/ui/calendar'
+      export { calendarAgenda } from './src/balm/ui/agenda'
+    ` }, bundle: true, write: false, format: 'esm', platform: 'node',
+  })
+  const { onlineRules, listAvailableSlots, bookPage, calendarGrid, calendarAgenda } =
+    await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+  const date = '2030-01-07', at = time => `${date}T${time}:00.000Z`
+  const room = { id: 'room', name: 'Room A', location: 'Demo' }, practitioner = { id: 'column', name: 'Calendar' }
+  const service = { id: 'slot', name: 'Slot A', duration_minutes: 45 }
+  const visitor = (start, calendarBusy = []) => {
+    const slots = listAvailableSlots({
+      now: new Date(at('06:00')), fromHostDate: date, days: 7, hostTimeZone: 'UTC',
+      recurringWindows: [{ weekday: 1, startMinute: 540, endMinute: 720 }], overrides: [], internalClaims: [], calendarBusy,
+      constraints: { ...onlineRules, durationMinutes: service.duration_minutes },
+    })
+    return { text: bookPage({
+      clinic: { time_zone: 'UTC', booking_open: 1 }, rooms: [room], services: [service], practitioners: [practitioner],
+      params: { serviceId: service.id, practitionerId: practitioner.id, roomId: room.id, from: date, start },
+      slots: { slots, practitioner, service, timeZone: 'UTC', from: date, next: plus(date, 7) },
+    }) }
+  }
+  // Older times can omit the fractional seconds. The adjacent start is still exactly 10:30.
+  const original = { startAt: at('09:45'), endAt: `${date}T10:30:00Z` }
+  const moved = { startAt: at('10:30'), endAt: at('11:15') }
+  const first = visitor(original.startAt), second = visitor(original.startAt)
+  assert.equal(starts(first).length, 10)
+  for (const page of [first, second]) assert.match(page.text, /class="slot chosen"/)
+  const stale = visitor(original.startAt, [original])
+  assert.match(stale.text, /no longer available/)
+  assert.doesNotMatch(stale.text, /class="slot chosen"|id="details"/)
+  assert.deepEqual(starts(stale), ['09:00', '10:30', '10:45', '11:00', '11:15'].map(at))
+  const reopened = visitor(original.startAt, [moved])
+  assert.match(reopened.text, /class="slot chosen"/)
+  assert.deepEqual(starts(reopened), ['09:00', '09:15', '09:30', '09:45', '11:15'].map(at))
+  const released = visitor(moved.startAt)
+  assert.match(released.text, /class="slot chosen"/)
+  assert.deepEqual(starts(released), starts(first))
+
+  const display = { actor: { role: 'owner' } }
+  for (const [slot, status, occupied] of [
+    [original, 'booked', ['09:45', '10:00', '10:15']],
+    [moved, 'booked', ['10:30', '10:45', '11:00']],
+    [moved, 'cancelled', []],
+  ]) {
+    const calendar = { date, zone: 'UTC', by: 'room', view: 'day', columns: [{ subject: room.id, date, label: room.name }],
+      appointments: [{ id: 'A', room_id: room.id, start_at: slot.startAt, end_at: slot.endAt, status, service: service.name }] }
+    const grid = calendarGrid(display, calendar), agenda = calendarAgenda(display, calendar)
+    for (const view of [grid, agenda]) {
+      const times = [...view.matchAll(/class="t-from">([^<]+)/g)].map(m => m[1])
+      assert.deepEqual(times, occupied.length ? [occupied[0].replace(/^0/, '')] : [])
+    }
+    const cells = [...grid.matchAll(/data-time="([^"]+)"([^>]*)>/g)]
+    assert.ok(cells.some(m => m[1] === '11:15' && m[2].includes('data-book=')))
+    assert.deepEqual(cells.filter(m => !m[2].includes('data-book=')).map(m => m[1]), occupied)
+  }
+}
+
 export async function serviceAvailabilityJourney(h){
  await h.finishSetup()
  const {practitioners:[priya,sam]}=await clinic(h,['Priya','Sam'])

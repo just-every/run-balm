@@ -10,6 +10,11 @@ import { waitlistPreferencesJourney } from './waitlist-journey.mjs'
 const brisbane = t => new Date(t + 10 * 3600_000).toISOString() // Australia/Brisbane has no daylight saving.
 const weekday = date => new Date(date + 'T00:00:00Z').getUTCDay()
 
+test('SCHED-001: reopening a room choice after a move and cancellation shows only current times', async () => {
+  const { roomAvailabilityJourney } = await import('./service-availability-journey.mjs')
+  await roomAvailabilityJourney()
+})
+
 test('SCHED-003: plan cadence, named holiday and visit conflicts, atomic series booking, one/rest/all moves and cancellation', () => run(async h => {
   await h.finishSetup()
   const { service, practitioners: [priya, sam, jordan] } = await clinic(h, ['Priya', 'Sam', 'Jordan'])

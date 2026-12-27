@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/bookings.md": {
-      "sha256": "67c61e1a4c86c08124e702b1b1925cfa185cbdf5081d97fb3b43e3fcad1809e9",
+      "sha256": "5e2bae405c4a3f6df2a6fdee763c70768c2cff2c59111dbe317030b8e5ccf5bb",
       "executable": false
     },
     "docs/cases.md": {
@@ -2686,7 +2686,7 @@
       "executable": false
     },
     "src/balm/domain/booking.ts": {
-      "sha256": "8fd4fb0ab9d8959f42bb187b7b4a4801c7f791cc4cc74a850b8e7111061fcd20",
+      "sha256": "422688303176f30de37206934e6b22a1048a61a46f9a8c6e4060154dde7ad9a0",
       "executable": false
     },
     "src/balm/domain/calendar-feed.ts": {
@@ -3554,7 +3554,7 @@
       "executable": false
     },
     "src/balm/scheduling/capacity.ts": {
-      "sha256": "307a9e8930438828224513e96b6c87df1af8c99fb2b533c9ec6a541e864b2853",
+      "sha256": "82264f9819b54e2116b7645519813a1f079c1869a6704fb9fa4978b66b09bf28",
       "executable": false
     },
     "src/balm/scheduling/fees.ts": {
@@ -3586,7 +3586,7 @@
       "executable": false
     },
     "src/balm/scheduling/service-rules.ts": {
-      "sha256": "218e8a80f242286237ef947b6c7cbd8463fc80955d6771b5886d70970ce47581",
+      "sha256": "b587d3e0d7a137caf835e5d80d494041bae5553eb3758d62a9ec61fb697776ce",
       "executable": false
     },
     "src/balm/scheduling/waitlist-holds.ts": {
@@ -3682,7 +3682,7 @@
       "executable": false
     },
     "src/balm/ui/calendar.ts": {
-      "sha256": "e1a5115735b8d6e9d43f7997ed24d8e3fd4f97964fc9030c34e76012a9d222cc",
+      "sha256": "a986d0a4fd6521f39c9fd9368f09a1600766061ad9a7c7abfdc9f68025924dee",
       "executable": false
     },
     "src/balm/ui/card-entry.ts": {
@@ -4010,7 +4010,7 @@
       "executable": false
     },
     "src/balm/ui/public.ts": {
-      "sha256": "0ef89305646a02459cabb04ec9649867f92418c55e6377d0156384f39996f554",
+      "sha256": "abaf8cfbd072a713f42345c9c6c56937b40d3cd47fbbb55517dd2f9bc4d37f69",
       "executable": false
     },
     "src/balm/ui/readiness.ts": {
@@ -4042,7 +4042,7 @@
       "executable": false
     },
     "src/balm/ui/schedule.ts": {
-      "sha256": "b719dc6489e9c7c3815ed5f1dc4d70a2b7e45c45ca01dd2870edfada4d21b439",
+      "sha256": "2f3b5136559e31f7d6d4a3a901a28101714efb7b1a2d8780106d059d72dc9729",
       "executable": false
     },
     "src/balm/ui/scribe.ts": {
@@ -7614,7 +7614,7 @@
       "executable": false
     },
     "tests/schedule.test.mjs": {
-      "sha256": "ecddb5ee5ec60848fb571c73ea5506efa7684236b14bee9cab9f2f47b49d7853",
+      "sha256": "e241aad85c033890715eb9e3e809110857b57f6a370a790b360993a85662d77d",
       "executable": false
     },
     "tests/security-clinic.mjs": {
@@ -7634,7 +7634,7 @@
       "executable": false
     },
     "tests/service-availability-journey.mjs": {
-      "sha256": "7dc2814f19076913f6ed4b0548567e100adb308f64415bacb05d285710395661",
+      "sha256": "4a49518375d1d14a262686653d0c59e1586203fcbf5d3c42094b39860178daac",
       "executable": false
     },
     "tests/setup.test.mjs": {

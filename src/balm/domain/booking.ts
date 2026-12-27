@@ -77,7 +77,11 @@ export async function openSlots(db: D1Database, input: Data, exclude: string[] =
   // SCHED-010: online double-booking offers only times with capacity left.
   let slots = double ? await withCapacity(db, practitioner.id as string, service.id as string, listed, exclude) : listed
   slots=slots.filter(s=>!selected.problem(s.startAt,s.endAt)&&selected.buffers(s.startAt,s.endAt))
-  if(input.roomId&&slots.length){const busy=await resourceBusy(db,{id:'',room_id:input.roomId},slots[0].startAt,slots[slots.length-1].endAt);slots=slots.filter(s=>!busy.some(b=>b.start_at<s.endAt&&b.end_at>s.startAt))}
+  if (input.roomId && slots.length) {
+    // A move can overlap the visit's own old time in the room, just as in the diary.
+    const busy = await resourceBusy(db, { room_id: input.roomId }, slots[0].startAt, slots[slots.length - 1].endAt, exclude)
+    slots = slots.filter(s => !busy.some(b => b.start_at < s.endAt && b.end_at > s.startAt))
+  }
   return { roomId:input.roomId??null, location:selected.location, from, next: datePlus(from, 7), timeZone: zone, practitioner, service, slots: clinic.booking_open === 1 && service.self_book_enabled === 1 ? slots : [] }
 }
 
@@ -103,10 +107,15 @@ function instant(value: unknown) {
   return new Date(v)
 }
 /** Live visits holding a moved visit's room or equipment (SCHED-002); patient doors never offer or take those times. */
-export async function resourceBusy(db: D1Database, row: Data, from: string, to: string) {
+export async function resourceBusy(db: D1Database, row: Data, from: string, to: string, exclude: string[] = row.id ? [row.id] : []) {
   if (!row.room_id && !row.equipment_id) return []
-  return [...(await waitlistHolds(db,null,row.room_id??null)).filter(h=>h.start_at<to&&h.end_at>from),...await rows(db, `SELECT start_at,end_at FROM bm_appointments WHERE id<>? AND ${live} AND start_at<? AND end_at>? AND ((room_id IS NOT NULL AND room_id=?) OR (equipment_id IS NOT NULL AND equipment_id=?))`,
-    row.id, to, from, row.room_id ?? null, row.equipment_id ?? null)]
+  const holds = await waitlistHolds(db, null, row.room_id ?? null)
+  // Older UTC rows can end in :00Z. Compare instants at the boundary and return the same precision as the slot engine.
+  const visits = await rows(db, `SELECT strftime('%Y-%m-%dT%H:%M:%fZ',start_at) AS start_at, strftime('%Y-%m-%dT%H:%M:%fZ',end_at) AS end_at
+    FROM bm_appointments WHERE id NOT IN (SELECT value FROM json_each(?)) AND ${live}
+    AND start_at<? AND julianday(end_at)>julianday(?) AND ((room_id IS NOT NULL AND room_id=?) OR (equipment_id IS NOT NULL AND equipment_id=?))`,
+    JSON.stringify(exclude), to, from, row.room_id ?? null, row.equipment_id ?? null)
+  return [...holds.filter(h => h.start_at < to && h.end_at > from), ...visits]
 }
 /** Patient moves use the online slot engine, excluding only their existing appointment. */
 export async function patientPlacement(db: D1Database, row: Data, input: Data) {
@@ -132,7 +141,7 @@ export async function placementGuards(db: D1Database, v: { practitionerId: unkno
     capacityGuard(db, v),
     guard(db, "EXISTS(SELECT 1 FROM bm_staff WHERE id=? AND role='practitioner' AND active=1 AND erased_at IS NULL)", v.practitionerId),
     ...(v.roomId ? [
-      guard(db, `NOT EXISTS(SELECT 1 FROM bm_appointments WHERE room_id=? AND ${live} AND start_at<? AND end_at>? AND id<>?)`, v.roomId, v.endAt, v.startAt, v.except ?? ''),
+      guard(db, `NOT EXISTS(SELECT 1 FROM bm_appointments WHERE room_id=? AND ${live} AND start_at<? AND julianday(end_at)>julianday(?) AND id<>?)`, v.roomId, v.endAt, v.startAt, v.except ?? ''),
       guard(db, 'EXISTS(SELECT 1 FROM bm_rooms WHERE id=? AND active=1)', v.roomId),
     ] : []),
     ...(v.equipmentId ? [
@@ -176,7 +185,7 @@ export async function placeVisit(db: D1Database, zone: string, v: { practitioner
   if(!selected.buffers(start.toISOString(),end.toISOString()))return {start,end,problem:'service_buffer_conflict'}
   const except = v.exclude ?? []
   const overlapping = (column: string, key: string) => one(db, `SELECT a.id,a.start_at,a.end_at,s.name AS service FROM bm_appointments a JOIN bm_services s ON s.id=a.service_id
-    WHERE a.${column}=? AND ${live.replace(/status/, 'a.status')} AND a.start_at<? AND a.end_at>? AND a.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, key, end.toISOString(), start.toISOString(), JSON.stringify(except))
+    WHERE a.${column}=? AND ${live.replace(/status/, 'a.status')} AND a.start_at<? AND julianday(a.end_at)>julianday(?) AND a.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, key, end.toISOString(), start.toISOString(), JSON.stringify(except))
   // SCHED-010: up to the practitioner's and services' capacity at every instant.
   const { capacity } = await capacityOf(db, v.practitionerId, v.serviceId)
   const full = overflow(await liveVisits(db, v.practitionerId, start.toISOString(), end.toISOString(), except), capacity, start.toISOString(), end.toISOString())

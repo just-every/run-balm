@@ -15,7 +15,10 @@ export function bookPage(d: any) {
   if (!d.clinic?.time_zone) return '<h1>Online booking is not open yet</h1><p>The clinic is still setting up online booking. Please contact the clinic to make an appointment.</p>'
   if (!d.clinic?.booking_open) return '<h1>Online booking is closed</h1><p>Please contact the clinic to make an appointment.</p>'
   if (!d.services.length || !d.practitioners.length) return '<h1>Online booking is not set up yet</h1><p>The clinic has not published services and practitioners for online booking. Please contact the clinic.</p>'
-  const p = d.params ?? {}, zone = d.slots?.timeZone ?? d.clinic.time_zone
+  const params = d.params ?? {}, zone = d.slots?.timeZone ?? d.clinic.time_zone
+  // Opening an old choice must agree with the freshly listed times. Submission errors have their own recovery below.
+  const stale = !d.typed && params.start && !d.slots?.slots.some((slot: any) => slot.startAt === params.start)
+  const p = stale ? { ...params, start: '' } : params
   if (p.booked === '1') return `<h1>You're booked.</h1><p>${p.intake === 'link_open' ? 'Please use your existing private intake link before your visit.' : 'Your current intake form is already on file. No new intake form is needed.'}</p><p><a href="/book">Book another appointment</a></p>`
   const chooser = `<section class="panel"><h2>1. Choose a service and practitioner</h2><form method="get" action="/book">
     <label>Service<select name="serviceId" required><option value="">Choose a service</option>${d.services.map((s: any) => option(s.id, `${s.name} · ${s.duration_minutes} min${Number(s.price_cents) ? ` · ${h(servicePrice(s.price_cents))}` : ''}`, p.serviceId)).join('')}</select></label>
@@ -29,6 +32,7 @@ export function bookPage(d: any) {
     const link = (start: string) => `/book?${new URLSearchParams({ serviceId: p.serviceId, practitionerId: p.practitionerId, roomId:p.roomId??'', from: d.slots.from, start })}`
     times = `<section class="panel"><h2>2. Choose a time</h2><p>Times are in the appointment location’s time zone: ${h(zoneLabel(zone))}.</p>${byDay.size ? [...byDay].map(([day, slots]) => `<h3>${h(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day + 'T00:00:00Z')))}</h3><div class="slots">${slots.map(s => `<a class="slot${s.startAt === p.start ? ' chosen' : ''}" href="${h(link(s.startAt))}">${h(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(s.startAt)))}</a>`).join('')}</div>`).join('') : '<p class="empty">No times are available this week.</p>'}
       <p><a href="/book?${h(new URLSearchParams({ serviceId: p.serviceId, practitionerId: p.practitionerId, roomId:p.roomId??'', from: d.slots.next }))}">Show the next week</a></p></section>`
+    if (stale) times = `<p class="notice" role="status">That time is no longer available. ${byDay.size ? 'Choose another time below.' : 'Try another week.'}</p>${times}`
   }
   // After a refusal the patient's typed details come back filled in; a taken time is swapped for a list of open times.
   const typed = d.typed ?? {}, value = (name: string) => h(typed[name] ?? '')

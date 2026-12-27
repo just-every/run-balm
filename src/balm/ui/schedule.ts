@@ -7,7 +7,7 @@ import { calendarFeedPanel } from './calendar-feed'
 // The schedule, laid out as the owner-picked Today screen: the day's heading and
 // counts, the clinician columns, and the selected visit's patient panel beside
 // them; the booking panel takes that place when no visit is selected.
-import { calendarGrid, calendarLink, clockLabel, inColumn, moveForm, openSlots, span, statusLabel } from './calendar'
+import { calendarGrid, calendarLink, clockLabel, inColumn, moveForm, openSlots, roomOccupancy, span, statusLabel } from './calendar'
 import { calendarAgenda } from './agenda'
 import { bookingResult } from './clients'
 import { checkInActions } from './payments'
@@ -69,7 +69,10 @@ function heading(s: any, c: any) {
   const open = canBook(s) && c.view === 'day' ? c.columns.reduce((n: number, column: any) => n + openSlots(c, column, live).length, 0) : 0
   // The week shows one practitioner's (or room's) visits: the heading names whose, and the switcher beside it changes it.
   const subject = c.subjects.find((x: any) => x.id === c.subject)
-  const who = c.view === 'week' ? (subject ? `For ${subject.name}${subject.credentials ? `, ${subject.credentials}` : ''}` : 'Week view') : c.by === 'room' ? `${c.columns.length} ${c.columns.length === 1 ? 'room' : 'rooms'}` : c.by === 'equipment' ? `${c.columns.length} equipment ${c.columns.length === 1 ? 'item' : 'items'}` : `${c.columns.length} ${c.columns.length === 1 ? 'practitioner' : 'practitioners'}`
+  const rooms = c.columns.filter((column: any) => column.subject !== 'none').length
+  const who = c.view === 'week' ? (subject ? `For ${subject.name}${subject.credentials ? `, ${subject.credentials}` : ''}` : 'Week view')
+    : c.by === 'room' ? (rooms ? `${rooms} ${rooms === 1 ? 'room' : 'rooms'}` : 'No room')
+    : c.by === 'equipment' ? `${c.columns.length} equipment ${c.columns.length === 1 ? 'item' : 'items'}` : `${c.columns.length} ${c.columns.length === 1 ? 'practitioner' : 'practitioners'}`
   const title = c.view === 'week' ? (c.dates.includes(c.today) ? 'This week' : `Week of ${longDate(c.dates[0], { month: 'short', day: 'numeric' })}`) : c.date === c.today ? 'Today' : longDate(c.date, { weekday: 'long' })
   const parts = [who, `${live.length} ${live.length === 1 ? 'appointment' : 'appointments'}`, ...(open ? [`${open} open ${open === 1 ? 'slot' : 'slots'}`] : [])]
   const switcher = c.view === 'week' && c.subjects.length > 1 ? `<nav class="cal-nav week-who" aria-label="${subjectWord(c)}">${c.subjects.map((x: any) => `<a class="seg${x.id === c.subject ? ' on' : ''}" href="${h(calendarLink({ ...c, subject: x.id }))}"${x.id === c.subject ? ' aria-current="true"' : ''}>${h(x.name)}</a>`).join('')}</nav>` : ''
@@ -118,6 +121,9 @@ function selectedPanel(s: any, c: any, notice: any) {
 
 function bookPanel(s: any, c: any, notice: any) {
   const [date, time] = (c.newSlot ?? '').split('T')
+  if (c.newSlot && roomOccupancy(c)(c.col, c.newSlot)) {
+    return '<div id="book" class="notice" role="status">That time is already taken in this room. Choose another start time.</div>'
+  }
   const clients = rows(s, 'clients'), choices = practitioners(s).filter(p => desk(s) || p.id === s.actor.staffId)
   if (!services(s).length || !choices.length) return ''
   const practitioner = c.by === 'practitioner' ? (c.col ?? c.subject) : undefined, room = c.by === 'room' && c.col !== 'none' ? c.col : undefined, item = c.by === 'equipment' ? c.col : undefined
@@ -146,7 +152,8 @@ export function schedule(s: any, notice: any = {}) {
     : desk(s) ? '<p class="help">Everyone’s calendar. Clinical notes and intake answers stay with practitioners.</p>' : '<p class="help">Your calendar.</p>'
   const offered = c.offered ? `<div class="notice" role="status">Balm started ${c.offered} waitlist ${c.offered === 1 ? 'offer' : 'offers'}. <a href="/app/waitlist">View offers and email status</a>.</div>` : ''
   const side = selectedPanel(s, c, notice) || (canBook(s) ? bookPanel(s, c, notice) : '')
-  const how = `<p class="help cal-help">Times are in ${h(zoneLabel(c.zone))}. ${canBook(s) ? 'Select a visit to change it, drag it to a new time, or select an empty time to book.' : ''} Shaded times are outside the practitioner’s hours.</p>`
+  const hours = c.by === 'room' ? 'An empty room cell shows a possible start. Check available times for the room, practitioner and full service duration before offering it.' : 'Shaded times are outside the practitioner’s hours.'
+  const how = `<p class="help cal-help">Times are in ${h(zoneLabel(c.zone))}. ${canBook(s) ? 'Select a visit to change it, drag it to a new time, or select an empty time to book.' : ''} ${hours}</p>`
   return `<div class="today${side ? '' : ' single'}${c.view === 'week' ? ' week' : ''}"><div class="today-main">${heading(s, c)}${offered}${owner(s) ? setupChecklist(s) : ''}${calendarGrid(s, c)}${calendarAgenda(s, c)}${moveForm(c)}${how}${intro}</div>${side ? `<aside class="today-side">${side}</aside>` : ''}</div>`
     + `<div class="grid today-more">${pendingEstimatePanel(s)}${breakGlassNoticePanel(s)}${dailyClosePanel(s)}${notesToSign(s)}${documentationDailyClose(s)}${listPanel(s, c)}${calendarFeedPanel(s, notice)}</div>`
 }

@@ -32,6 +32,23 @@ export function inColumn(c: any, column: any, a: any) {
   if (c.by === 'equipment') return a.equipment_id === column.subject
   return a.practitioner_id === column.subject
 }
+
+/** Index only grid starts inside a room visit. The exact end stays free, even for a short visit. */
+export function roomOccupancy(c: any) {
+  const taken = new Set<string>(), interval = step * 60_000
+  if (c.by === 'room') {
+    for (const a of c.appointments) {
+      if (!a.room_id || (a.status !== 'booked' && a.status !== 'attended')) continue
+      const end = Date.parse(a.end_at)
+      for (let at = Math.ceil(Date.parse(a.start_at) / interval) * interval; at < end; at += interval) {
+        const { date, minute } = local(new Date(at).toISOString(), c.zone)
+        taken.add(`${a.room_id}/${date}T${hhmm(minute)}`)
+      }
+    }
+  }
+  return (room: string, when: string) => taken.has(`${room}/${when}`)
+}
+
 function openWindows(c: any, column: any) {
   if (c.by !== 'practitioner') return null
   const weekday = weekdayForDate(column.date)
@@ -139,6 +156,7 @@ export function calendarGrid(s: any, c: any) {
   const none = c.by === 'room' ? 'rooms' : c.by === 'equipment' ? 'equipment' : 'practitioners'
   if (!c.columns.length) return `<div class="empty-state">${icon('people')}<h2>No ${none} yet</h2><p>No ${none} yet. The owner adds ${c.by === 'equipment' ? 'it' : 'them'} on the Clinic page.</p>${s.actor.role === 'owner' ? '<a class="button secondary" href="/app/clinic">Open Clinic</a>' : ''}</div>`
   const live = c.appointments.filter((a: any) => a.status !== 'cancelled')
+  const occupied = roomOccupancy(c)
   // The visible hours: every open window and visit shown, at least 8 AM to 6 PM.
   let lo = 8 * 60, hi = 18 * 60
   for (const column of c.columns) {
@@ -163,7 +181,9 @@ export function calendarGrid(s: any, c: any) {
     html += `<div class="cal-track rs2 re${rowsCount} cs${i + 2}">`
     for (let minute = lo; minute < hi; minute += step) {
       const open = !windows || windows.some((w: any) => minute >= w.start_minute && minute < w.end_minute)
-      const book = canBook(column) ? ` data-book="${h(calendarLink(c, { new: `${column.date}T${hhmm(minute)}`, col: column.subject }))}#book"` : ''
+      // The edges of a card still expose the cell beneath it.
+      const when = `${column.date}T${hhmm(minute)}`
+      const book = canBook(column) && !occupied(column.subject, when) ? ` data-book="${h(calendarLink(c, { new: when, col: column.subject }))}#book"` : ''
       html += `<div class="cell rs${row(minute) - 1} cs1${open ? '' : ' off'}${minute % 60 === 0 ? ' hour' : minute % 30 === 0 ? ' half' : ''}" data-date="${column.date}" data-time="${hhmm(minute)}" data-col="${h(column.subject)}"${book}></div>`
     }
     if (canBook(column)) for (const [from, to] of openSlots(c, column, live)) {
