@@ -17,9 +17,11 @@ export async function roomAvailabilityJourney() {
       export { bookPage } from './src/balm/ui/public'
       export { calendarGrid } from './src/balm/ui/calendar'
       export { calendarAgenda } from './src/balm/ui/agenda'
+      export { schedule } from './src/balm/ui/schedule'
+      export { daySheetCsv } from './src/balm/ui/day-sheet'
     ` }, bundle: true, write: false, format: 'esm', platform: 'node',
   })
-  const { onlineRules, listAvailableSlots, bookPage, calendarGrid, calendarAgenda } =
+  const { onlineRules, listAvailableSlots, bookPage, calendarGrid, calendarAgenda, schedule, daySheetCsv } =
     await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
   const date = '2030-01-07', at = time => `${date}T${time}:00.000Z`
   const room = { id: 'room', name: 'Room A', location: 'Demo' }, practitioner = { id: 'column', name: 'Calendar' }
@@ -92,6 +94,49 @@ export async function roomAvailabilityJourney() {
     const agenda = calendarAgenda(display, { date, zone: 'America/Chicago', by: 'room', subject: room.id, view, columns, appointments })
     assert.deepEqual(agendaClocks(agenda), diary)
   }
+
+  // Saturday night in the Denver paper diary crosses both the month and the schedule week.
+  const sunday = '2030-09-01', tide = { id: 'tide', name: 'Tide' }, other = { id: 'other', name: 'Tide' }
+  const marbling = { ...block, room_id: tide.id, room: tide.name, id: 'marble', client: 'Indigo paper', service: 'Marbling',
+    start_at: '2030-09-01T05:35:00Z', end_at: '2030-09-01T06:35:00Z' }
+  const folding = { ...marbling, id: 'fold', client: 'Paper fan', service: 'Folding', start_at: '2030-09-01T06:50:00Z', end_at: '2030-09-01T07:20:00Z' }
+  const simultaneous = { ...marbling, room_id: other.id, id: 'second' }
+  const roomCalendar = (date, appointments, view = 'day', zone = 'America/Denver') => {
+    const dates = Array.from({ length: view === 'day' ? 1 : 7 }, (_, i) => plus(date, i))
+    return { date, dates, view, zone, by: 'room', subject: tide.id, subjects: [tide, other], appointments,
+      columns: dates.map(date => ({ date, subject: tide.id, label: tide.name })) }
+  }
+  const destinations = html => [...html.matchAll(/href="([^"]+#visit)"/g)].map(([, link]) =>
+    new URL(link.replaceAll('&amp;', '&'), 'https://example.invalid').searchParams.get('appt'))
+  const list = c => schedule({ ...display, settings: { clinic_name: 'Paper' }, calendar: c }).split('class="panel day-list full"').at(-1)
+  const instants = html => [...html.matchAll(/<time datetime="([^"]+)"/g)].map(([, at]) => Date.parse(at))
+  const originalTimes = [marbling.start_at, marbling.end_at].map(Date.parse)
+  const saturday = roomCalendar(plus(sunday, -1), [marbling])
+  assert.deepEqual(instants(calendarAgenda(display, saturday)), originalTimes)
+  for (const view of ['day', 'week']) {
+    const c = roomCalendar(sunday, [marbling, simultaneous, folding], view)
+    const agenda = calendarAgenda(display, c)
+    for (const html of [agenda, calendarGrid(display, c), list(c)]) {
+      assert.deepEqual(destinations(html), [marbling.id, folding.id])
+      assert.deepEqual(instants(html).slice(0, 2), originalTimes)
+    }
+    assert.deepEqual(agendaClocks(agenda), ['23:35', '00:35', '00:50', '01:20'])
+  }
+  const midnight = { ...marbling, end_at: '2030-09-01T06:00:00Z' }
+  const minute = { ...marbling, end_at: '2030-09-01T06:01:00.000Z' }
+  for (const [entry, expected] of [[midnight, []], [minute, [minute.id]], [{ ...marbling, room_id: other.id }, []]]) {
+    const c = roomCalendar(sunday, [entry])
+    assert.deepEqual(destinations(calendarAgenda(display, c)), expected)
+    assert.deepEqual(destinations(calendarGrid(display, c)), expected)
+    assert.equal(daySheetCsv(c).trim().split('\r\n').length - 1, expected.length)
+  }
+  // Both dates are visible in this week. Each date has a card, but only one list entry.
+  const paper = { ...marbling, start_at: '2030-09-01T17:50:00Z', end_at: '2030-09-01T18:50:00Z' }
+  const weekInside = roomCalendar(sunday, [paper], 'week', 'Asia/Kathmandu')
+  const bothDays = calendarAgenda(display, weekInside)
+  assert.deepEqual(destinations(bothDays), [paper.id, paper.id])
+  assert.deepEqual(agendaClocks(bothDays), ['23:35', '00:35', '23:35', '00:35'])
+  assert.deepEqual(destinations(list(weekInside)), [paper.id])
 }
 
 export async function serviceAvailabilityJourney(h){

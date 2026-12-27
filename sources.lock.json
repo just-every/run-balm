@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/bookings.md": {
-      "sha256": "e0c2005307190dfea7f473fd25030d15e2c9cfb4774c10ee802cebc6b65fbc0d",
+      "sha256": "612af32614ff7b83690cf429673d9cb22d3607d13b1c38d3c4ef3aeedf6a5faa",
       "executable": false
     },
     "docs/cases.md": {
@@ -3646,7 +3646,7 @@
       "executable": false
     },
     "src/balm/ui/agenda.ts": {
-      "sha256": "435c43b3f7d7226bf4acb6503e9305810833fe9cbfffc3f2bb97659eaceddb4b",
+      "sha256": "17e8b2b73591a6a3d585314162014370d117e66e52ab1df6ff5856990fe5fdc8",
       "executable": false
     },
     "src/balm/ui/agent.ts": {
@@ -3678,11 +3678,11 @@
       "executable": false
     },
     "src/balm/ui/calendar-style.ts": {
-      "sha256": "699ec7ccd8f875eeb0f01d2eddf66337befffd18fb72019ffa956b60f43eb724",
+      "sha256": "0ce6d12366acf9b4c6d587c8c97afb8d817754918b86bc69db9eb15ee808e07d",
       "executable": false
     },
     "src/balm/ui/calendar.ts": {
-      "sha256": "4f793c65393875cd9d58fa057986873328a6ecda7bdf4f4395ae33a95251d2bf",
+      "sha256": "e28b80460e1ecbe18e9d2957bdc6e939562d9c20d543a3eb94fa418ddb4adc57",
       "executable": false
     },
     "src/balm/ui/card-entry.ts": {
@@ -3766,7 +3766,7 @@
       "executable": false
     },
     "src/balm/ui/day-sheet.ts": {
-      "sha256": "e0d996c9073d98037a6864e82bc785e1acab422ebdac9ba315f97d1813e66edc",
+      "sha256": "e63e72eb8b1176099aeaa403c02b7ba057990693475339b1dbc4c547fc542491",
       "executable": false
     },
     "src/balm/ui/defensibility.ts": {
@@ -4042,7 +4042,7 @@
       "executable": false
     },
     "src/balm/ui/schedule.ts": {
-      "sha256": "f2ef489f48ed3b13232852c51d9a45535a2e076ec11ff47d0d0662b7dff552b8",
+      "sha256": "630cbd4e0072ec40491f8e501841407ed23804539cab88190a9af1ec574d5018",
       "executable": false
     },
     "src/balm/ui/scribe.ts": {
@@ -7634,7 +7634,7 @@
       "executable": false
     },
     "tests/service-availability-journey.mjs": {
-      "sha256": "17a79b5358b4c63615a69ff04aa92754b3ea8d1574f15c7c481819671624ff61",
+      "sha256": "df4903ea88f07dd4fa2e035aff3cbf5b8add83d4a04ce38801b41f8ab6ecd30f",
       "executable": false
     },
     "tests/setup.test.mjs": {

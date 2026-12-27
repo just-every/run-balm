@@ -7,7 +7,7 @@ import { calendarFeedPanel } from './calendar-feed'
 // The schedule, laid out as the owner-picked Today screen: the day's heading and
 // counts, the clinician columns, and the selected visit's patient panel beside
 // them; the booking panel takes that place when no visit is selected.
-import { calendarGrid, calendarLink, clockLabel, inColumn, moveForm, openSlots, roomOccupancy, statusLabel, visitClock, visitTimes } from './calendar'
+import { calendarGrid, calendarLink, clockLabel, inColumn, moveForm, openSlots, overnight, roomOccupancy, statusLabel, visitClock, visitTimes } from './calendar'
 import { calendarAgenda } from './agenda'
 import { bookingResult } from './clients'
 import { checkInActions } from './payments'
@@ -157,6 +157,8 @@ function listPanel(s: any, c: any) {
   const clock = visitClock(c.zone)
   const weekday = c.view === 'week' ? new Intl.DateTimeFormat('en-US', { timeZone: c.zone, weekday: 'short' }) : null
   const when = (a: any) => {
+    const night = overnight(c, a)
+    if (night) return `<time datetime="${h(a.start_at)}">${h(night.first)} <span>${h(night.from)}</span></time> <time datetime="${h(a.end_at)}">${h(night.last)} <span class="until">– ${h(night.to)}</span></time>`
     const start = new Date(a.start_at)
     const day = weekday ? h(weekday.format(start)) + ' ' : ''
     const from = h(clock.format(start))

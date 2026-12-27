@@ -3,7 +3,7 @@
 // room) at a time with a switcher that needs no script; the week view stacks its
 // days, and a day without visits folds to one line. Open slots between visits
 // stay bookable. The grid takes over above 600 px (calendar-style.ts).
-import { calendarLink, clockLabel, dayLink, inColumn, local, openSlots, practitionerName, visitCard, waitingFor } from './calendar'
+import { calendarLink, clockLabel, columnVisits, dayLink, inColumn, openSlots, practitionerName, visitCard, waitingFor } from './calendar'
 import { icon } from './icons'
 import { avatar } from './shell'
 import { desk, h } from './shared'
@@ -12,13 +12,13 @@ const dayName = (date: string) => new Intl.DateTimeFormat('en-US', { timeZone: '
 const tally = (n: number) => n === 1 ? '1 appointment' : `${n} appointments`
 
 function items(s: any, c: any, column: any, live: any[]) {
-  const mine = live.filter(a => inColumn(c, column, a))
+  const mine = columnVisits(c, column, live)
   const bookable = desk(s) || (c.by === 'practitioner' && column.subject === s.actor.staffId)
   const slots = bookable ? openSlots(c, column, live).map(([from, to]) => {
     const waiting = waitingFor(s, column)
     return { at: from, html: `<li><a class="openslot" href="${h(calendarLink(c, { new: `${column.date}T${String(Math.floor(from / 60)).padStart(2, '0')}:${String(from % 60).padStart(2, '0')}`, col: column.subject }))}#book">${icon('open')}<span><strong>Open slot · ${h(clockLabel(from))} – ${h(clockLabel(to))}</strong><small>${waiting ? `${waiting} on the waitlist` : 'Select to book'}</small></span></a></li>` }
   }) : []
-  const visits = mine.map(a => ({ at: local(a.start_at, c.zone).minute, html: `<li>${visitCard(s, c, a)}</li>` }))
+  const visits = mine.map(({ a, from }) => ({ at: from, html: `<li>${visitCard(s, c, a, undefined, column.date)}</li>` }))
   const all = [...visits, ...slots].sort((x, y) => x.at - y.at)
   return { count: mine.length, html: all.length ? `<ol class="ag-list">${all.map(x => x.html).join('')}</ol>` : '<p class="ag-none">No visits</p>' }
 }

@@ -28,6 +28,9 @@ export const calendarStyle = placement + `
 .room-view .visit-line,.room-rows .what{overflow-wrap:anywhere}
 .visit-time span,.room-rows .when span{white-space:nowrap}
 .room-rows .when span{display:block}
+.room-rows .when time{display:block;font-size:13px;font-weight:400;line-height:1.4;text-wrap:balance}
+.room-rows .when time+time{margin-top:4px}
+.room-rows .when time span{font-weight:600}
 .room-rows .until{font-size:13px;font-weight:400;color:var(--body)}
 @media(max-width:700px){.visit-rows.room-rows li{grid-template-columns:72px minmax(0,1fr);column-gap:8px}}
 .room-filter-hint{display:none}
@@ -87,10 +90,28 @@ export const calendarStyle = placement + `
 }
 /* Expand the last row upward so the end of a short interval stays inside the grid. */
 .cal[data-by=room] .appt.at-end:is(:hover,:focus-visible){align-self:end}
+/* Keep the original dates and clocks together. A short grid row leads with the
+   end of a continuation and expands to the full interval on hover or focus. */
+.appt-time.overnight{white-space:normal}
+.overnight time{display:block}
+.overnight .t-from,.overnight .t-to,.short-time{white-space:nowrap}
+.cal[data-by=room] :is(.cal-track,.overlap-lane):has(.overnight){min-width:176px}
+.cal[data-by=room] :is(.cal-track,.overlap-lane):has(:where(.size1) .overnight){min-width:248px}
+.cal .short-time~time{display:none}
+.cal .appt:is(:hover,:focus-visible) .overnight time{display:block}
+.cal .appt:is(:hover,:focus-visible) .short-time{display:none}
+.cal .appt:is(:hover,:focus-visible) .appt-copy:has(.overnight){display:flex;flex-direction:column;align-items:stretch;gap:0}
+.cal .appt:is(:hover,:focus-visible) .overnight+strong{white-space:normal;overflow-wrap:anywhere}
+@container (min-width:420px){
+.cal .appt:not(:hover,:focus-visible) .overnight{white-space:nowrap}
+.cal .overnight time{display:inline}
+.cal .short-time{display:none}
+}
 /* Touch grids need enough space to show the interval without opening a card. */
 @media (hover:none){
 .room-grid-tip{display:none}
 .cal[data-by=room] :is(.cal-track,.overlap-lane):has(.size1,.size2){min-width:252px}
+.cal[data-by=room] :is(.cal-track,.overlap-lane):has(.overnight){min-width:480px}
 }
 .appt.tone-sage{--card:var(--sage-wash);--edge:var(--sage-tint);--glyph:var(--check);--chip:var(--sage-tint)}
 .appt.tone-honey{--card:var(--rer-surface);--edge:var(--line-strong);--glyph:var(--honey-ink);--chip:var(--row);border-left-color:var(--honey)}

@@ -23,11 +23,13 @@ A client whose name, date of birth and email exactly match an existing file cont
 
 ### Read a room’s schedule
 
-Open **Day view** or **Week view** and choose **Rooms**. On a phone, tap a room name to see its agenda. Check the room heading. Each phone card shows **AM** or **PM** beside both the start and end time in the clinic’s time zone. **12:00 AM** is midnight and **12:00 PM** is noon. Select a card to check the date. An evening visit that ends at midnight shows the next day’s date beside the end time.
+Open **Day view** or **Week view** and choose **Rooms**. On a phone, tap a room name to see its agenda. Check the room heading. Each phone card shows **AM** or **PM** beside both the start and end time in the clinic’s time zone. **12:00 AM** is midnight and **12:00 PM** is noon.
+
+For a handover after midnight, start at the top of the new day. A visit from Saturday at **11:35 PM** to Sunday at **12:35 AM** appears on both days, even as the week changes. Sunday’s **Continues from** card shows both dates and times. Compare its end time with the start on the next card. A visit ending at **12:00 AM** stays off the new day’s agenda.
 
 The room buttons in **Day view** switch just that day’s agenda. To follow one room across days, select it under **Room** and choose **Show** before using the arrows. In **Week view**, choose a room and open a date to keep that room selected, even on an empty day.
 
-On the grid, read AM or PM from the time scale on the left. Point to a short card or use Tab to see its end time. To compare rooms in time order, choose **All rooms** and **Show** in **Day view**, then open **This day as a list** below the calendar. The day and week lists show both times and include canceled visits.
+On the grid, read AM or PM from the time scale on the left. Point to a short card or use Tab to see the full interval. To compare rooms in time order, choose **All rooms** and **Show** in **Day view**, then open **This day as a list** below the calendar. The day and week lists include canceled visits and show each visit once, even when two cards appear in the same week. The room day sheet also shows both dates for an overnight visit.
 
 ### Which starts fit in a room?
 

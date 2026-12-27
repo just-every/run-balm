@@ -18,7 +18,7 @@ export const calendarLink = (c: any, extra: Record<string, string> = {}) => {
 export const dayLink = (c: any, column: any) => calendarLink({
   ...c, view: 'day', date: column.date, subject: c.by === 'room' ? column.subject : null,
 })
-export const local = (iso: string, zone: string) => { const p = zonedParts(new Date(iso), zone); return { date: `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`, minute: p.hour * 60 + p.minute } }
+export const local = (at: string | number, zone: string) => { const p = zonedParts(new Date(at), zone); return { date: `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`, minute: p.hour * 60 + p.minute } }
 export const clockLabel = (minute: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(new Date(Date.UTC(2026, 0, 1, 0, minute)))
 const hhmm = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
 export const visitClock = (zone: string) =>
@@ -32,16 +32,50 @@ export function visitTimes(start: string, end: string, zone: string) {
   const compact = from.slice(-2) === to.slice(-2) ? `${from.slice(0, -3)} – ${to.slice(0, -3)}` : full
   return { from, to, full, compact }
 }
-// The day sheet keeps its existing compact time column.
+/** Use the actual endpoints for labels, including a midnight end that has no card the next day. */
+export function overnight(c: any, a: any) {
+  if (c.by !== 'room') return null
+  const startDate = local(a.start_at, c.zone).date
+  if (startDate === local(a.end_at, c.zone).date) return null
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: c.zone, weekday: 'short', month: 'short', day: 'numeric' })
+  const first = day.format(new Date(a.start_at)), last = day.format(new Date(a.end_at))
+  const { from, to, full } = visitTimes(a.start_at, a.end_at, c.zone)
+  return { startDate, first, last, from, to, clocks: full, full: `${first}, ${from} – ${last}, ${to}` }
+}
+
+// The day sheet keeps its compact time column for same-day visits.
 export const span = (start: string, end: string, zone: string) => visitTimes(start, end, zone).compact
 export const statusLabel: Record<string, string> = { booked: 'Booked', attended: 'Attended', no_show: 'Did not attend', cancelled: 'Canceled' }
 
+// The end is exclusive. A room held until midnight has no minutes on the new day.
+export function onCalendarDay(c: any, date: string, a: any) {
+  const first = local(a.start_at, c.zone).date
+  return first === date || (c.by === 'room' && first < date && local(Date.parse(a.end_at) - 1, c.zone).date >= date)
+}
+
 /** Whether a visit belongs in a column; the grid draws only live ones, the list under it every status. */
 export function inColumn(c: any, column: any, a: any) {
-  if (local(a.start_at, c.zone).date !== column.date) return false
-  if (c.by === 'room') return column.subject === 'none' ? !a.room_id : a.room_id === column.subject
-  if (c.by === 'equipment') return a.equipment_id === column.subject
-  return a.practitioner_id === column.subject
+  const matches = c.by === 'room' ? (column.subject === 'none' ? !a.room_id : a.room_id === column.subject)
+    : c.by === 'equipment' ? a.equipment_id === column.subject : a.practitioner_id === column.subject
+  return matches && onCalendarDay(c, column.date, a)
+}
+
+type ColumnVisit = { a: any; from: number; to: number }
+
+/** Clip only the displayed minutes. Both cards still describe and open the original visit. */
+export function columnVisits(c: any, column: any, live: any[]): ColumnVisit[] {
+  return live.filter(a => inColumn(c, column, a)).map(a => {
+    const start = local(a.start_at, c.zone)
+    const end = c.by === 'room' ? local(a.end_at, c.zone) : null
+    if (end && start.date !== end.date) {
+      // A clock change can make the elapsed duration shorter or longer than the grid day.
+      // Include a partially used last minute, but never the row starting at an exact end.
+      const until = end.minute + (Date.parse(a.end_at) % 60_000 ? 1 : 0)
+      return { a, from: start.date < column.date ? 0 : start.minute, to: column.date < end.date ? 1440 : until }
+    }
+    const duration = (Date.parse(a.end_at) - Date.parse(a.start_at)) / 60_000
+    return { a, from: start.minute, to: Math.min(1440, start.minute + duration) }
+  })
 }
 
 /** Index only grid starts inside a room visit. The exact end stays free, even for a short visit. */
@@ -128,11 +162,27 @@ export const waitingFor = (s: any, column: any) => (s.waitlist?.entries ?? []).f
 /** A visit card's time: the start, then the end in its own span so a narrow half-hour card can keep the start alone. */
 const timeSpans = (time: string) => { const [from, to] = time.split(' – '); return `<span class="appt-time"><span class="t-from">${h(from)}</span><span class="t-to"> – ${h(to)}</span></span>` }
 
+function cardTime(c: any, a: any, date: string, gridRows?: number) {
+  const night = overnight(c, a)
+  if (!night) {
+    const time = visitTimes(a.start_at, a.end_at, c.zone)
+    return { label: time.full, html: timeSpans(gridRows ? time.compact : time.full) }
+  }
+  const continued = night.startDate < date
+  const prefix = continued ? 'Continues from ' : ''
+  // A tall card can show both dates even in a narrow week column.
+  const short = gridRows && gridRows < 8
+    ? `<span class="short-time">${h(continued ? `Until ${night.to}` : night.clocks)}</span>` : ''
+  const html = `<span class="appt-time overnight">${short}<time datetime="${h(a.start_at)}">${prefix}${h(night.first)}, <span class="t-from">${h(night.from)}</span></time> `
+    + `<time datetime="${h(a.end_at)}">to ${h(night.last)}, <span class="t-to">${h(night.to)}</span></time></span>`
+  return { label: prefix + night.full, html }
+}
+
 /** A visit card's link attributes and content: status glyph, time, name and chips. The grid places it; the phone agenda lists it. */
-export function visitCard(s: any, c: any, a: any, grid?: { classes: string; extra: string }) {
-  const time = visitTimes(a.start_at, a.end_at, c.zone), tone = visitTone(a), chips = visitChips(s, a)
-  return `<a class="appt st-${h(a.status)} tone-${tone} ${grid?.classes ?? 'ag'}${c.selected?.id === a.id ? ' chosen' : ''}" href="${h(calendarLink(c, { appt: a.id }))}#visit"${a.authorization ? ` data-authorization-covered="${a.authorization.covered}"` : ''}${grid?.extra ?? ''} aria-label="${h(`${time.full} ${a.client}, ${a.service}, ${statusLabel[a.status] ?? a.status}, ${chips.map(([label]) => label).join(', ')}`)}">`
-    + `${icon(toneIcon[tone], 'mark')}<span class="appt-copy">${timeSpans(grid ? time.compact : time.full)}<strong>${h(a.client)}</strong>`
+export function visitCard(s: any, c: any, a: any, grid?: { classes: string; extra: string; rows: number }, date = c.date) {
+  const time = cardTime(c, a, date, grid?.rows), tone = visitTone(a), chips = visitChips(s, a)
+  return `<a class="appt st-${h(a.status)} tone-${tone} ${grid?.classes ?? 'ag'}${c.selected?.id === a.id ? ' chosen' : ''}" href="${h(calendarLink(c, { appt: a.id }))}#visit"${a.authorization ? ` data-authorization-covered="${a.authorization.covered}"` : ''}${grid?.extra ?? ''} aria-label="${h(`${time.label} ${a.client}, ${a.service}, ${statusLabel[a.status] ?? a.status}, ${chips.map(([label]) => label).join(', ')}`)}">`
+    + `${icon(toneIcon[tone], 'mark')}<span class="appt-copy">${time.html}<strong>${h(a.client)}</strong>`
     + `<span class="appt-tags">${chips.map(([text, t, brief], k) => `<span class="tag${t ? ' ' + t : ''} k${Math.min(k, 3)}">${brief ? `<span class="full">${h(text)}</span><span class="brief">${h(brief)}</span>` : h(text)}</span>`).join('')}</span></span>${icon('chevron', 'go')}</a>`
 }
 /** A practitioner's name with the credential kept whole on one line ("CCC-SLP" never breaks). */
@@ -141,11 +191,10 @@ export const practitionerName = (column: any) => `${h(column.label)}${column.cre
 /** Partition the visible row intervals into connected groups and reusable lanes.
  * Row intervals matter here: two five-minute visits can share a painted quarter
  * hour even when their exact times do not overlap. Neither may cover the other. */
-function visitGroups(visits: any[], zone: string, lo: number, hi: number) {
-  const sorted = visits.map(a => {
-    const minute = local(a.start_at, zone).minute
-    const start = Math.floor((Math.max(lo, minute) - lo) / step)
-    const end = Math.min((hi - lo) / step, Math.max(start + 1, Math.ceil((minute + (Date.parse(a.end_at) - Date.parse(a.start_at)) / 60_000 - lo) / step)))
+function visitGroups(visits: ColumnVisit[], lo: number, hi: number) {
+  const sorted = visits.map(({ a, from, to }) => {
+    const start = Math.floor((Math.max(lo, from) - lo) / step)
+    const end = Math.min((hi - lo) / step, Math.max(start + 1, Math.ceil((to - lo) / step)))
     return { a, start, end }
   }).sort((a, b) => a.start - b.start || b.end - a.end || String(a.a.id).localeCompare(String(b.a.id)))
   const groups: { start: number; end: number; lanes: typeof sorted[] }[] = []
@@ -168,19 +217,20 @@ export function calendarGrid(s: any, c: any) {
   if (!c.columns.length) return `<div class="empty-state">${icon('people')}<h2>No ${none} yet</h2><p>No ${none} yet. The owner adds ${c.by === 'equipment' ? 'it' : 'them'} on the Clinic page.</p>${s.actor.role === 'owner' ? '<a class="button secondary" href="/app/clinic">Open Clinic</a>' : ''}</div>`
   const live = c.appointments.filter((a: any) => a.status !== 'cancelled')
   const occupied = roomOccupancy(c)
+  const tracks: ColumnVisit[][] = c.columns.map((column: any) => columnVisits(c, column, live))
   // The visible hours: every open window and visit shown, at least 8 AM to 6 PM.
   let lo = 8 * 60, hi = 18 * 60
-  for (const column of c.columns) {
+  c.columns.forEach((column: any, i: number) => {
     for (const w of openWindows(c, column) ?? []) { lo = Math.min(lo, w.start_minute); hi = Math.max(hi, w.end_minute) }
-    for (const a of live.filter((a: any) => inColumn(c, column, a))) { const start = local(a.start_at, c.zone).minute; lo = Math.min(lo, start); hi = Math.max(hi, Math.min(1440, start + (Date.parse(a.end_at) - Date.parse(a.start_at)) / 60_000)) }
-  }
+    for (const { from, to } of tracks[i]) { lo = Math.min(lo, from); hi = Math.max(hi, to) }
+  })
   lo = Math.floor(lo / 60) * 60; hi = Math.min(1440, Math.ceil(hi / 60) * 60)
   const rowsCount = (hi - lo) / step, n = c.columns.length
   const row = (minute: number) => 2 + Math.floor((minute - lo) / step)
   const canBook = (column: any) => desk(s) || (c.by === 'practitioner' && column.subject === s.actor.staffId)
   let html = `<div class="cal-head rs1 cs1">Time</div>`
   c.columns.forEach((column: any, i: number) => {
-    const count = live.filter((a: any) => inColumn(c, column, a)).length, tally = `<small>${count === 1 ? '1 appointment' : `${count} appointments`}</small>`
+    const count = tracks[i].length, tally = `<small>${count === 1 ? '1 appointment' : `${count} appointments`}</small>`
     const label = c.view === 'week'
       ? `<span><a href="${h(dayLink(c, column))}"><strong>${h(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(column.date + 'T00:00:00Z')))}</strong></a>${column.date === c.today ? `<small>Today · ${count === 1 ? '1 appointment' : `${count} appointments`}</small>` : tally}</span>`
       : `${c.by === 'practitioner' ? avatar(column.label) : ''}<span><strong>${practitionerName(column)}</strong>${tally}</span>`
@@ -205,11 +255,12 @@ export function calendarGrid(s: any, c: any) {
       const spanRows = end - start
       const movable = a.status === 'booked' && (desk(s) || a.practitioner_id === s.actor.staffId)
       return visitCard(s, c, a, {
+        rows: spanRows,
         classes: `size${Math.min(3, spanRows)} rs${start - offset + 1} re${spanRows} cs1${c.by === 'room' && end === rowsCount ? ' at-end' : ''}`,
         extra: movable ? ` draggable="true" data-id="${h(a.id)}" data-version="${h(a.version)}"` : ' draggable="false"',
-      })
+      }, column.date)
     }
-    for (const group of visitGroups(live.filter((a: any) => inColumn(c, column, a)), c.zone, lo, hi)) {
+    for (const group of visitGroups(tracks[i], lo, hi)) {
       html += group.lanes.length === 1 ? group.lanes[0].map(visit => card(visit, 0)).join('')
         : `<div class="overlap rs${group.start + 1} re${group.end - group.start} cs1">${group.lanes.map(lane => `<div class="overlap-lane">${lane.map(visit => card(visit, group.start)).join('')}</div>`).join('')}</div>`
     }

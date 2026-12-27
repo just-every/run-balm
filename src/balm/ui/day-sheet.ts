@@ -2,7 +2,7 @@
 // see, every visit with its status and flags, as a page to print and as a CSV.
 // The same columns and filter as the day view (by practitioner, room or equipment).
 import { csvCell } from '../domain/disclosures'
-import { local, span, statusLabel } from './calendar'
+import { onCalendarDay, overnight, span, statusLabel } from './calendar'
 import { h, money } from './shared'
 
 const intake = (a: any) => a.intake_received ? 'Received' : a.intake_on_file ? 'On file' : 'Due'
@@ -12,13 +12,13 @@ const authorization = (a: any) => a.authorization ? `${a.authorization.left} of 
 function sheetRows(c: any) {
   const pick = c.subject && c.by !== 'practitioner' ? (a: any) => (c.by === 'room' ? (c.subject === 'none' ? !a.room_id : a.room_id === c.subject) : a.equipment_id === c.subject)
     : c.subject ? (a: any) => a.practitioner_id === c.subject : () => true
-  return c.appointments.filter((a: any) => local(a.start_at, c.zone).date === c.date && pick(a))
+  return c.appointments.filter((a: any) => pick(a) && onCalendarDay(c, c.date, a))
 }
 /** Balance appears only when the calendar carried it (reception and the owner). */
 const columns = (c: any) => {
   const money_ = c.appointments.some((a: any) => 'balance_cents' in a)
   const cols: [string, (a: any) => string][] = [
-    ['Time', a => span(a.start_at, a.end_at, c.zone)], ['Patient', a => a.client], ['Practitioner', a => a.practitioner], ['Service', a => a.service],
+    ['Time', a => overnight(c, a)?.full ?? span(a.start_at, a.end_at, c.zone)], ['Patient', a => a.client], ['Practitioner', a => a.practitioner], ['Service', a => a.service],
     ['Room', a => a.room ?? ''], ['Equipment', a => a.equipment ?? ''], ['Status', a => statusLabel[a.status] ?? a.status], ['Intake', intake],
     ['Authorization', authorization], ['Payer', a => a.payer ?? 'Self-pay'],
   ]
