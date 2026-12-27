@@ -3,7 +3,7 @@
 // hour. Visits are cards with their chips; free half hours between visits inside
 // a practitioner's hours are open slots with the waitlist count. Cards are placed
 // with the grid classes in calendar-style.ts, so the page needs no inline styles.
-import { weekdayForDate, zonedParts } from '../availability/timezone'
+import { hostDateAt, offsetMinutesAt, wallClockInstants, weekdayForDate, zonedOffsetLabel, zonedParts } from '../availability/timezone'
 import { icon } from './icons'
 import { avatar } from './shell'
 import { desk, h, money } from './shared'
@@ -21,16 +21,56 @@ export const dayLink = (c: any, column: any) => calendarLink({
 export const local = (at: string | number, zone: string) => { const p = zonedParts(new Date(at), zone); return { date: `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`, minute: p.hour * 60 + p.minute } }
 export const clockLabel = (minute: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(new Date(Date.UTC(2026, 0, 1, 0, minute)))
 const hhmm = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
-export const visitClock = (zone: string) =>
-  new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' })
+
+const utcOffset = (at: Date, zone: string) => zonedOffsetLabel(at, zone).replace(/:00$/, '').replace(/^UTC([+-])0/, 'UTC$1')
+
+// Check the whole local day. Both ends can fall in the first occurrence
+// of a repeated hour and the next visit in the second.
+function dayOffsets(date: string, zone: string) {
+  const first = wallClockInstants(date, 0, zone)[0]
+  const last = wallClockInstants(date, 24 * 60 - 1, zone).at(-1)
+  if (!first || !last) return null
+  const minutes = offsetMinutesAt(last, zone) - offsetMinutesAt(first, zone)
+  if (!minutes) return null
+  return { minutes, before: utcOffset(first, zone), after: utcOffset(last, zone) }
+}
+
+// Reuse the zone calculation across consecutive cards for the same day.
+let lastDay: { date: string; zone: string; change: ReturnType<typeof dayOffsets> } | undefined
+function clockChange(date: string, zone: string) {
+  if (lastDay?.date !== date || lastDay.zone !== zone) lastDay = { date, zone, change: dayOffsets(date, zone) }
+  return lastDay.change
+}
+
+export function visitClock(zone: string) {
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' })
+  function endpoint(at: Date) {
+    const label = clock.format(at)
+    const change = clockChange(hostDateAt(at, zone), zone)
+    const offset = change ? utcOffset(at, zone) : ''
+    const mark = change ? (offset === change.before ? ' A' : ' B') : ''
+    return { label, mark, offset, list: label + mark, full: offset ? `${label} ${offset}` : label }
+  }
+  // The day and week lists have a single narrow column for the clocks.
+  return { endpoint, format: (at: Date | number) => endpoint(new Date(at)).list }
+}
 
 // The grid has a labelled time axis. A standalone interval needs both periods.
 export function visitTimes(start: string, end: string, zone: string) {
   const clock = visitClock(zone)
-  const from = clock.format(new Date(start)), to = clock.format(new Date(end))
-  const full = `${from} – ${to}`
-  const compact = from.slice(-2) === to.slice(-2) ? `${from.slice(0, -3)} – ${to.slice(0, -3)}` : full
-  return { from, to, full, compact }
+  const first = clock.endpoint(new Date(start)), last = clock.endpoint(new Date(end))
+  const from = first.full, to = last.full
+  // The selected interval stays on one line. For two long offsets, share
+  // the UTC prefix while keeping the sign, hours and minutes at both ends.
+  const joinedTo = first.offset.includes(':') && last.offset.includes(':') ? to.replace(' UTC', ' ') : to
+  const full = `${from} – ${joinedTo}`
+  const samePeriod = first.label.slice(-2) === last.label.slice(-2)
+  const brief = (e: typeof first) => samePeriod ? e.label.slice(0, -3) + e.mark : e.list
+  const grid = [brief(first), brief(last)]
+  const changed = !!(first.mark || last.mark)
+  // A standalone day sheet has no grid key, so it needs the actual offsets.
+  const compact = changed ? full : grid.join(' – ')
+  return { from, to, full, compact, grid, changed, samePeriod, first, last }
 }
 /** Use the actual endpoints for labels, including a midnight end that has no card the next day. */
 export function overnight(c: any, a: any) {
@@ -39,8 +79,9 @@ export function overnight(c: any, a: any) {
   if (startDate === local(a.end_at, c.zone).date) return null
   const day = new Intl.DateTimeFormat('en-US', { timeZone: c.zone, weekday: 'short', month: 'short', day: 'numeric' })
   const first = day.format(new Date(a.start_at)), last = day.format(new Date(a.end_at))
-  const { from, to, full } = visitTimes(a.start_at, a.end_at, c.zone)
-  return { startDate, first, last, from, to, clocks: full, full: `${first}, ${from} – ${last}, ${to}` }
+  const time = visitTimes(a.start_at, a.end_at, c.zone)
+  const from = time.first.list, to = time.last.list
+  return { startDate, first, last, from, to, time, clocks: `${from} – ${to}`, full: `${first}, ${time.from} – ${last}, ${time.to}` }
 }
 
 // The day sheet keeps its compact time column for same-day visits.
@@ -166,6 +207,18 @@ function cardTime(c: any, a: any, date: string, gridRows?: number) {
   const night = overnight(c, a)
   if (!night) {
     const time = visitTimes(a.start_at, a.end_at, c.zone)
+    if (time.changed || (gridRows && !time.samePeriod && c.by !== 'room')) {
+      // Reuse the dated cards' narrow layout and focus expansion. Keep the
+      // clock and period together even when the offset needs its own line.
+      const [from, to] = time.grid.map(h)
+      const short = !gridRows ? '' : gridRows <= 2 && c.by !== 'room'
+        ? `<span class="short-time">${from}<span class="t-to"> – ${to}</span></span>`
+        : `<span class="short-time">${from}</span> <span class="short-time">– ${to}</span>`
+      const start = `<span class="t-from">${h(time.first.label)}</span>` + (time.first.offset ? ` ${h(time.first.offset)}` : '')
+      const html = `<span class="appt-time overnight">${short}<time datetime="${h(a.start_at)}">${start}</time> `
+        + `<time datetime="${h(a.end_at)}">– ${h(time.to)}</time></span>`
+      return { label: time.full, html }
+    }
     return { label: time.full, html: timeSpans(gridRows ? time.compact : time.full) }
   }
   const continued = night.startDate < date
@@ -173,8 +226,8 @@ function cardTime(c: any, a: any, date: string, gridRows?: number) {
   // A tall card can show both dates even in a narrow week column.
   const short = gridRows && gridRows < 8
     ? `<span class="short-time">${h(continued ? `Until ${night.to}` : night.clocks)}</span>` : ''
-  const html = `<span class="appt-time overnight">${short}<time datetime="${h(a.start_at)}">${prefix}${h(night.first)}, <span class="t-from">${h(night.from)}</span></time> `
-    + `<time datetime="${h(a.end_at)}">to ${h(night.last)}, <span class="t-to">${h(night.to)}</span></time></span>`
+  const html = `<span class="appt-time overnight">${short}<time datetime="${h(a.start_at)}">${prefix}${h(night.first)}, <span class="t-from">${h(night.time.from)}</span></time> `
+    + `<time datetime="${h(a.end_at)}">to ${h(night.last)}, <span class="t-to">${h(night.time.to)}</span></time></span>`
   return { label: prefix + night.full, html }
 }
 
@@ -210,6 +263,24 @@ function visitGroups(visits: ColumnVisit[], lo: number, hi: number) {
     group.end = Math.max(group.end, visit.end)
   }
   return groups
+}
+
+// Include both dates of an overnight card and visits shown only in the list.
+function clockKey(c: any) {
+  const dates = new Set<string>()
+  for (const a of c.appointments) {
+    if (!c.columns.some((column: any) => inColumn(c, column, a))) continue
+    dates.add(local(a.start_at, c.zone).date)
+    dates.add(local(a.end_at, c.zone).date)
+  }
+  return [...dates].sort().map(date => {
+    const change = clockChange(date, c.zone)
+    if (!change) return ''
+    const day = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(date + 'T00:00Z'))
+    return `<p class="help"><strong>${h(day)} · Clocks go ${change.minutes < 0 ? 'back' : 'forward'} ${Math.abs(change.minutes)} minutes.</strong> `
+      + `<span class="room-grid-tip">The grid shows each hour once.</span><br>`
+      + `<strong>A</strong> before the change (${h(change.before)}) · <strong>B</strong> after (${h(change.after)})</p>`
+  }).join('')
 }
 
 export function calendarGrid(s: any, c: any) {
@@ -266,7 +337,7 @@ export function calendarGrid(s: any, c: any) {
     }
     html += '</div>'
   })
-  return `<div class="cal-wrap"><div class="cal n${n}${c.view === 'week' ? ' wk' : ''}" data-calendar data-by="${h(c.by)}">${html}</div></div>`
+  return clockKey(c) + `<div class="cal-wrap"><div class="cal n${n}${c.view === 'week' ? ' wk' : ''}" data-calendar data-by="${h(c.by)}">${html}</div></div>`
 }
 
 /** The hidden form a drag fills in; the edit panel's form does the same without JavaScript. */
