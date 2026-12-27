@@ -14,6 +14,10 @@ export const calendarLink = (c: any, extra: Record<string, string> = {}) => {
   for (const [key, value] of [...params]) if (!value) params.delete(key)
   return `/app?${params}`
 }
+/** Opening a date from a room's week keeps that room, even on a day with no visits. */
+export const dayLink = (c: any, column: any) => calendarLink({
+  ...c, view: 'day', date: column.date, subject: c.by === 'room' ? column.subject : null,
+})
 export const local = (iso: string, zone: string) => { const p = zonedParts(new Date(iso), zone); return { date: `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`, minute: p.hour * 60 + p.minute } }
 export const clockLabel = (minute: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(new Date(Date.UTC(2026, 0, 1, 0, minute)))
 const hhmm = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
@@ -171,7 +175,7 @@ export function calendarGrid(s: any, c: any) {
   c.columns.forEach((column: any, i: number) => {
     const count = live.filter((a: any) => inColumn(c, column, a)).length, tally = `<small>${count === 1 ? '1 appointment' : `${count} appointments`}</small>`
     const label = c.view === 'week'
-      ? `<span><a href="${h(calendarLink({ ...c, view: 'day', date: column.date }, { id: '' }))}"><strong>${h(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(column.date + 'T00:00:00Z')))}</strong></a>${column.date === c.today ? `<small>Today · ${count === 1 ? '1 appointment' : `${count} appointments`}</small>` : tally}</span>`
+      ? `<span><a href="${h(dayLink(c, column))}"><strong>${h(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(column.date + 'T00:00:00Z')))}</strong></a>${column.date === c.today ? `<small>Today · ${count === 1 ? '1 appointment' : `${count} appointments`}</small>` : tally}</span>`
       : `${c.by === 'practitioner' ? avatar(column.label) : ''}<span><strong>${practitionerName(column)}</strong>${tally}</span>`
     html += `<div class="cal-head rs1 cs${i + 2}${column.date === c.today && c.view === 'week' ? ' is-today' : ''}">${label}</div>`
   })

@@ -44,7 +44,7 @@ export function scheduleTop(s: any) {
   const c = s.calendar
   if (!c) return ''
   const title = c.view === 'week' ? `${longDate(c.dates[0], { month: 'short', day: 'numeric' })} – ${longDate(c.dates[6], { month: 'short', day: 'numeric', year: 'numeric' })}` : longDate(c.date, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
-  return `<div class="datenav">${controlLink('previous-date-tip',calendarLink({ ...c, date: c.previous }),`Previous ${c.view}`,icon('back'))}<strong>${h(title)}</strong>${controlLink('next-date-tip',calendarLink({ ...c, date: c.next }),`Next ${c.view}`,icon('chevron'))}${c.date === c.today ? '' : `<a class="button secondary small" href="${h(calendarLink({ ...c, date: c.today }))}">Today</a>`}</div><span class="grow"></span>`
+  return `<div class="datenav${c.by === 'room' ? ' room-nav' : ''}">${controlLink('previous-date-tip',calendarLink({ ...c, date: c.previous }),`Previous ${c.view}`,icon('back'))}<strong>${h(title)}</strong>${controlLink('next-date-tip',calendarLink({ ...c, date: c.next }),`Next ${c.view}`,icon('chevron'))}${c.date === c.today ? '' : `<a class="button secondary small" href="${h(calendarLink({ ...c, date: c.today }))}">Today</a>`}</div><span class="grow"></span>`
     + (canBook(s) && services(s).length && practitioners(s).length ? `<a class="button new" href="${h(calendarLink(c))}#book">${icon('plus')}Book a visit</a>` : '')
 }
 
@@ -53,9 +53,11 @@ function viewControls(s: any, c: any) {
   const subjects = c.subjects.map((x: any) => [x.id, x.name]) as [unknown, unknown][]
   const filter = subjects.length > 1 || c.view === 'week' ? `<form class="cal-filter" method="get" action="/app">${hidden('view', c.view)}${hidden('date', c.date)}${hidden('by', c.by)}`
     + select('id', subjectWord(c), c.view === 'week' ? subjects : [['', c.by === 'room' ? 'All rooms' : c.by === 'equipment' ? 'All equipment' : 'All practitioners'], ...subjects], c.subject ?? '', '') + '<button type="submit" class="secondary">Show</button></form>' : ''
+  const roomHint = c.by === 'room' && c.view === 'day' && c.columns.length > 1
+    ? '<p class="help room-filter-hint">The room buttons switch this day’s agenda. Choose a room here and select <strong>Show</strong> to keep it as you change days.</p>' : ''
   return `<div class="cal-controls"><div class="cal-nav" aria-label="View">${tab('Day', { view: 'day' }, c.view === 'day')}${tab('Week', { view: 'week' }, c.view === 'week')}</div>`
     + (desk(s) && (rows(s, 'rooms').length || rows(s, 'equipment').length) ? `<div class="cal-nav" aria-label="Columns">${tab('Practitioners', { by: 'practitioner', subject: null }, c.by === 'practitioner')}${rows(s, 'rooms').length ? tab('Rooms', { by: 'room', subject: null }, c.by === 'room') : ''}${rows(s, 'equipment').length ? tab('Equipment', { by: 'equipment', subject: null }, c.by === 'equipment') : ''}</div>` : '')
-    + filter + daySheetLinks(c) + '</div>'
+    + filter + roomHint + daySheetLinks(c) + '</div>'
 }
 /** SCHED-002: print or export the shown day with the same column filter. */
 function daySheetLinks(c: any) {
@@ -121,8 +123,10 @@ function selectedPanel(s: any, c: any, notice: any) {
 
 function bookPanel(s: any, c: any, notice: any) {
   const [date, time] = (c.newSlot ?? '').split('T')
+  const startLabel = () => `${clockLabel(+time.slice(0, 2) * 60 + +time.slice(3))}, ${longDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}`
   if (c.newSlot && roomOccupancy(c)(c.col, c.newSlot)) {
-    return '<div id="book" class="notice" role="status">That time is already taken in this room. Choose another start time.</div>'
+    const room = c.subjects.find((x: any) => x.id === c.col)
+    return `<div id="book" class="notice error" role="status"><strong>${h(room.name)} is already in use at ${h(startLabel())}.</strong> An earlier result doesn’t reserve the room. In online booking, select <strong>Show available times</strong> again with the same choices.</div>`
   }
   const clients = rows(s, 'clients'), choices = practitioners(s).filter(p => desk(s) || p.id === s.actor.staffId)
   if (!services(s).length || !choices.length) return ''
@@ -131,7 +135,7 @@ function bookPanel(s: any, c: any, notice: any) {
   const one = clients.length ? form('appointment.book', back, clientSelect + select('practitionerId', 'Practitioner', choices.map(p => [p.id, p.name]), practitioner)
     + select('serviceId', 'Service', services(s).map(x => [x.id, `${x.name} · ${x.duration_minutes} min`])) + (rows(s, 'rooms').length ? select('roomId', 'Room', roomChoices(s), room ?? '', '') : '') + (rows(s, 'equipment').length ? select('equipmentId', 'Equipment', equipmentChoices(s), item ?? '', '') : '')
     + `<div class="pair">${field('date', 'Date', date || c.date, 'date', 'required')}${field('time', 'Start time', time ?? '', 'time', 'required step="300"')}</div><p class="help">Any start time in 5-minute steps inside the practitioner's hours. Online booking offers patients quarter-hour times.</p>` + coverageFields() + check('acknowledgeMedicareOverlap', 'Book anyway if this overlaps another Medicare patient with this practitioner (one-on-one timed codes cannot be billed for both over the same minutes; overlapping Medicare treatment bills as group therapy, 97150). Your name is kept on both visits.', ''), 'Book visit') : empty('Add a client first on the Clients page.')
-  return `<div id="book">` + panel(c.newSlot ? `Book ${clockLabel(+time.slice(0, 2) * 60 + +time.slice(3))}, ${longDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}` : 'Book a visit',
+  return `<div id="book">` + panel(c.newSlot ? `Book ${startLabel()}` : 'Book a visit',
     `${bookingResult(s, notice)}${seriesResult(s, notice, back)}${one}${clients.length ? `<details${notice.result?.preview ? ' open' : ''}><summary>Book recurring visits</summary>${seriesForm(s, back, { clientSelect, practitionerId: practitioner, roomId: room, firstDate: date || c.date, time })}</details>` : ''}`) + '</div>'
 }
 
@@ -146,15 +150,35 @@ function listPanel(s: any, c: any) {
   return `<details class="panel day-list full"><summary><h2>${title}</h2><span class="help">${shown.length} ${shown.length === 1 ? 'visit' : 'visits'}, every status</span></summary>${notesTally(c.appointments)}${block && items.includes('pay.checkin') ? `<p class="help">${h(block)}</p>` : ''}${items ? `<ul class="visit-rows">${items}</ul>` : empty('No visits.')}</details>`
 }
 
+/** The grid and agenda show occupancy. Only the existing service check lists online starts. */
+function roomGuide(c: any) {
+  const zone = h(zoneLabel(c.zone))
+  if (!c.columns.some((column: any) => column.subject !== 'none')) {
+    return `<p class="help">Times are in ${zone}. <strong>No room</strong> lists visits without an assigned room. Choose a named room to check availability.</p>`
+  }
+  return `<div class="room-guide">
+    <p>Times are in ${zone}. A gap can be too short or include a break. <span class="room-grid-tip">Point to a card or use Tab to see its end time.</span></p>
+    <details><summary>How to check which starts fit</summary>
+      <ol>
+        <li>Keep Schedule open. In another tab, open Balm’s online booking page (<strong>/book</strong>). Stop at the list of times.</li>
+        <li>Choose the <strong>Service</strong> by length. Match the <strong>Practitioner</strong>, <strong>Location / room</strong> and <strong>From date</strong>. Select <strong>Show available times</strong>.</li>
+        <li>Read the starts for that day in the time zone shown. To compare lengths, change only the service and check again.</li>
+      </ol>
+      <p>Online booking checks starts in 15-minute steps. The whole service must fit before a break or the next visit.</p>
+      <p>Showing a time doesn’t reserve it. After a move, repeat the check with the same choices. If a start disappears, use the new list. Switch back to Schedule without choosing a time.</p>
+    </details>
+  </div>`
+}
+
 export function schedule(s: any, notice: any = {}) {
   const c = s.calendar
   const intro = owner(s) ? `<p class="help">The whole clinic’s calendar. Your public booking page is <a href="/book">/book</a>; clients waiting for a time are on the <a href="/app/waitlist">Waitlist</a>.</p>`
     : desk(s) ? '<p class="help">Everyone’s calendar. Clinical notes and intake answers stay with practitioners.</p>' : '<p class="help">Your calendar.</p>'
   const offered = c.offered ? `<div class="notice" role="status">Balm started ${c.offered} waitlist ${c.offered === 1 ? 'offer' : 'offers'}. <a href="/app/waitlist">View offers and email status</a>.</div>` : ''
   const side = selectedPanel(s, c, notice) || (canBook(s) ? bookPanel(s, c, notice) : '')
-  const hours = c.by === 'room' ? 'An empty room cell shows a possible start. Check available times for the room, practitioner and full service duration before offering it.' : 'Shaded times are outside the practitioner’s hours.'
-  const how = `<p class="help cal-help">Times are in ${h(zoneLabel(c.zone))}. ${canBook(s) ? 'Select a visit to change it, drag it to a new time, or select an empty time to book.' : ''} ${hours}</p>`
-  return `<div class="today${side ? '' : ' single'}${c.view === 'week' ? ' week' : ''}"><div class="today-main">${heading(s, c)}${offered}${owner(s) ? setupChecklist(s) : ''}${calendarGrid(s, c)}${calendarAgenda(s, c)}${moveForm(c)}${how}${intro}</div>${side ? `<aside class="today-side">${side}</aside>` : ''}</div>`
+  const rooms = c.by === 'room'
+  const how = rooms ? '' : `<p class="help cal-help">Times are in ${h(zoneLabel(c.zone))}. ${canBook(s) ? 'Select a visit to change it, drag it to a new time, or select an empty time to book.' : ''} Shaded times are outside the practitioner’s hours.</p>`
+  return `<div class="today${side ? '' : ' single'}${c.view === 'week' ? ' week' : ''}${rooms ? ' room-view' : ''}"><div class="today-main">${heading(s, c)}${offered}${owner(s) ? setupChecklist(s) : ''}${rooms ? roomGuide(c) : ''}${calendarGrid(s, c)}${calendarAgenda(s, c)}${moveForm(c)}${how}${intro}</div>${side ? `<aside class="today-side">${side}</aside>` : ''}</div>`
     + `<div class="grid today-more">${pendingEstimatePanel(s)}${breakGlassNoticePanel(s)}${dailyClosePanel(s)}${notesToSign(s)}${documentationDailyClose(s)}${listPanel(s, c)}${calendarFeedPanel(s, notice)}</div>`
 }
 

@@ -14,14 +14,24 @@ A client whose name, date of birth and email exactly match an existing file cont
 
 **Schedule** is the clinic's calendar, in the clinic's time zone: everyone's for the owner and reception, and their own for a practitioner.
 
-Choosing a time online doesn't hold it. An open page can show an old choice. After a move or cancellation, select **Show available times** again with the same room, service and practitioner. If the earlier time is gone, Balm asks you to pick another. A blank cell in **Rooms** can be too short for the service or outside working hours.
-
 - **Day** shows one column per practitioner; **Week** shows the seven days, Sunday to Saturday, for the practitioner you choose under **Practitioner**. **Previous**, **Today** and **Next** move by a day or a week.
 - With rooms set up (see [Set up your clinic](/docs/set-up-your-clinic)), the owner and reception can switch to **Rooms**: one column per room, plus **No room** for visits without one. With equipment set up, **Equipment** shows one column per item (a pool, an AlterG).
 - Each card also carries its flags: **Intake due** or **Intake in**, the authorization that covers it ("10 of 12 visits left", counting attended and booked visits), and for the owner and reception the patient's balance owed.
 - Under **Day view**, **Print day sheet** opens the shown day as a page to print and **Export day sheet (CSV)** downloads it, with the same practitioner, room or equipment filter.
 - Each visit shows its time, the client, the service, the room or practitioner, and its status: **Booked**, **Attended** or **Did not attend**, with **Series** for a recurring visit and **Waitlist** for one booked from an offer. Canceled visits leave the calendar and stay in the list under it. Shaded times are outside the practitioner's hours.
 - Under the calendar, the same day or week as a list.
+
+### Which starts fit in a room?
+
+Open **Day view** or **Week view** and choose **Rooms**. On a phone, tap a room name to see its agenda. To keep one room in view, select it under **Room** and choose **Show**. Opening a date in that room’s week keeps the room selected.
+
+A blank cell or a gap between cards can include a break. If a room frees up at 11:10 am, the first online start might be 11:15 am. With a noon break, 30 minutes could fit there. An hour would cross the break.
+
+1. Leave the schedule open. In another tab, open Balm’s online booking page (`/book`).
+2. Choose the **Service** with the length you need and the **Practitioner**. Set **Location / room** to the named room and **From date** to the day you want. Select **Show available times**.
+3. Read the starts under that date. Check the time zone above the list, which can differ from the schedule’s. Change only **Service** and repeat the check for the second length.
+
+Showing a time doesn’t reserve it. After a move or cancellation, select **Show available times** again with the same choices. If an earlier start has disappeared, use the new list. To finish without booking, leave the times unselected and switch back to the schedule tab.
 
 ## Move or cancel a visit
 

@@ -3,7 +3,7 @@
 // room) at a time with a switcher that needs no script; the week view stacks its
 // days, and a day without visits folds to one line. Open slots between visits
 // stay bookable. The grid takes over above 600 px (calendar-style.ts).
-import { calendarLink, clockLabel, inColumn, local, openSlots, practitionerName, visitCard, waitingFor } from './calendar'
+import { calendarLink, clockLabel, dayLink, inColumn, local, openSlots, practitionerName, visitCard, waitingFor } from './calendar'
 import { icon } from './icons'
 import { avatar } from './shell'
 import { desk, h } from './shared'
@@ -29,15 +29,17 @@ export function calendarAgenda(s: any, c: any) {
   if (c.view === 'week') {
     const days = c.columns.map((column: any) => {
       const { count, html } = items(s, c, column, live), today = column.date === c.today
-      const head = `<a href="${h(calendarLink({ ...c, view: 'day', date: column.date }, { id: '' }))}">${h(dayName(column.date))}</a>${today ? ' <span class="ag-today">Today</span>' : ''}`
+      const head = `<a href="${h(dayLink(c, column))}">${h(dayName(column.date))}</a>${today ? ' <span class="ag-today">Today</span>' : ''}`
       return count || today
         ? `<section class="ag-day${today ? ' is-today' : ''}"><h3>${head}<small>${tally(count)}</small></h3>${html}</section>`
         : `<p class="ag-empty">${head}<small>No visits</small></p>`
     })
     return `<div class="agenda week">${days.join('')}</div>`
   }
-  // One column at a time: the selected visit's column first, else the first (the signed-in practitioner's own).
-  const chosen = Math.max(0, c.columns.findIndex((column: any) => c.selected && inColumn(c, column, c.selected)))
+  // Keep the room in view when reopening a start, including one that is now taken.
+  const chosen = Math.max(0, c.columns.findIndex((column: any) => c.selected
+    ? inColumn(c, column, c.selected)
+    : c.by === 'room' && c.newSlot && c.col === column.subject))
   const built = c.columns.map((column: any) => ({ column, ...items(s, c, column, live) }))
   const label = (column: any) => c.by === 'practitioner' ? practitionerName(column) : h(column.label)
   const picker = built.length > 1 ? `<div class="ag-pick" role="radiogroup" aria-label="${c.by === 'room' ? 'Room' : c.by === 'equipment' ? 'Equipment' : 'Practitioner'}">${built.map((b: any, i: number) => `<input type="radio" class="ag-radio" name="agenda-col" id="ag-${i}"${i === chosen ? ' checked' : ''}><label for="ag-${i}">${h(b.column.label)}<small>${b.count}</small></label>`).join('')}</div>` : ''

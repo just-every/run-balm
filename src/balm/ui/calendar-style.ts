@@ -19,8 +19,22 @@ export const calendarStyle = placement + `
 .seg{display:inline-flex;align-items:center;min-height:32px;padding:0 13px;border-radius:9px;color:var(--body);font-size:13.5px;font-weight:500;text-decoration:none}.seg:hover{background:var(--hover);color:var(--ink)}
 .seg.on{background:var(--sage-tint);color:var(--ink);font-weight:600}
 .cal-filter{display:flex;gap:8px;align-items:flex-end}.cal-filter label{font-size:13px;color:var(--soft);font-weight:500}.cal-filter select{min-height:38px;min-width:170px}.cal-filter button{min-height:38px}
+/* Keep the room filter inside the schedule when its summary wraps to a new line. */
+.room-view .view-options{margin-left:auto}
+.room-view .view-options[open]>.cal-controls{left:auto;right:0}
+.room-view .cal-controls .cal-nav{flex-wrap:wrap}
+.room-view .today-head,.room-view .ag-col h3,.cal[data-by=room] .cal-head strong{overflow-wrap:anywhere}
+.room-filter-hint{display:none}
+.room-view .cal-wrap,.room-view .agenda{margin-bottom:12px}
+.room-guide{margin:0 0 12px;padding:8px 14px 2px;border:1px solid var(--line);border-radius:12px;background:var(--rer-surface);overflow-wrap:anywhere}
+.room-guide p{margin:0}.room-guide summary{min-height:40px;font-size:14px}
+.room-guide ol{margin:0;padding-left:20px}.room-guide li,.room-guide details p{margin-bottom:10px}
+.room-guide strong{font-weight:600;color:var(--ink)}
 .cal-wrap{overflow-x:auto;background:var(--rer-surface);border:1px solid var(--line);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
 .cal{display:grid;grid-template-rows:60px;grid-auto-rows:19px;position:relative;min-width:100%}
+.cal[data-by=room]{grid-template-rows:minmax(60px,auto)}
+.cal[data-by=room] .cal-time{padding-inline:0;text-align:center}
+.cal.wk[data-by=room]>.cal-track{min-width:136px}
 .cal-track{display:grid;grid-template-columns:minmax(min-content,1fr);grid-template-rows:subgrid}
 .overlap{display:flex;min-width:min-content;pointer-events:none;z-index:1}
 .overlap-lane{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:19px;align-content:start;flex:1;min-width:132px}
@@ -59,6 +73,17 @@ export const calendarStyle = placement + `
    Its flag chip takes its short form so the note state still fits beside it. */
 @container (max-width:215px){.appt.size2 .appt-copy{grid-template-areas:'time tags' 'name name'}.appt.size2 .appt-tags{margin:0;align-self:center}.appt.size2 .tag .full{display:none}.appt.size2 .tag .brief{display:inline}}
 .appt:not(.ag):is(:hover,:focus-visible){height:max-content;min-height:100%;z-index:5;overflow:visible}.appt:not(.ag):is(:hover,:focus-visible) .appt-tags{height:auto;overflow:visible}.appt:not(.ag):is(:hover,:focus-visible) .tag.k3{display:inline-block}
+/* A room can become free between grid lines. Expand the full interval with the card. */
+@container (max-width:215px){
+.cal[data-by=room] .appt:is(.size1,.size2):is(:hover,:focus-visible) .appt-copy{display:flex;flex-direction:column;gap:0}
+.cal[data-by=room] .appt-time{white-space:normal;text-wrap:balance}
+.cal[data-by=room] .appt:is(:hover,:focus-visible) .t-to{display:inline}
+}
+/* Touch grids need enough space to show the interval without opening a card. */
+@media (hover:none){
+.room-grid-tip{display:none}
+.cal[data-by=room] :is(.cal-track,.overlap-lane):has(.size1,.size2){min-width:252px}
+}
 .appt.tone-sage{--card:var(--sage-wash);--edge:var(--sage-tint);--glyph:var(--check);--chip:var(--sage-tint)}
 .appt.tone-honey{--card:var(--rer-surface);--edge:var(--line-strong);--glyph:var(--honey-ink);--chip:var(--row);border-left-color:var(--honey)}
 .appt.tone-coral{--card:var(--coral-wash);--edge:var(--coral-tint);--glyph:var(--coral);--chip:var(--coral-tint)}
@@ -74,6 +99,10 @@ export const calendarStyle = placement + `
 .agenda{display:none}
 @media(max-width:600px){
 .cal-wrap{display:none}.agenda{display:block}
+.room-nav strong{white-space:normal;text-align:center;text-wrap:balance;line-height:1.2}
+.room-grid-tip{display:none}
+.room-filter-hint{display:block;margin:0}
+.room-view .ag-pick label{max-width:100%;overflow-wrap:anywhere}
 .ag-pick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:2px}
 .ag-radio{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .ag-pick label{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--rer-surface);color:var(--body);font-size:13.5px;font-weight:500;cursor:pointer}

@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/bookings.md": {
-      "sha256": "5e2bae405c4a3f6df2a6fdee763c70768c2cff2c59111dbe317030b8e5ccf5bb",
+      "sha256": "5609ff817636a29a2bbc6ba6c1fd791f15e9794393171d2f20811ba76748903d",
       "executable": false
     },
     "docs/cases.md": {
@@ -3646,7 +3646,7 @@
       "executable": false
     },
     "src/balm/ui/agenda.ts": {
-      "sha256": "97bcd8bc514328a64d5a013d916bfd3ab9d4056653d59b46944e0aed730a9c36",
+      "sha256": "65398ac1785f5adf08db088bcd1c960660f6fa8c627c8d7712b8dc16730b3df1",
       "executable": false
     },
     "src/balm/ui/agent.ts": {
@@ -3678,11 +3678,11 @@
       "executable": false
     },
     "src/balm/ui/calendar-style.ts": {
-      "sha256": "bc40e48cf028a5ca7cf1b85c39b6842a60898c9125a4167faa915bd4a21960dc",
+      "sha256": "1ab670b53a2a3f8deb0d61b3664b4c3c48f0be793511d0e63d6880c767abc342",
       "executable": false
     },
     "src/balm/ui/calendar.ts": {
-      "sha256": "a986d0a4fd6521f39c9fd9368f09a1600766061ad9a7c7abfdc9f68025924dee",
+      "sha256": "36165b620ea4459f8811832e7fe37206ed81b26c1f4ef194bc53cb34551807b5",
       "executable": false
     },
     "src/balm/ui/card-entry.ts": {
@@ -4042,7 +4042,7 @@
       "executable": false
     },
     "src/balm/ui/schedule.ts": {
-      "sha256": "2f3b5136559e31f7d6d4a3a901a28101714efb7b1a2d8780106d059d72dc9729",
+      "sha256": "21e3635801c9008959072537b99eba58b2f49810be89cfdc8e9c371569c94e76",
       "executable": false
     },
     "src/balm/ui/scribe.ts": {
