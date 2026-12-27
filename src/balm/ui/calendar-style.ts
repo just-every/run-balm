@@ -24,6 +24,12 @@ export const calendarStyle = placement + `
 .room-view .view-options[open]>.cal-controls{left:auto;right:0}
 .room-view .cal-controls .cal-nav{flex-wrap:wrap}
 .room-view .today-head,.room-view .ag-col h3,.cal[data-by=room] .cal-head strong{overflow-wrap:anywhere}
+/* A long room name must leave its time readable in details and the day or week list. */
+.room-view .visit-line,.room-rows .what{overflow-wrap:anywhere}
+.visit-time span,.room-rows .when span{white-space:nowrap}
+.room-rows .when span{display:block}
+.room-rows .until{font-size:13px;font-weight:400;color:var(--body)}
+@media(max-width:700px){.visit-rows.room-rows li{grid-template-columns:72px minmax(0,1fr);column-gap:8px}}
 .room-filter-hint{display:none}
 .room-view .cal-wrap,.room-view .agenda{margin-bottom:12px}
 .room-guide{margin:0 0 12px;padding:8px 14px 2px;border:1px solid var(--line);border-radius:12px;background:var(--rer-surface);overflow-wrap:anywhere}
@@ -79,6 +85,8 @@ export const calendarStyle = placement + `
 .cal[data-by=room] .appt-time{white-space:normal;text-wrap:balance}
 .cal[data-by=room] .appt:is(:hover,:focus-visible) .t-to{display:inline}
 }
+/* Expand the last row upward so the end of a short interval stays inside the grid. */
+.cal[data-by=room] .appt.at-end:is(:hover,:focus-visible){align-self:end}
 /* Touch grids need enough space to show the interval without opening a card. */
 @media (hover:none){
 .room-grid-tip{display:none}

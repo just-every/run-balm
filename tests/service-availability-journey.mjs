@@ -54,6 +54,15 @@ export async function roomAvailabilityJourney() {
   assert.deepEqual(starts(released), starts(first))
 
   const display = { actor: { role: 'owner' } }
+
+  // Read each printed endpoint back as a 24-hour diary entry, independently of Balm's clock.
+  const agendaClocks = html => [...html.matchAll(/class="t-(?:from|to)">([^<]+)/g)].map(([, text]) => {
+    const clock = /^[^\d]*(1[0-2]|[1-9]):([0-5]\d)\s+(AM|PM)$/.exec(text)
+    assert.ok(clock, 'an agenda endpoint must identify its half of the day')
+    const hour = Number(clock[1]) % 12 + (clock[3] === 'PM' ? 12 : 0)
+    return String(hour).padStart(2, '0') + ':' + clock[2]
+  })
+
   for (const [slot, status, occupied] of [
     [original, 'booked', ['09:45', '10:00', '10:15']],
     [moved, 'booked', ['10:30', '10:45', '11:00']],
@@ -62,13 +71,26 @@ export async function roomAvailabilityJourney() {
     const calendar = { date, zone: 'UTC', by: 'room', view: 'day', columns: [{ subject: room.id, date, label: room.name }],
       appointments: [{ id: 'A', room_id: room.id, start_at: slot.startAt, end_at: slot.endAt, status, service: service.name }] }
     const grid = calendarGrid(display, calendar), agenda = calendarAgenda(display, calendar)
-    for (const view of [grid, agenda]) {
-      const times = [...view.matchAll(/class="t-from">([^<]+)/g)].map(m => m[1])
-      assert.deepEqual(times, occupied.length ? [occupied[0].replace(/^0/, '')] : [])
-    }
+    const times = [...grid.matchAll(/class="t-from">([^<]+)/g)].map(m => m[1])
+    assert.deepEqual(times, occupied.length ? [occupied[0].replace(/^0/, '')] : [])
+    assert.deepEqual(agendaClocks(agenda), occupied.length ? [occupied[0], local(slot.endAt, calendar.zone)] : [])
     const cells = [...grid.matchAll(/data-time="([^"]+)"([^>]*)>/g)]
     assert.ok(cells.some(m => m[1] === '11:15' && m[2].includes('data-book=')))
     assert.deepEqual(cells.filter(m => !m[2].includes('data-book=')).map(m => m[1]), occupied)
+  }
+
+  // The evening block is already on the next UTC date. Both belong on Monday in Chicago.
+  const diary = ['07:20', '07:55', '19:20', '19:55']
+  const column = { subject: room.id, date, label: room.name }
+  const week = Array.from({ length: 7 }, (_, i) => ({ ...column, date: plus(date, i - 1) }))
+  const block = { room_id: room.id, status: 'booked', service: service.name }
+  const appointments = [
+    { ...block, id: 'A', start_at: at('13:20'), end_at: at('13:55') },
+    { ...block, id: 'B', start_at: '2030-01-08T01:20:00Z', end_at: '2030-01-08T01:55:00Z' },
+  ]
+  for (const [view, columns] of [['day', [column]], ['week', week]]) {
+    const agenda = calendarAgenda(display, { date, zone: 'America/Chicago', by: 'room', subject: room.id, view, columns, appointments })
+    assert.deepEqual(agendaClocks(agenda), diary)
   }
 }
 

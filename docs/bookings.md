@@ -21,9 +21,15 @@ A client whose name, date of birth and email exactly match an existing file cont
 - Each visit shows its time, the client, the service, the room or practitioner, and its status: **Booked**, **Attended** or **Did not attend**, with **Series** for a recurring visit and **Waitlist** for one booked from an offer. Canceled visits leave the calendar and stay in the list under it. Shaded times are outside the practitioner's hours.
 - Under the calendar, the same day or week as a list.
 
-### Which starts fit in a room?
+### Read a room’s schedule
 
-Open **Day view** or **Week view** and choose **Rooms**. On a phone, tap a room name to see its agenda. To keep one room in view, select it under **Room** and choose **Show**. Opening a date in that room’s week keeps the room selected.
+Open **Day view** or **Week view** and choose **Rooms**. On a phone, tap a room name to see its agenda. Check the room heading. Each phone card shows **AM** or **PM** beside both the start and end time in the clinic’s time zone. **12:00 AM** is midnight and **12:00 PM** is noon. Select a card to check the date. An evening visit that ends at midnight shows the next day’s date beside the end time.
+
+The room buttons in **Day view** switch just that day’s agenda. To follow one room across days, select it under **Room** and choose **Show** before using the arrows. In **Week view**, choose a room and open a date to keep that room selected, even on an empty day.
+
+On the grid, read AM or PM from the time scale on the left. Point to a short card or use Tab to see its end time. To compare rooms in time order, choose **All rooms** and **Show** in **Day view**, then open **This day as a list** below the calendar. The day and week lists show both times and include canceled visits.
+
+### Which starts fit in a room?
 
 A blank cell or a gap between cards can include a break. If a room frees up at 11:10 am, the first online start might be 11:15 am. With a noon break, 30 minutes could fit there. An hour would cross the break.
 

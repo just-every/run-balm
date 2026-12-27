@@ -7,7 +7,7 @@ import { calendarFeedPanel } from './calendar-feed'
 // The schedule, laid out as the owner-picked Today screen: the day's heading and
 // counts, the clinician columns, and the selected visit's patient panel beside
 // them; the booking panel takes that place when no visit is selected.
-import { calendarGrid, calendarLink, clockLabel, inColumn, moveForm, openSlots, roomOccupancy, span, statusLabel } from './calendar'
+import { calendarGrid, calendarLink, clockLabel, inColumn, moveForm, openSlots, roomOccupancy, statusLabel, visitClock, visitTimes } from './calendar'
 import { calendarAgenda } from './agenda'
 import { bookingResult } from './clients'
 import { checkInActions } from './payments'
@@ -97,13 +97,24 @@ function conflicts(c: any, notice: any) {
   return `<div class="notice error" role="alert"><strong>Nothing was moved.</strong> These visits would not fit at the new time:<ul class="plain">${r.occurrences.filter((o: any) => o.problem).map((o: any) => `<li>${h(longDate(o.date, { weekday: 'short', month: 'short', day: 'numeric' }))}: ${h(problemText(o, c.zone))}</li>`).join('')}</ul></div>`
 }
 
+// Following a card jumps below the calendar, sometimes past several other days.
+function selectedTime(c: any, a: any) {
+  const { from, to, full } = visitTimes(a.start_at, a.end_at, c.zone)
+  if (c.by !== 'room') return h(full)
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: c.zone, weekday: 'short', month: 'short', day: 'numeric' })
+  const first = day.format(new Date(a.start_at)), last = day.format(new Date(a.end_at))
+  return first === last
+    ? `${h(first)} · <span>${h(full)}</span>`
+    : `<span>${h(first)}, ${h(from)}</span> – <span>${h(last)}, ${h(to)}</span>`
+}
+
 function selectedPanel(s: any, c: any, notice: any) {
   const a = c.selected
   if (!a) return ''
   const back = calendarLink(c, { appt: a.id }), mine = desk(s) || a.practitioner_id === s.actor.staffId
   const started = Date.parse(a.start_at) <= Date.now() + 3600_000
   const series = a.series ? `<p>${status(`Visit ${a.series.position} of ${a.series.total} in a series`)}${a.series.skipped.length ? ` <span class="help">Skipped when booked: ${h(a.series.skipped.map((d: string) => longDate(d, { month: 'short', day: 'numeric' })).join(', '))}</span>` : ''}</p>` : ''
-  const visit = `<div class="visit-line">${conflicts(c, notice)}<p><strong>${h(span(a.start_at, a.end_at, c.zone))}</strong> · ${h(a.service)} with ${h(a.practitioner)}${a.room ? ` · ${h(a.room)}` : ''}${a.equipment ? ` · ${h(a.equipment)}` : ''}</p><p class="chips">${status(statusLabel[a.status] ?? a.status)} ${a.patient_response && a.patient_response !== 'awaiting' ? status(a.patient_response) : ''} ${a.booked_via === 'online' ? status(a.offer_id ? 'From the waitlist' : 'Booked online') : ''} ${noteChip(a)} ${planChip(s, a)}</p>${series}</div>`
+  const visit = `<div class="visit-line">${conflicts(c, notice)}<p><strong class="visit-time">${selectedTime(c, a)}</strong> · ${h(a.service)} with ${h(a.practitioner)}${a.room ? ` · ${h(a.room)}` : ''}${a.equipment ? ` · ${h(a.equipment)}` : ''}</p><p class="chips">${status(statusLabel[a.status] ?? a.status)} ${a.patient_response && a.patient_response !== 'awaiting' ? status(a.patient_response) : ''} ${a.booked_via === 'online' ? status(a.offer_id ? 'From the waitlist' : 'Booked online') : ''} ${noteChip(a)} ${planChip(s, a)}</p>${series}</div>`
   // The visit's next action: check in at the desk, mark it, or start its note for the treating practitioner.
   let primary = checkInActions(s, a, back)
   if (a.status === 'booked' && mine && started) primary += `<div class="actions">${form('appointment.attend', back, hidden('id', a.id), 'Mark attended')}${form('appointment.no_show', back, hidden('id', a.id), 'Did not attend', true)}</div>`
@@ -143,11 +154,19 @@ function bookPanel(s: any, c: any, notice: any) {
 function listPanel(s: any, c: any) {
   const block = s.payments?.stripe?.block, once = (html: string) => block ? html.replace(`<p class="help">${h(block)}</p>`, '') : html
   const shown = c.appointments.filter((a: any) => c.columns.some((column: any) => inColumn(c, column, a)))
-  const items = shown.map((a: any) => `<li><span class="when">${h(new Intl.DateTimeFormat('en-US', { timeZone: c.zone, weekday: c.view === 'week' ? 'short' : undefined, hour: 'numeric', minute: '2-digit' }).format(new Date(a.start_at)))}</span>`
+  const clock = visitClock(c.zone)
+  const weekday = c.view === 'week' ? new Intl.DateTimeFormat('en-US', { timeZone: c.zone, weekday: 'short' }) : null
+  const when = (a: any) => {
+    const start = new Date(a.start_at)
+    const day = weekday ? h(weekday.format(start)) + ' ' : ''
+    const from = h(clock.format(start))
+    return c.by === 'room' ? `${day}<span>${from}</span><span class="until"> – ${h(clock.format(new Date(a.end_at)))}</span>` : day + from
+  }
+  const items = shown.map((a: any) => `<li><span class="when">${when(a)}</span>`
     + `<div class="what"><strong>${h(a.client)}</strong> <span class="help">${h(a.service)} with ${h(a.practitioner)}${a.room ? ` · ${h(a.room)}` : ''}${a.equipment ? ` · ${h(a.equipment)}` : ''}${a.payer ? ` · ${h(a.payer)}` : ''}</span><p class="chips">${status(statusLabel[a.status] ?? a.status)} ${a.patient_response && a.patient_response !== 'awaiting' ? status(a.patient_response) : ''} ${intakeChip(a)} ${a.series_id ? status('Series') : ''} ${noteChip(a)} ${planChip(s, a)}</p></div>`
     + `<div class="row-links"><a href="${h(calendarLink(c, { appt: a.id }))}#visit">${a.status === 'booked' ? 'Change' : 'Details'}</a> · <a href="/app/clients/${h(a.client_id)}">Client file</a>${once(checkInActions(s, a, calendarLink(c)))}</div></li>`).join('')
   const title = c.view === 'week' ? 'This week as a list' : 'This day as a list'
-  return `<details class="panel day-list full"><summary><h2>${title}</h2><span class="help">${shown.length} ${shown.length === 1 ? 'visit' : 'visits'}, every status</span></summary>${notesTally(c.appointments)}${block && items.includes('pay.checkin') ? `<p class="help">${h(block)}</p>` : ''}${items ? `<ul class="visit-rows">${items}</ul>` : empty('No visits.')}</details>`
+  return `<details class="panel day-list full"><summary><h2>${title}</h2><span class="help">${shown.length} ${shown.length === 1 ? 'visit' : 'visits'}, every status</span></summary>${notesTally(c.appointments)}${block && items.includes('pay.checkin') ? `<p class="help">${h(block)}</p>` : ''}${items ? `<ul class="visit-rows${c.by === 'room' ? ' room-rows' : ''}">${items}</ul>` : empty('No visits.')}</details>`
 }
 
 /** The grid and agenda show occupancy. Only the existing service check lists online starts. */

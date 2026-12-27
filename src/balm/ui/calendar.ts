@@ -21,12 +21,19 @@ export const dayLink = (c: any, column: any) => calendarLink({
 export const local = (iso: string, zone: string) => { const p = zonedParts(new Date(iso), zone); return { date: `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`, minute: p.hour * 60 + p.minute } }
 export const clockLabel = (minute: number) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(new Date(Date.UTC(2026, 0, 1, 0, minute)))
 const hhmm = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
-/** 9:00 – 9:45 for a card; the period shows only when the visit crosses noon. */
-export const span = (start: string, end: string, zone: string) => {
-  const part = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
-  const [a, b] = [part(start), part(end)], same = a.slice(-2) === b.slice(-2)
-  return `${same ? a.slice(0, -3) : a} – ${same ? b.slice(0, -3) : b}`
+export const visitClock = (zone: string) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' })
+
+// The grid has a labelled time axis. A standalone interval needs both periods.
+export function visitTimes(start: string, end: string, zone: string) {
+  const clock = visitClock(zone)
+  const from = clock.format(new Date(start)), to = clock.format(new Date(end))
+  const full = `${from} – ${to}`
+  const compact = from.slice(-2) === to.slice(-2) ? `${from.slice(0, -3)} – ${to.slice(0, -3)}` : full
+  return { from, to, full, compact }
 }
+// The day sheet keeps its existing compact time column.
+export const span = (start: string, end: string, zone: string) => visitTimes(start, end, zone).compact
 export const statusLabel: Record<string, string> = { booked: 'Booked', attended: 'Attended', no_show: 'Did not attend', cancelled: 'Canceled' }
 
 /** Whether a visit belongs in a column; the grid draws only live ones, the list under it every status. */
@@ -122,10 +129,10 @@ export const waitingFor = (s: any, column: any) => (s.waitlist?.entries ?? []).f
 const timeSpans = (time: string) => { const [from, to] = time.split(' – '); return `<span class="appt-time"><span class="t-from">${h(from)}</span><span class="t-to"> – ${h(to)}</span></span>` }
 
 /** A visit card's link attributes and content: status glyph, time, name and chips. The grid places it; the phone agenda lists it. */
-export function visitCard(s: any, c: any, a: any, classes: string, extra = '') {
-  const time = span(a.start_at, a.end_at, c.zone), tone = visitTone(a), chips = visitChips(s, a)
-  return `<a class="appt st-${h(a.status)} tone-${tone} ${classes}${c.selected?.id === a.id ? ' chosen' : ''}" href="${h(calendarLink(c, { appt: a.id }))}#visit"${a.authorization ? ` data-authorization-covered="${a.authorization.covered}"` : ''}${extra} aria-label="${h(`${time} ${a.client}, ${a.service}, ${statusLabel[a.status] ?? a.status}, ${chips.map(([label]) => label).join(', ')}`)}">`
-    + `${icon(toneIcon[tone], 'mark')}<span class="appt-copy">${timeSpans(time)}<strong>${h(a.client)}</strong>`
+export function visitCard(s: any, c: any, a: any, grid?: { classes: string; extra: string }) {
+  const time = visitTimes(a.start_at, a.end_at, c.zone), tone = visitTone(a), chips = visitChips(s, a)
+  return `<a class="appt st-${h(a.status)} tone-${tone} ${grid?.classes ?? 'ag'}${c.selected?.id === a.id ? ' chosen' : ''}" href="${h(calendarLink(c, { appt: a.id }))}#visit"${a.authorization ? ` data-authorization-covered="${a.authorization.covered}"` : ''}${grid?.extra ?? ''} aria-label="${h(`${time.full} ${a.client}, ${a.service}, ${statusLabel[a.status] ?? a.status}, ${chips.map(([label]) => label).join(', ')}`)}">`
+    + `${icon(toneIcon[tone], 'mark')}<span class="appt-copy">${timeSpans(grid ? time.compact : time.full)}<strong>${h(a.client)}</strong>`
     + `<span class="appt-tags">${chips.map(([text, t, brief], k) => `<span class="tag${t ? ' ' + t : ''} k${Math.min(k, 3)}">${brief ? `<span class="full">${h(text)}</span><span class="brief">${h(brief)}</span>` : h(text)}</span>`).join('')}</span></span>${icon('chevron', 'go')}</a>`
 }
 /** A practitioner's name with the credential kept whole on one line ("CCC-SLP" never breaks). */
@@ -197,7 +204,10 @@ export function calendarGrid(s: any, c: any) {
     const card = ({ a, start, end }: { a: any; start: number; end: number }, offset: number) => {
       const spanRows = end - start
       const movable = a.status === 'booked' && (desk(s) || a.practitioner_id === s.actor.staffId)
-      return visitCard(s, c, a, `size${Math.min(3, spanRows)} rs${start - offset + 1} re${spanRows} cs1`, movable ? ` draggable="true" data-id="${h(a.id)}" data-version="${h(a.version)}"` : ' draggable="false"')
+      return visitCard(s, c, a, {
+        classes: `size${Math.min(3, spanRows)} rs${start - offset + 1} re${spanRows} cs1${c.by === 'room' && end === rowsCount ? ' at-end' : ''}`,
+        extra: movable ? ` draggable="true" data-id="${h(a.id)}" data-version="${h(a.version)}"` : ' draggable="false"',
+      })
     }
     for (const group of visitGroups(live.filter((a: any) => inColumn(c, column, a)), c.zone, lo, hi)) {
       html += group.lanes.length === 1 ? group.lanes[0].map(visit => card(visit, 0)).join('')

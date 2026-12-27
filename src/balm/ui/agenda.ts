@@ -18,7 +18,7 @@ function items(s: any, c: any, column: any, live: any[]) {
     const waiting = waitingFor(s, column)
     return { at: from, html: `<li><a class="openslot" href="${h(calendarLink(c, { new: `${column.date}T${String(Math.floor(from / 60)).padStart(2, '0')}:${String(from % 60).padStart(2, '0')}`, col: column.subject }))}#book">${icon('open')}<span><strong>Open slot · ${h(clockLabel(from))} – ${h(clockLabel(to))}</strong><small>${waiting ? `${waiting} on the waitlist` : 'Select to book'}</small></span></a></li>` }
   }) : []
-  const visits = mine.map(a => ({ at: local(a.start_at, c.zone).minute, html: `<li>${visitCard(s, c, a, 'ag')}</li>` }))
+  const visits = mine.map(a => ({ at: local(a.start_at, c.zone).minute, html: `<li>${visitCard(s, c, a)}</li>` }))
   const all = [...visits, ...slots].sort((x, y) => x.at - y.at)
   return { count: mine.length, html: all.length ? `<ol class="ag-list">${all.map(x => x.html).join('')}</ol>` : '<p class="ag-none">No visits</p>' }
 }
