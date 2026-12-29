@@ -1,11 +1,11 @@
 {
-  "version": "0.2.13",
-  "previousVersion": "0.2.12",
-  "date": "2026-12-27",
-  "publicReleaseNotes": "The room you choose stays selected when you open a day from its week and when you return to an earlier start. If that start is now taken, Balm names the room and time and says to check again. Rooms has a short guide to finding the starts that fit a service, and phones and touch screens show the full time of short visits. Showing a time does not reserve it, and a gap can include a break. Check the service length under Show available times in online booking. To compare two lengths, change only the service and check again.",
+  "version": "0.2.14",
+  "previousVersion": "0.2.13",
+  "date": "2026-12-29",
+  "publicReleaseNotes": "Saving weekly hours now keeps every break, even when you only change another day. Previously, a day with more than ten breaks could lose the later ones on save. For example, changing Tuesday could make Monday’s 4:00–4:15 pm break appear available. If a break is incomplete or a week has more than 50 working intervals, Balm rejects the save and keeps the previous hours. Balm cannot reconstruct breaks lost before this update. Compare weekly hours with your original schedule and re-enter any missing breaks on v0.2.14. Saving weekly hours also clears the practitioner’s location assignments for reports. Note those assignments before saving and reapply them afterward.",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Retain a recoverable v0.2.12 snapshot, local settings and installation changes. Keep rer 0.2.282 and the existing migration ledger. In a disposable schedule, choose the second room in Week, open a day and check that the room is still selected. Open a start that has since been taken and check that the message names that room. Refresh open scheduler tabs. To go back, serve v0.2.12 again on the same data and settings. Appointments, rooms and moves stay. Opening a day from a room’s week drops the room again, and a return to a taken start can show the first room on a phone. Refresh open scheduler tabs after either switch."
+  "agentUpdateInstructions": "Keep rer 0.2.282, your current records, installation settings and migration history. No new migrations. Reload open Clinic pages after updating. Keep a recoverable copy of v0.2.13 and local changes. On a disposable schedule with eleven Monday breaks, save unchanged, then change Tuesday. Reopen after each save and check that the last Monday break remains. If a break is incomplete or a week has more than 50 working intervals, Balm rejects the save and keeps the previous hours. Balm cannot reconstruct breaks lost before this update. Compare weekly hours with your original schedule and re-enter any missing breaks on v0.2.14. Saving weekly hours also clears the practitioner’s location assignments for reports. Note those assignments before saving and reapply them afterward. To go back, stop writes and scheduled work. Use v0.2.13 for inspection only with the current records and settings. Do not save weekly hours there or restore an older database. Return to v0.2.14 and check the hours before resuming writes."
 }

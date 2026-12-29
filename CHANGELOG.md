@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.14 — 2026-12-29
+
+Saving weekly hours now keeps every break, even when you only change another day. Previously, a day with more than ten breaks could lose the later ones on save. For example, changing Tuesday could make Monday’s 4:00–4:15 pm break appear available.
+
+If a break is incomplete or a week has more than 50 working intervals, Balm rejects the save and keeps the previous hours. Balm cannot reconstruct breaks lost before this update. Compare weekly hours with your original schedule and re-enter any missing breaks on v0.2.14. Saving weekly hours also clears the practitioner’s location assignments for reports. Note those assignments before saving and reapply them afterward.
+
+Keep rer 0.2.282, your current records, installation settings and migration history. No new migrations. Reload open Clinic pages after updating.
+
+To go back, stop writes and scheduled work. Use v0.2.13 for inspection only with the current records and settings. Do not save weekly hours there or restore an older database. Return to v0.2.14 and check the hours before resuming writes.
+
 ## 0.2.13 — 2026-12-27
 
 The room you choose stays selected when you open a day from its week and when you return to an earlier start. If that start is now taken, Balm names the room and time and says to check again. Rooms has a short guide to finding the starts that fit a service, and phones and touch screens show the full time of short visits.
