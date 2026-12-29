@@ -65,6 +65,45 @@ const localClock = t => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour:
 const unescape = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const hiddenValue = (html, name) => unescape(html.match(new RegExp(`name="${name}" value="([^"]*)"`))[1])
 
+test('weekly breaks round trip', () => run(async h => {
+  await h.finishSetup()
+  await h.cmd('settings.save', { clinicName: 'Lakeside Therapy', timeZone: zone })
+  const practitioner = await h.cmd('staff.save', { name: 'Lee', email: 'lee@clinic.example', role: 'practitioner' })
+  const clock = minutes => new Date(minutes * 60_000).toISOString().slice(11, 16)
+  const monday = Array.from({ length: 12 }, (_, i) => {
+    const start = 8 * 60 + i * 45
+    return { weekday: 1, start: clock(start), end: clock(start + 30) }
+  })
+  const tuesday = { weekday: 2, start: '09:00', end: '17:00' }
+  await h.cmd('hours.save', { practitionerId: practitioner.id, hours: [...monday, tuesday] })
+
+  const reopen = async tuesdayEnd => {
+    const page = await h.send('/app/clinic', undefined, h.owner)
+    assert.equal(page.status, 200)
+    const form = page.text.match(/<summary>Set weekly hours<\/summary><form [^>]*action="([^"]*name=hours\.save[^"]*)"[^>]*>([\s\S]*?)<\/form>/)
+    assert.ok(form, 'Set weekly hours form')
+    const fields = {}
+    for (const [tag, name, value] of form[2].matchAll(/<input [^>]*name="([^"]+)" value="([^"]*)"[^>]*>/g)) {
+      if (!tag.includes('type="checkbox"') || tag.includes(' checked')) fields[name] = unescape(value)
+    }
+    const hours = (await h.state()).hours.map(w => ({ weekday: w.weekday, start: clock(w.start_minute), end: clock(w.end_minute) }))
+    assert.deepEqual(hours, [...monday, { ...tuesday, end: tuesdayEnd }])
+    assert.deepEqual([fields.d1_break10_start, fields.d1_break10_end], ['16:00', '16:15'])
+    assert.equal(fields.d2_end, tuesdayEnd)
+    return changes => h.form(unescape(form[1]), { ...fields, ...changes }, h.owner)
+  }
+
+  const saveUnchanged = await reopen('17:00')
+  assert.equal((await saveUnchanged()).status, 303)
+  const editTuesday = await reopen('17:00')
+  assert.equal((await editTuesday({ d2_end: '15:00' })).status, 303)
+  const editBreak = await reopen('15:00')
+  const refused = await editBreak({ d1_break10_end: '' })
+  assert.equal(refused.status, 400)
+  assert.match(refused.text, /role="alert">Monday: a break needs both a start and an end time\./)
+  await reopen('15:00')
+}))
+
 test('US-001: US clinic setup, availability, booking and immutable USD invoices', () => run(async h => {
   await h.finishSetup()
   // No zone is assumed: the owner's first page asks for it (US zones first), and booking waits for it.

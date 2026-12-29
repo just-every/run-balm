@@ -14,6 +14,12 @@ const minute = (value: unknown) => {
 /** Each checked day's start and end, split by its breaks, as `{weekday, start, end}` windows. */
 export function hoursFromForm(input: Data) {
   const windows: { weekday: number; start: string; end: string }[] = []
+  // Either endpoint identifies a row, so incomplete breaks also reach validation.
+  const breakRows = days.map(() => new Set<string>())
+  for (const field of Object.keys(input)) {
+    const match = field.match(/^d([0-6])_break(\d+)_(?:start|end)$/)
+    if (match) breakRows[Number(match[1])].add(match[2])
+  }
   const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   for (let weekday = 0; weekday < 7; weekday++) {
     if (input[`d${weekday}_open`] !== 'on') continue
@@ -21,7 +27,7 @@ export function hoursFromForm(input: Data) {
     if (start === null || end === null) refuse(`${name}: enter a start and an end time, or uncheck ${name}.`)
     if (start! >= end!) refuse(`${name}: the end time must be after the start time.`)
     const breaks: [number, number][] = []
-    for (let i = 0; i < 10; i++) {
+    for (const i of breakRows[weekday]) {
       const from = input[`d${weekday}_break${i}_start`], until = input[`d${weekday}_break${i}_end`]
       if (!from && !until) continue
       const a = minute(from), b = minute(until)
